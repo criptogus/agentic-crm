@@ -6,6 +6,7 @@ package crm
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -53,6 +54,9 @@ func npsCategory(score int) string {
 }
 
 func recordNPS(tx *sql.Tx, c Config, actor string, in NPSInput, now time.Time) (map[string]any, error) {
+	if e := validateNPSTarget(tx, c, in, nil, now); e != nil {
+		return nil, e
+	}
 	if in.Score < 0 || in.Score > 10 || strings.TrimSpace(in.Recipient) == "" || len(in.Recipient) > 500 {
 		return nil, errors.New("score 0..10 and recipient required")
 	}
@@ -102,9 +106,21 @@ func recordNPS(tx *sql.Tx, c Config, actor string, in NPSInput, now time.Time) (
 		for rows.Next() {
 			var raw string
 			var d Deal
-			if rows.Scan(&raw) == nil && jsonUnmarshal(raw, &d) == nil && (customerOf(d) == entity || d.ID == in.OpportunityID) && categoryOf(d) != "lost" {
+			if e = rows.Scan(&raw); e != nil {
+				rows.Close()
+				return nil, e
+			}
+			if e = jsonUnmarshal(raw, &d); e != nil {
+				rows.Close()
+				return nil, e
+			}
+			if (customerOf(d) == entity || d.ID == in.OpportunityID) && categoryOf(d) == "open" {
 				ids = append(ids, d.ID)
 			}
+		}
+		if e = rows.Err(); e != nil {
+			rows.Close()
+			return nil, e
 		}
 		rows.Close()
 		for _, oid := range ids {
@@ -120,22 +136,75 @@ func recordNPS(tx *sql.Tx, c Config, actor string, in NPSInput, now time.Time) (
 	return out, nil
 }
 
-func (s *Store) latestNPS() (map[string]int, error) {
-	rows, e := s.DB.Query("SELECT entity_id,score FROM nps ORDER BY at")
+func (s *Store) latestNPS(allow func(string) bool, views ...func(string) bool) (map[string]int, error) {
+	visible, e := s.npsVisibility(allow, views...)
 	if e != nil {
 		return nil, e
 	}
-	defer rows.Close()
-	out := map[string]int{}
+	rows, e := s.DB.Query("SELECT entity_id,opportunity_id,source_id,score FROM nps WHERE at<=? ORDER BY at,id", time.Now().UTC().Format(time.RFC3339Nano))
+	if e != nil {
+		return nil, e
+	}
+	type answer struct {
+		ent, opp, src string
+		score         int
+	}
+	answers := []answer{}
 	for rows.Next() {
-		var ent string
-		var sc int
-		if e = rows.Scan(&ent, &sc); e != nil {
+		var v answer
+		if e = rows.Scan(&v.ent, &v.opp, &v.src, &v.score); e != nil {
+			rows.Close()
 			return nil, e
 		}
-		out[ent] = sc
+		answers = append(answers, v)
 	}
-	return out, rows.Err()
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return nil, e
+	}
+	out := map[string]int{}
+	// Source callbacks may query this single-connection Store. Release rows first.
+	for _, v := range answers {
+		if visible(v.ent, v.opp, v.src) {
+			out[v.ent] = v.score
+		}
+	}
+	return out, nil
+}
+
+// Entity-only answers need an unambiguous visible customer relationship. Sources
+// and projected entities may further narrow visibility through caller callbacks.
+func (s *Store) npsVisibility(allow func(string) bool, views ...func(string) bool) (func(string, string, string) bool, error) {
+	deals, e := s.Deals()
+	if e != nil {
+		return nil, e
+	}
+	visibleCustomers := map[string]bool{}
+	hiddenCustomers := map[string]bool{}
+	for _, d := range deals {
+		cust := customerOf(d)
+		if allow == nil || allow(d.ID) {
+			visibleCustomers[cust] = true
+		} else {
+			hiddenCustomers[cust] = true
+		}
+	}
+	return func(ent, opp, src string) bool {
+		if opp != "" && allow != nil && !allow(opp) {
+			return false
+		}
+		if opp == "" && allow != nil && (!visibleCustomers[ent] || hiddenCustomers[ent]) {
+			return false
+		}
+		if len(views) > 0 && views[0] != nil && !strings.HasPrefix(ent, "opportunity:") && !views[0](ent) {
+			return false
+		}
+		if src != "" && len(views) > 1 && views[1] != nil && !views[1](src) {
+			return false
+		}
+		return true
+	}, nil
 }
 
 type NPSGroup struct {
@@ -173,34 +242,49 @@ func npsGroup(name string, scores []int) NPSGroup {
 
 // NPSReport groups the latest answer per customer in the window by product,
 // owner, team-visible owner or month.
-func (s *Store) NPSReport(allow func(string) bool, days int, groupBy string) (map[string]any, error) {
+func (s *Store) NPSReport(allow func(string) bool, days int, groupBy string, views ...func(string) bool) (map[string]any, error) {
 	if days <= 0 {
 		days = 365
 	}
-	since := time.Now().UTC().AddDate(0, 0, -days).Format(time.RFC3339Nano)
-	rows, e := s.DB.Query("SELECT entity_id,opportunity_id,product,score,at FROM nps WHERE at>=? ORDER BY at", since)
+	now := time.Now().UTC()
+	since := now.AddDate(0, 0, -days).Format(time.RFC3339Nano)
+	deals, e := s.Deals()
+	if e != nil {
+		return nil, e
+	}
+	visible, e := s.npsVisibility(allow, views...)
+	if e != nil {
+		return nil, e
+	}
+	rows, e := s.DB.Query("SELECT entity_id,opportunity_id,source_id,product,score,at FROM nps WHERE at>=? AND at<=? ORDER BY at,id", since, now.Format(time.RFC3339Nano))
 	if e != nil {
 		return nil, e
 	}
 	type ans struct {
-		ent, opp, product, at string
-		score                 int
+		ent, opp, src, product, at string
+		score                      int
 	}
-	latest := map[string]ans{}
+	answers := []ans{}
 	for rows.Next() {
 		var a ans
-		if e = rows.Scan(&a.ent, &a.opp, &a.product, &a.score, &a.at); e != nil {
+		if e = rows.Scan(&a.ent, &a.opp, &a.src, &a.product, &a.score, &a.at); e != nil {
 			rows.Close()
 			return nil, e
 		}
-		if a.opp != "" && allow != nil && !allow(a.opp) {
-			continue
-		}
-		latest[a.ent+"\x00"+a.product] = a
+		answers = append(answers, a)
 	}
+	e = rows.Err()
 	rows.Close()
+	if e != nil {
+		return nil, e
+	}
+	latest := map[string]ans{}
+	for _, a := range answers {
+		if visible(a.ent, a.opp, a.src) {
+			latest[a.ent+"\x00"+a.product] = a
+		}
+	}
 	owners := map[string]string{}
-	deals, _ := s.Deals()
 	for _, d := range deals {
 		owners[d.ID] = d.Owner
 	}
@@ -245,7 +329,7 @@ func (s *Store) SurveysDue(c Config, allow func(string) bool, now time.Time) ([]
 		return nil, e
 	}
 	last := map[string]time.Time{}
-	rows, e := s.DB.Query("SELECT entity_id,max(at) FROM nps GROUP BY entity_id")
+	rows, e := s.DB.Query("SELECT entity_id,max(at) FROM nps WHERE at<=? GROUP BY entity_id", now.UTC().Format(time.RFC3339Nano))
 	if e != nil {
 		return nil, e
 	}
@@ -283,4 +367,132 @@ func (s *Store) SurveysDue(c Config, allow func(string) bool, now time.Time) ([]
 		out = append(out, SurveyDue{Customer: cust, DealID: d.ID, Owner: d.Owner, Products: d.Products, Reason: reason})
 	}
 	return out, nil
+}
+
+// Validate every referenced record under the command transaction, including
+// requests replayed after a handoff. A detractor cannot mutate hidden deals.
+func validateNPSTarget(tx *sql.Tx, c Config, in NPSInput, access *commandAccess, now time.Time) error {
+	if in.At != "" {
+		at, e := time.Parse(time.RFC3339, in.At)
+		if e != nil {
+			return errors.New("at must be RFC3339")
+		}
+		if at.After(now) {
+			return errors.New("NPS answer cannot be in the future")
+		}
+	}
+	entity := in.EntityID
+	visible := func(d Deal) bool { return access == nil || access.canSeeOwner == nil || access.canSeeOwner(d.Owner) }
+	if in.OpportunityID != "" {
+		d, e := dealFrom(tx, in.OpportunityID)
+		if e != nil || !visible(d) {
+			return ErrNotVisible
+		}
+		if entity != "" && entity != customerOf(d) {
+			return errors.New("entity_id does not match opportunity customer")
+		}
+		entity = customerOf(d)
+	}
+	if entity == "" {
+		return errors.New("entity_id or opportunity_id required")
+	}
+	if access != nil && c.View != nil && !strings.HasPrefix(entity, "opportunity:") {
+		scan, e := ScanBrain(c)
+		if e != nil {
+			return e
+		}
+		found := false
+		for _, x := range scan.Entities {
+			if x.ID == entity {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return ErrNotVisible
+		}
+	}
+	rows, e := tx.Query("SELECT payload FROM deals")
+	if e != nil {
+		return e
+	}
+	hasVisible := false
+	for rows.Next() {
+		var raw []byte
+		var d Deal
+		if e = rows.Scan(&raw); e != nil {
+			rows.Close()
+			return e
+		}
+		if e = json.Unmarshal(raw, &d); e != nil {
+			rows.Close()
+			return e
+		}
+		if customerOf(d) != entity {
+			continue
+		}
+		if visible(d) {
+			hasVisible = true
+		}
+		if in.Score <= 6 && (c.NPS.DetractorTakeover == nil || *c.NPS.DetractorTakeover) && categoryOf(d) == "open" && !visible(d) {
+			rows.Close()
+			return ErrNotVisible
+		}
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return e
+	}
+	if access != nil && in.OpportunityID == "" && !hasVisible {
+		return ErrNotVisible
+	}
+	if in.SourceID != "" {
+		src, e := sourceMetaFrom(tx, in.SourceID)
+		if e != nil {
+			return ErrNotVisible
+		}
+		if access != nil && access.canSeeSource != nil && !access.canSeeSource(src) {
+			return ErrNotVisible
+		}
+		matches := false
+		for _, id := range src.EntityIDs {
+			if id == entity {
+				matches = true
+			}
+		}
+		if src.OpportunityID != "" {
+			d, e := dealFrom(tx, src.OpportunityID)
+			if e != nil || !visible(d) {
+				return ErrNotVisible
+			}
+			if customerOf(d) != entity || (in.OpportunityID != "" && src.OpportunityID != in.OpportunityID) {
+				return errors.New("source does not match NPS customer and opportunity")
+			}
+			matches = true
+		}
+		if !matches {
+			return errors.New("source must link to the NPS customer or opportunity")
+		}
+	}
+	return nil
+}
+
+func validateNPSReplay(tx *sql.Tx, raw []byte, access *commandAccess) error {
+	if access == nil || access.canSeeOwner == nil {
+		return nil
+	}
+	var cached struct {
+		Takeovers []string `json:"takeover_opportunities"`
+	}
+	if e := json.Unmarshal(raw, &cached); e != nil {
+		return e
+	}
+	for _, id := range cached.Takeovers {
+		d, e := dealFrom(tx, id)
+		if e != nil || !access.canSeeOwner(d.Owner) {
+			return ErrNotVisible
+		}
+	}
+	return nil
 }

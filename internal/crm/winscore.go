@@ -58,35 +58,66 @@ type stageStep struct {
 	at         time.Time
 }
 
-func (s *Store) loadWinData() (winData, error) {
+func (s *Store) loadWinData(allow func(string) bool, sourceAllowed, entityAllowed func(string) bool) (winData, error) {
+	visibleSource := func(id string) bool { return id == "" || sourceAllowed == nil || sourceAllowed(id) }
 	w := winData{actionsByDeal: map[string][]Action{}, resp: map[string]map[string]time.Time{}, cms: map[string][]Commitment{}, reviews: map[string][]Review{}, stages: map[string][]stageStep{}, medianDays: map[string]float64{}}
 	acts, e := s.Actions()
 	if e != nil {
 		return w, e
 	}
 	for _, a := range acts {
+		if allow != nil && !allow(a.Input.OpportunityID) {
+			continue
+		}
 		w.actionsByDeal[a.Input.OpportunityID] = append(w.actionsByDeal[a.Input.OpportunityID], a)
 	}
-	rows, e := s.DB.Query("SELECT action_id,kind,at FROM responses")
+	rows, e := s.DB.Query("SELECT action_id,kind,at,source_id FROM responses")
 	if e != nil {
 		return w, e
 	}
+	type responseRow struct{ id, kind, at, sourceID string }
+	responses := []responseRow{}
 	for rows.Next() {
-		var id, k, at string
-		if rows.Scan(&id, &k, &at) == nil {
-			t, _ := time.Parse(time.RFC3339Nano, at)
-			if w.resp[id] == nil {
-				w.resp[id] = map[string]time.Time{}
-			}
-			w.resp[id][k] = t
+		var row responseRow
+		if e = rows.Scan(&row.id, &row.kind, &row.at, &row.sourceID); e != nil {
+			rows.Close()
+			return w, e
 		}
+		responses = append(responses, row)
 	}
+	e = rows.Err()
 	rows.Close()
+	if e != nil {
+		return w, e
+	}
+	for _, row := range responses {
+		if !visibleSource(row.sourceID) {
+			continue
+		}
+		t, _ := time.Parse(time.RFC3339Nano, row.at)
+		if w.resp[row.id] == nil {
+			w.resp[row.id] = map[string]time.Time{}
+		}
+		w.resp[row.id][row.kind] = t
+	}
 	cms, e := s.Commitments()
 	if e != nil {
 		return w, e
 	}
 	for _, c := range cms {
+		if (allow != nil && !allow(c.OpportunityID)) || !visibleSource(c.SourceID) {
+			continue
+		}
+		visible := true
+		for _, ev := range c.Evidence {
+			if (ev.Kind == "source" && !visibleSource(ev.ID)) || (ev.Kind == "opportunity" && allow != nil && !allow(ev.ID)) || (ev.Kind == "entity" && entityAllowed != nil && !entityAllowed(ev.ID)) {
+				visible = false
+				break
+			}
+		}
+		if !visible {
+			continue
+		}
 		w.cms[c.OpportunityID] = append(w.cms[c.OpportunityID], c)
 	}
 	rs, e := s.reviews(nil)
@@ -94,6 +125,9 @@ func (s *Store) loadWinData() (winData, error) {
 		return w, e
 	}
 	for _, r := range rs {
+		if (allow != nil && !allow(r.OpportunityID)) || !visibleSource(r.SourceID) {
+			continue
+		}
 		w.reviews[r.OpportunityID] = append(w.reviews[r.OpportunityID], r)
 	}
 	rows, e = s.DB.Query("SELECT deal_id,pipeline,to_stage,category,at FROM stage_history ORDER BY id")
@@ -108,6 +142,12 @@ func (s *Store) loadWinData() (winData, error) {
 		}
 	}
 	rows.Close()
+	// Evaluate authorization after releasing the single database connection.
+	for id := range w.stages {
+		if allow != nil && !allow(id) {
+			delete(w.stages, id)
+		}
+	}
 	// Median days spent in each stage by deals that were eventually won.
 	dwell := map[string][]float64{}
 	for _, steps := range w.stages {
@@ -148,7 +188,9 @@ func (w winData) signals(d Deal, ref time.Time) dealSignals {
 		if c.Owner == "them" && doneBy {
 			sg.theirKept = true
 		}
-		if c.Owner == "us" && c.Due != "" && c.Due < day && (!doneBy || fulfilled.Format("2006-01-02") > c.Due) {
+		updated, _ := time.Parse(time.RFC3339Nano, c.Updated)
+		cancelledBy := c.State == "cancelled" && !updated.After(ref)
+		if c.Owner == "us" && c.Due != "" && c.Due < day && !doneBy && !cancelledBy {
 			sg.ourOverdue = true
 		}
 	}
@@ -196,13 +238,21 @@ func sigmoid(x float64) float64 {
 }
 
 // WinScores scores open opportunities (all visible ones, or one).
-func (s *Store) WinScores(c Config, allow func(string) bool, only string, now time.Time) (WinReport, error) {
+func (s *Store) WinScores(c Config, allow func(string) bool, only string, now time.Time, sourceAllowed ...func(string) bool) (WinReport, error) {
 	r := WinReport{Scores: []WinScore{}}
 	deals, e := s.Deals()
 	if e != nil {
 		return r, e
 	}
-	w, e := s.loadWinData()
+	var canReadSource func(string) bool
+	if len(sourceAllowed) > 0 {
+		canReadSource = sourceAllowed[0]
+	}
+	var canReadEntity func(string) bool
+	if len(sourceAllowed) > 1 {
+		canReadEntity = sourceAllowed[1]
+	}
+	w, e := s.loadWinData(allow, canReadSource, canReadEntity)
 	if e != nil {
 		return r, e
 	}

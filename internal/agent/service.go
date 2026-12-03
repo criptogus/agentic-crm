@@ -1434,6 +1434,10 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			return Result{OK: true, Data: res}
 		}
+		sourceAllowed := func(id string) bool {
+			src, err := s.Store.Source(id)
+			return err == nil && s.canSeeSource(src) && (src.OpportunityID == "" || allow == nil || allow(src.OpportunityID))
+		}
 		read := func() *Result { return s.authorize("learning:read") }
 		op := firstNonEmpty(a.Op, "messages")
 		switch op {
@@ -1460,6 +1464,16 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		case "record_nps":
 			if a.NPS == nil {
 				return invalid(errors.New("nps payload required"))
+			}
+			if a.NPS.SourceID != "" {
+				if denied := s.authorize("sources:read"); denied != nil {
+					return *denied
+				}
+			}
+			if a.NPS.Score <= 6 && (s.Brain.NPS.DetractorTakeover == nil || *s.Brain.NPS.DetractorTakeover) {
+				if denied := s.authorize("contacts:write"); denied != nil {
+					return *denied
+				}
 			}
 			if a.NPS.OpportunityID != "" && allow != nil && !allow(a.NPS.OpportunityID) {
 				return failure("not_found", "opportunity not found or not visible to you", "Use opportunities you can see.")
@@ -1519,13 +1533,13 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if a.OpportunityID != "" && allow != nil && !allow(a.OpportunityID) {
 				return failure("not_found", "opportunity not found or not visible to you", "Use opportunities you can see.")
 			}
-			v, e := s.Store.WinScores(s.Brain, allow, a.OpportunityID, now())
+			v, e := s.Store.WinScores(s.Brain, allow, a.OpportunityID, now(), sourceAllowed, s.entityVisible)
 			if e != nil {
 				return storage(e)
 			}
 			data = v
 		case "offers":
-			v, e := s.Store.Offers(s.Brain, allow, a.Customer, a.MinSupport)
+			v, e := s.Store.Offers(s.Brain, allow, a.Customer, a.MinSupport, s.entityVisible, sourceAllowed)
 			if e != nil {
 				return storage(e)
 			}
@@ -1534,7 +1548,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if a.GroupBy != "" && a.GroupBy != "product" && a.GroupBy != "owner" && a.GroupBy != "month" {
 				return invalid(errors.New("group_by must be product, owner or month"))
 			}
-			v, e := s.Store.NPSReport(allow, a.Days, a.GroupBy)
+			v, e := s.Store.NPSReport(allow, a.Days, a.GroupBy, s.entityVisible, sourceAllowed)
 			if e != nil {
 				return storage(e)
 			}

@@ -148,12 +148,22 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if _, e = tx.Exec("UPDATE commands SET key=key WHERE 0"); e != nil {
 		return result, e
 	}
+	if in.NPS != nil {
+		if e = validateNPSTarget(tx, c, *in.NPS, access, time.Now().UTC()); e != nil {
+			return result, e
+		}
+	}
 	var oldHash string
 	var cached []byte
 	e = tx.QueryRow("SELECT request_hash,result FROM commands WHERE actor=? AND key=?", actor, in.Key).Scan(&oldHash, &cached)
 	if e == nil {
 		if oldHash != hash {
 			return result, ErrKeyReuse
+		}
+		if in.NPS != nil {
+			if e = validateNPSReplay(tx, cached, access); e != nil {
+				return result, e
+			}
 		}
 		if in.Operation == "begin_dispatch" {
 			var prior DispatchResult

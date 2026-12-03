@@ -50,6 +50,11 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 	id := ""
 	evidence := []Evidence{}
 	switch {
+	case in.NPS != nil:
+		id = in.NPS.OpportunityID
+		if e := checkSource(in.NPS.SourceID); e != nil {
+			return e
+		}
 	case in.Opportunity != nil:
 		id = in.Opportunity.ID
 	case in.Reserve != nil:
