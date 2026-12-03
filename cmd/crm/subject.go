@@ -62,6 +62,7 @@ func ownerSubject(cmd string, args []string) error {
 	}
 	r, e := crm.SubjectErase(s, c, q)
 	if e != nil {
+		_ = enc.Encode(map[string]any{"partial_result": r, "error": e.Error()})
 		return e
 	}
 	return enc.Encode(r)
