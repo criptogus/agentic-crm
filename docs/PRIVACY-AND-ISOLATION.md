@@ -54,13 +54,20 @@ crm subject-export --workspace ~/crm --email maria@example.com --out maria.json
 crm subject-erase  --workspace ~/crm --email maria@example.com --confirm
 ```
 
-Select by `--entity`, `--email` or `--phone` (matched with or without country code).
+Select exactly one of `--entity`, `--email` or `--phone`. Phone matching requires
+at least ten local digits and rejects ambiguous country-prefix matches. Owner
+discovery includes archived and blocked mapped notes; unreadable notes fail closed.
 Export returns the entity notes, linked opportunities, sources that link or mention
 the person, commitments of those opportunities, actions addressed to them and the
 read audit of their records. Erase, in one transaction: unlinks the person from
 opportunities, redacts sources and actions that link or mention them, deletes their
 read-audit rows and records the request without personal data; then deletes native
-notes. External brains are read-only: the result lists the notes to erase at their
+notes. Failed native deletions return an error and partial result; review and retry.
+Coverage is identifier-based, not a guarantee of finding name-only references.
+Review remaining notes, unmapped files, external systems and backups separately.
+Pending matched actions are canceled and cached replay results invalidated without
+freeing their idempotency keys. Already dispatched messages cannot be recalled.
+External brains are read-only: the result lists the notes to erase at their
 source. Encrypted backups keep data until they rotate out.
 
 ## 5. Isolated mode
@@ -77,7 +84,8 @@ protect the tool contract, not the disk. For real isolation:
    One-off calls: `crm call --remote ... --token-file ... --tool crm_status`.
 
 The remote client reads nothing but the token file. Plain HTTP is accepted only on
-loopback; use HTTPS (a reverse proxy) for anything else. Tested in
+literal loopback (localhost is pinned to 127.0.0.1); redirects and HTTP environment
+proxies are disabled. Use HTTPS (a reverse proxy) for anything else. Tested in
 `internal/web/remote_test.go`.
 
 ## 6. Proof
@@ -87,3 +95,7 @@ has no scopes and fails if any answers or leaks data; new tools are covered
 automatically. `TestConfidentialAndProjectionHoldAcrossEveryReadPath` checks that
 confidential, tagged and out-of-folder records never appear through search, entity,
 context, insights or status.
+
+Run `python3 scripts/verify.py` for the privacy CLI, authenticated HTTP and remote
+stdio MCP journey, in addition to existing E2E suites. This tests protocol
+boundaries with synthetic data, not OS-user isolation on a live host.
