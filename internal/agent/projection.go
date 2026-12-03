@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"path"
+	"reflect"
 	"strings"
 	"sync/atomic"
 
@@ -140,4 +141,77 @@ func (s Service) entityVisible(id string) bool {
 		}
 	}
 	return false
+}
+
+// auditRecordIDs traverses response containers, never arbitrary metadata or text.
+// Only known domain record types contribute identifiers.
+func auditRecordIDs(value any, ids map[string]bool) {
+	add := func(id string) {
+		if id != "" {
+			ids[id] = true
+		}
+	}
+	switch v := value.(type) {
+	case PageResult:
+		auditRecordIDs(v.Items, ids)
+	case EntitySummary:
+		add(v.ID)
+	case EntityContext:
+		add(v.Entity.ID)
+	case crm.Entity:
+		add(v.ID)
+	case crm.Deal:
+		add(v.ID)
+	case crm.Source:
+		add(v.ID)
+	case crm.Commitment:
+		add(v.ID)
+	case crm.Action:
+		add(v.ID)
+	case crm.Task:
+		add(v.ID)
+	case crm.Signal:
+		add(v.ID)
+	case crm.Insight:
+		add(v.ID)
+	case crm.Recommendation:
+		add(v.OpportunityID)
+	case crm.ContextSource:
+		add(v.ID)
+	case crm.TimelineItem:
+		add(v.RefID)
+		add(v.OpportunityID)
+	case crm.EventBatch:
+		auditRecordIDs(v.Events, ids)
+	case crm.Event:
+		add(v.RecordID)
+	case map[string]any:
+		for _, item := range v {
+			auditRecordIDs(item, ids)
+		}
+	default:
+		items := reflect.ValueOf(value)
+		if items.IsValid() && items.Kind() == reflect.Slice {
+			for i := 0; i < items.Len(); i++ {
+				auditRecordIDs(items.Index(i).Interface(), ids)
+			}
+		}
+	}
+}
+
+func (s Service) eventVisible(ev crm.Event, allow func(string) bool) bool {
+	if ev.Operation == "save_entity" {
+		return s.entityVisible(ev.RecordID)
+	}
+	if ev.Operation == "record_source" {
+		source, err := s.Store.Source(ev.RecordID)
+		if err != nil || !s.canSeeSource(source) {
+			return false
+		}
+	}
+	opportunity, err := s.Store.EventOpportunity(ev)
+	if err != nil {
+		return false
+	}
+	return opportunity == "" || allow == nil || allow(opportunity)
 }

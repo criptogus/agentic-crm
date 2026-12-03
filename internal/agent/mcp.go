@@ -82,6 +82,7 @@ func NewMCP(s Service) *mcp.Server {
 		MIMEType:    "application/json",
 	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		if denied := s.authorizeAll("brain:read", "health:read"); denied != nil {
+			s.audit("crm_search", []byte(`{"kind":"playbook"}`), *denied)
 			return nil, errors.New(denied.Error.Message)
 		}
 		scan, err := crm.ScanBrain(s.Brain)
@@ -92,6 +93,7 @@ func NewMCP(s Service) *mcp.Server {
 		for _, ent := range scan.Entities {
 			if ent.Kind == "playbook" {
 				docs = append(docs, ent)
+				s.audit("crm_get_entity", resourceID(ent.ID), Result{OK: true})
 			}
 		}
 		return jsonResource("crm://playbooks", map[string]any{
@@ -144,4 +146,9 @@ func registerTools(server *mcp.Server, call Caller, on func(string) bool) {
 	if on("learning") {
 		register[LearningInput](server, call, "crm_learning", "Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).")
 	}
+}
+
+func resourceID(id string) json.RawMessage {
+	raw, _ := json.Marshal(map[string]string{"id": id})
+	return raw
 }
