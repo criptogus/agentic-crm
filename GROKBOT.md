@@ -1,5 +1,7 @@
 # Connect GrokBot to Agentic CRM
 
+**Copy-and-paste installation prompt:** [Ask GrokBot to install, integrate your second brain and validate live E2E](prompts/GROKBOT-INSTALL-AND-VALIDATE.md).
+
 This repository is a headless CRM for AI agents. Native storage, intelligence tools,
 analytics, proactive playbooks, persistent budgets, and the local draft worker are
 implemented and enabled. GrokBot provides the reasoning model and host heartbeat;

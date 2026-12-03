@@ -1,5 +1,7 @@
 # Agentic CRM
 
+**Copy-and-paste installation prompt:** [Ask GrokBot to install, integrate your second brain and validate live E2E](prompts/GROKBOT-INSTALL-AND-VALIDATE.md).
+
 **A CRM built for AI agents.** Agents discover tools, retrieve source-backed
 context, manage opportunities and prepare actions through MCP, JSON CLI or API.
 No browser, manual form entry or human-operated pipeline is required.
