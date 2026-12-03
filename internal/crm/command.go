@@ -62,7 +62,15 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 	return s.execute(actor, c, in, nil)
 }
 
-type commandAccess struct{ manageOpportunities bool }
+type commandAccess struct {
+	manageOpportunities bool
+	canSeeOwner         func(string) bool
+	canSeeSource        func(Source) bool
+}
+
+func (s *Store) ExecuteVisible(actor string, c Config, in Command, manage bool, owner func(string) bool, source func(Source) bool) (CommandResult, error) {
+	return s.execute(actor, c, in, &commandAccess{manageOpportunities: manage, canSeeOwner: owner, canSeeSource: source})
+}
 
 func (s *Store) ExecuteScoped(actor string, c Config, in Command, manageOpportunities bool) (CommandResult, error) {
 	return s.execute(actor, c, in, &commandAccess{manageOpportunities: manageOpportunities})
@@ -112,7 +120,19 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 			if err != nil {
 				return result, err
 			}
-			prior.Action = current
+			// A replay may reconcile an old attempt after handoff, but must not
+			// reveal changes made after the opportunity became hidden.
+			if access == nil || access.canSeeOwner == nil {
+				prior.Action = current
+			} else {
+				d, err := dealFrom(tx, current.Input.OpportunityID)
+				if err != nil {
+					return result, err
+				}
+				if access.canSeeOwner(d.Owner) {
+					prior.Action = current
+				}
+			}
 			prior.SendAuthorized = false
 			prior.Instruction = "Reconciliation only: this is a replay, not permission to send. Check the provider and record delivered, failed or unknown using the original token. Never resend based on a replayed response."
 			cached, e = json.Marshal(prior)
@@ -123,6 +143,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		return CommandResult{Value: json.RawMessage(cached), Replayed: true}, nil
 	}
 	if !errors.Is(e, sql.ErrNoRows) {
+		return result, e
+	}
+	if e = checkCommandVisibility(tx, in, access); e != nil {
 		return result, e
 	}
 	var value any
@@ -182,6 +205,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_source":
 		var out Source
 		out, e = recordSource(tx, actor, *in.Source, time.Now().UTC())
+		if e == nil && access != nil && access.canSeeSource != nil && !access.canSeeSource(out) {
+			e = ErrNotVisible
+		}
 		value, id = out, out.ID
 	case "save_commitments":
 		var out SaveCommitmentsResult
@@ -265,11 +291,18 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 }
 
 // Events uses an increasing cursor, not offsets, so appends cannot shift pages.
+type eventQuerier interface {
+	Query(string, ...any) (*sql.Rows, error)
+}
+
 func (s *Store) Events(after int64, limit int) ([]Event, error) {
+	return eventsFrom(s.DB, after, limit)
+}
+func eventsFrom(q eventQuerier, after int64, limit int) ([]Event, error) {
 	if after < 0 || limit < 1 || limit > 100 {
 		return nil, fmt.Errorf("after must be nonnegative and limit 1..100")
 	}
-	rows, e := s.DB.Query("SELECT id,actor,operation,command_key,request_hash,record_id,at FROM command_events WHERE id>? ORDER BY id LIMIT ?", after, limit)
+	rows, e := q.Query("SELECT id,actor,operation,command_key,request_hash,record_id,at FROM command_events WHERE id>? ORDER BY id LIMIT ?", after, limit)
 	if e != nil {
 		return nil, e
 	}
@@ -283,10 +316,4 @@ func (s *Store) Events(after int64, limit int) ([]Event, error) {
 		out = append(out, v)
 	}
 	return out, rows.Err()
-}
-
-// HasCommand reports whether this actor already completed a command with this key.
-func (s *Store) HasCommand(actor, key string) bool {
-	var n int
-	return s.DB.QueryRow("SELECT count(*) FROM commands WHERE actor=? AND key=?", actor, key).Scan(&n) == nil && n > 0
 }

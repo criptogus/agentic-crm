@@ -1,0 +1,146 @@
+package crm
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+)
+
+var ErrNotVisible = errors.New("record not found or not visible")
+
+// Resolve references under the same write lock as execution. A concurrent handoff
+// cannot change authority between a preflight check and mutation. Completed keys
+// are replayed before this check, while transport scopes still apply to every call.
+func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error {
+	if access == nil {
+		return nil
+	}
+	checkDeal := func(id string) error {
+		if id == "" || access.canSeeOwner == nil {
+			return nil
+		}
+		d, e := dealFrom(tx, id)
+		if errors.Is(e, sql.ErrNoRows) {
+			return ErrNotVisible
+		}
+		if e != nil {
+			return e
+		}
+		if !access.canSeeOwner(d.Owner) {
+			return ErrNotVisible
+		}
+		return nil
+	}
+	checkSource := func(id string) error {
+		if id == "" || access.canSeeSource == nil {
+			return nil
+		}
+		v, e := sourceFrom(tx, id)
+		if errors.Is(e, sql.ErrNoRows) {
+			return ErrNotVisible
+		}
+		if e != nil {
+			return e
+		}
+		if !access.canSeeSource(v) {
+			return ErrNotVisible
+		}
+		return nil
+	}
+	id := ""
+	evidence := []Evidence{}
+	switch {
+	case in.Opportunity != nil:
+		id = in.Opportunity.ID
+	case in.Reserve != nil:
+		id = in.Reserve.OpportunityID
+	case in.Draft != nil:
+		id = in.Draft.DealID
+	case in.Schedule != nil:
+		id = in.Schedule.Draft.DealID
+	case in.Commitments != nil:
+		id = in.Commitments.OpportunityID
+		if e := checkSource(in.Commitments.SourceID); e != nil {
+			return e
+		}
+		for _, item := range in.Commitments.Items {
+			evidence = append(evidence, item.Evidence...)
+		}
+	case in.Action != nil:
+		id = in.Action.OpportunityID
+	case in.Ack != nil:
+		var raw []byte
+		var v Signal
+		e := tx.QueryRow("SELECT payload FROM signals WHERE id=?", in.Ack.ID).Scan(&raw)
+		if errors.Is(e, sql.ErrNoRows) {
+			return ErrNotVisible
+		}
+		if e != nil {
+			return e
+		}
+		if e = json.Unmarshal(raw, &v); e != nil {
+			return e
+		}
+		id = v.OpportunityID
+	case in.Insight != nil:
+		var raw []byte
+		var v ReasoningRun
+		e := tx.QueryRow("SELECT payload FROM reasoning_runs WHERE id=?", in.Insight.RunID).Scan(&raw)
+		if errors.Is(e, sql.ErrNoRows) {
+			return ErrNotVisible
+		}
+		if e != nil {
+			return e
+		}
+		if e = json.Unmarshal(raw, &v); e != nil {
+			return e
+		}
+		id = v.Request.OpportunityID
+		evidence = in.Insight.Evidence
+	case in.Resolve != nil:
+		v, e := commitmentFrom(tx, in.Resolve.ID)
+		if errors.Is(e, sql.ErrNoRows) {
+			return ErrNotVisible
+		}
+		if e != nil {
+			return e
+		}
+		id = v.OpportunityID
+		evidence = in.Resolve.Evidence
+	}
+	actionID := ""
+	switch {
+	case in.Grant != nil:
+		actionID = in.Grant.ActionID
+	case in.Dispatch != nil:
+		actionID = in.Dispatch.ActionID
+	case in.Outcome != nil:
+		actionID = in.Outcome.ActionID
+	}
+	if actionID != "" {
+		v, e := actionFrom(tx, actionID)
+		if errors.Is(e, sql.ErrNoRows) {
+			return ErrNotVisible
+		}
+		if e != nil {
+			return e
+		}
+		id = v.Input.OpportunityID
+	}
+	if e := checkDeal(id); e != nil {
+		return e
+	}
+	for _, ev := range evidence {
+		var e error
+		switch ev.Kind {
+		case "source":
+			e = checkSource(ev.ID)
+		case "opportunity":
+			e = checkDeal(ev.ID)
+		}
+		if e != nil {
+			return e
+		}
+	}
+	return nil
+}
