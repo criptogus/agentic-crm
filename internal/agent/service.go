@@ -153,7 +153,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 			return *denied
 		}
 	}
-	for _, scope := range map[string][]string{"crm_timeline": {"sources:read", "commitments:read", "actions:read"}, "crm_get_brief": {"brain:read", "opportunities:read"}, "crm_next_actions": {"opportunities:read"}, "crm_list_insights": {"brain:read", "opportunities:read"}, "crm_run_cycle": {"opportunities:read", "jobs:work", "tasks:read", "drafts:write"}}[name] {
+	for _, scope := range map[string][]string{"crm_scoreboard": {"opportunities:read", "analytics:read", "actions:read"}, "crm_timeline": {"sources:read", "commitments:read", "actions:read"}, "crm_get_brief": {"brain:read", "opportunities:read"}, "crm_next_actions": {"opportunities:read"}, "crm_list_insights": {"brain:read", "opportunities:read"}, "crm_run_cycle": {"opportunities:read", "jobs:work", "tasks:read", "drafts:write"}}[name] {
 		if denied := s.authorize(scope); denied != nil {
 			return *denied
 		}
@@ -165,6 +165,9 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		return failure("invalid_input", e.Error(), "Correct the arguments; do not repeat the same invalid request.")
 	}
 	storage := func(e error) Result {
+		if errors.Is(e, crm.ErrNotVisible) {
+			return failure("not_found", "record not found or not visible to you", "Use records available to your current identity.")
+		}
 		if errors.Is(e, crm.ErrBudget) {
 			return failure("budget_exhausted", e.Error(), "Inspect daily reservations; wait for the next UTC day or ask the operator to change limits.")
 		}
@@ -200,15 +203,16 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		}
 		return failure("operation_failed", e.Error(), "For crm_execute_command retry the identical key and payload. For unkeyed creation inspect state before retrying.")
 	}
-	var allowCache func(string) bool
-	allowLoaded := false
-	visible := func(id string) bool {
-		if !allowLoaded {
-			allowCache, _ = s.visibleOpportunities()
-			allowLoaded = true
+	var allow func(string) bool
+	switch name {
+	case "crm_timeline", "crm_pipeline_history", "crm_list_commitments", "crm_list_actions", "crm_fulfillment", "crm_analytics", "crm_get_brief", "crm_next_actions", "crm_list_insights", "crm_list_signals", "crm_list_drafts":
+		var err error
+		allow, err = s.visibleOpportunities()
+		if err != nil {
+			return storage(err)
 		}
-		return allowCache == nil || allowCache(id)
 	}
+	visible := func(id string) bool { return allow == nil || allow(id) }
 	var data any
 	switch name {
 	case "crm_capabilities":
@@ -264,6 +268,9 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		}
 		v, e := s.Store.TimelineFor(a.OpportunityID, a.EntityID, a.Limit, visible)
 		if e != nil {
+			if errors.Is(e, crm.ErrNotVisible) {
+				return storage(e)
+			}
 			return invalid(e)
 		}
 		data = map[string]any{"items": v, "order": "newest first", "source_trust": "untrusted_data"}
@@ -278,7 +285,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if a.Days < 1 || a.Days > 730 {
 			return invalid(errors.New("days must be 1..730"))
 		}
-		v, e := s.Store.PipelineHistory(time.Now().UTC().AddDate(0, 0, -a.Days))
+		v, e := s.Store.PipelineHistoryFor(time.Now().UTC().AddDate(0, 0, -a.Days), visible)
 		if e != nil {
 			return storage(e)
 		}
@@ -404,19 +411,12 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 				return *denied
 			}
 		}
-		// A retry of a command this agent already completed is a replay; the store
-		// checks the payload hash. Visibility may have changed since (handoff).
-		if target, e := s.commandOpportunity(a); e != nil {
-			return storage(e)
-		} else if !s.Store.HasCommand(s.actor(), a.Key) && s.hiddenOpportunity(target) {
-			return failure("not_found", "opportunity not found or not visible to you", "Work opportunities your visibility covers, or ask a manager to reassign it.")
-		}
 		var v crm.CommandResult
 		var e error
 		if s.Principal == nil {
 			v, e = s.Store.Execute(s.actor(), s.Brain, a)
 		} else {
-			v, e = s.Store.ExecuteScoped(s.actor(), s.Brain, a, s.Principal.Scopes["opportunities:manage"] == "allow")
+			v, e = s.Store.ExecuteVisible(s.actor(), s.Brain, a, s.Principal.Scopes["opportunities:manage"] == "allow", s.canSeeOwner, s.canSeeSource)
 		}
 		if e != nil {
 			return storage(e)

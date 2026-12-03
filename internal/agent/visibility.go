@@ -108,85 +108,7 @@ func (s Service) canSeeSource(src crm.Source) bool {
 	}
 }
 
-// commandOpportunity finds the opportunity a command touches so hidden records
-// cannot be referenced by ID. Returns "" when the command creates a new one or
-// is not opportunity-scoped.
-func (s Service) commandOpportunity(c crm.Command) (string, error) {
-	switch {
-	case c.Opportunity != nil:
-		return c.Opportunity.ID, nil
-	case c.Reserve != nil:
-		return c.Reserve.OpportunityID, nil
-	case c.Commitments != nil:
-		return c.Commitments.OpportunityID, nil
-	case c.Action != nil:
-		return c.Action.OpportunityID, nil
-	case c.Draft != nil:
-		return c.Draft.DealID, nil
-	case c.Schedule != nil:
-		return c.Schedule.Draft.DealID, nil
-	}
-	actionID := ""
-	switch {
-	case c.Grant != nil:
-		actionID = c.Grant.ActionID
-	case c.Dispatch != nil:
-		actionID = c.Dispatch.ActionID
-	case c.Outcome != nil:
-		actionID = c.Outcome.ActionID
-	}
-	if actionID != "" {
-		acts, e := s.Store.Actions()
-		if e != nil {
-			return "", e
-		}
-		for _, a := range acts {
-			if a.ID == actionID {
-				return a.Input.OpportunityID, nil
-			}
-		}
-		return "", nil
-	}
-	if c.Resolve != nil {
-		cms, e := s.Store.Commitments()
-		if e != nil {
-			return "", e
-		}
-		for _, cm := range cms {
-			if cm.ID == c.Resolve.ID {
-				return cm.OpportunityID, nil
-			}
-		}
-	}
-	return "", nil
-}
-
-func (s Service) hiddenOpportunity(id string) bool {
-	if id == "" || s.Principal == nil || s.Principal.Visibility == "all" || s.Principal.Visibility == "" {
-		return false
-	}
-	deals, e := s.Store.Deals()
-	if e != nil {
-		return true
-	}
-	for _, d := range deals {
-		if d.ID == id {
-			return !s.canSeeOwner(d.Owner)
-		}
-	}
-	return false
-}
-
-// Scoreboard groups opportunities and follow-through by agent, person or team,
-// limited to what the caller may see.
-type ScoreRow struct {
-	Group         string                `json:"group"`
-	Opportunities map[string]int        `json:"opportunities" jsonschema:"Counts by category: open, won, lost"`
-	OpenValue     map[string]int64      `json:"open_value_minor_by_currency"`
-	WonValue      map[string]int64      `json:"won_value_minor_by_currency"`
-	Fulfillment   crm.FulfillmentReport `json:"fulfillment"`
-	Agents        []string              `json:"agents"`
-}
+type ScoreRow = crm.ScoreRow
 
 func (s Service) scoreboard(groupBy string) ([]ScoreRow, error) {
 	if groupBy == "" {
@@ -194,10 +116,6 @@ func (s Service) scoreboard(groupBy string) ([]ScoreRow, error) {
 	}
 	if groupBy != "agent" && groupBy != "person" && groupBy != "team" {
 		return nil, errors.New("group_by must be agent, person or team")
-	}
-	deals, e := s.Store.Deals()
-	if e != nil {
-		return nil, e
 	}
 	groupOf := func(owner string) string {
 		if owner == "" {
@@ -215,51 +133,12 @@ func (s Service) scoreboard(groupBy string) ([]ScoreRow, error) {
 		}
 		return firstNonEmpty(m.Team, "(no team)")
 	}
-	rows := map[string]*ScoreRow{}
-	members := map[string]map[string]bool{}
-	byDeal := map[string]string{}
-	for _, d := range deals {
-		if !s.canSeeOwner(d.Owner) {
-			continue
+	return s.Store.Scoreboard(now(), func(owner string) (string, bool) {
+		if !s.canSeeOwner(owner) {
+			return "", false
 		}
-		g := groupOf(d.Owner)
-		byDeal[d.ID] = g
-		r := rows[g]
-		if r == nil {
-			r = &ScoreRow{Group: g, Opportunities: map[string]int{}, OpenValue: map[string]int64{}, WonValue: map[string]int64{}}
-			rows[g], members[g] = r, map[string]bool{}
-		}
-		if d.Owner != "" {
-			members[g][d.Owner] = true
-		}
-		cat := d.Category
-		if cat == "" {
-			cat = map[string]string{"won": "won", "lost": "lost"}[d.Stage]
-			if cat == "" {
-				cat = "open"
-			}
-		}
-		r.Opportunities[cat]++
-		if cat == "open" {
-			r.OpenValue[d.Currency] += d.Amount
-		} else if cat == "won" {
-			r.WonValue[d.Currency] += d.Amount
-		}
-	}
-	out := []ScoreRow{}
-	for g, r := range rows {
-		group := g
-		rep, e := s.Store.FulfillmentFor(now(), func(id string) bool { return byDeal[id] == group })
-		if e != nil {
-			return nil, e
-		}
-		r.Fulfillment = rep
-		for a := range members[g] {
-			r.Agents = append(r.Agents, a)
-		}
-		out = append(out, *r)
-	}
-	return out, nil
+		return groupOf(owner), true
+	})
 }
 
 func firstNonEmpty(a, b string) string {

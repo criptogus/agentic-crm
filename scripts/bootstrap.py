@@ -73,7 +73,7 @@ subprocess.run([str(binary), 'init', '--workspace', str(root)], check=True)
 if connected_config is not None:
     (root/'config.json').write_text(json.dumps(connected_config, indent=2))
 # The original all-scope 'grokbot' identity stays for backwards compatibility.
-legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch']
+legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','events:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch']
 tokens_dir = root/'tokens';tokens_dir.mkdir(mode=0o700)
 principals = []
 for agent_id, role in agents:

@@ -64,3 +64,17 @@ internals and not filtered. Visibility is an organizational boundary enforced by
 CRM for authenticated agents; it is not encryption, and anyone with the workspace
 files or the OS account sees everything. Use separate workspaces for separate
 companies.
+
+## Enforcement and validation
+
+Scoreboards require `commitments:read`, `actions:read`, `opportunities:read` and
+`analytics:read`. Pipeline history is limited to currently visible opportunities.
+Visibility lookup errors fail closed rather than returning unfiltered records.
+Command visibility (including signal acknowledgment, insight reservations and
+source evidence) is checked inside the mutation transaction after replay lookup.
+A handoff replay returns its original result; replayed dispatch never authorizes a
+send and does not expose newer action state after visibility is lost.
+
+Run `python3 scripts/verify.py` for the full suite, including real CLI, MCP, HTTP
+and bootstrap people/team journeys. Tests use isolated synthetic workspaces; no
+private brain or live recipient is used as a mutation fixture.

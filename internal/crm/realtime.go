@@ -223,7 +223,7 @@ func (s *Store) TimelineFor(opportunityID, entityID string, limit int, allow fun
 		}
 	}
 	if len(ids) == 0 {
-		return nil, errors.New("no opportunity found for that reference")
+		return nil, ErrNotVisible
 	}
 	out := []TimelineItem{}
 	for id := range ids {
@@ -333,6 +333,9 @@ type StageStats struct {
 // PipelineHistory derives stage throughput and dwell time from recorded
 // transitions since a date. History starts when schema v6 was installed.
 func (s *Store) PipelineHistory(since time.Time) ([]StageStats, error) {
+	return s.PipelineHistoryFor(since, nil)
+}
+func (s *Store) PipelineHistoryFor(since time.Time, allow func(string) bool) ([]StageStats, error) {
 	rows, e := s.DB.Query("SELECT deal_id,pipeline,to_stage,category,at FROM stage_history ORDER BY deal_id,id")
 	if e != nil {
 		return nil, e
@@ -347,6 +350,9 @@ func (s *Store) PipelineHistory(since time.Time) ([]StageStats, error) {
 		var id, p, st, cat, at string
 		if e = rows.Scan(&id, &p, &st, &cat, &at); e != nil {
 			return nil, e
+		}
+		if allow != nil && !allow(id) {
+			continue
 		}
 		t, _ := time.Parse(time.RFC3339Nano, at)
 		byDeal[id] = append(byDeal[id], step{p, st, cat, t})

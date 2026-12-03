@@ -82,7 +82,10 @@ Set these variables to discovered private paths first. Add `--native-tasks` only
 when the external brain has no task authority. For multiple agents, use
 `--agents leads:lead_gen,sdr:sdr,closer:sales,ops:crm_manager` or the actual desired
 agent identities. Keep a separate identity per agent. Do not give an approver
-token to a reasoning agent that plans actions.
+token to a reasoning agent that plans actions. For person/team isolation use
+`id:role:person:team[:visibility]` and register each generated agent-specific MCP
+configuration. Verify identity and cross-team denial; do not give restricted agents
+the legacy workspace-wide `grokbot` token.
 
 Bootstrap refuses to overwrite existing state. For an upgrade, first stop only
 verified CRM writers, back up the entire private workspace and configuration,

@@ -44,6 +44,13 @@ and worker identities are created automatically. Before outbound work, follow th
 [operating skill](skills/grokbot/SKILL.md), including approved company playbooks,
 guardrails and voice. Connected second brains remain read-only.
 
+For people/team isolation, use `id:role:person:team[:visibility]`, for example
+`--agents ana:sales:Ana:south,bia:sales:Bia:north`. Register each agent's generated
+MCP configuration with its own host agent. The legacy `grokbot` identity retains
+workspace-wide visibility; do not share it with agents intended to be restricted.
+Verify `crm_whoami` and cross-team denial before using real records. See
+[people and teams](docs/PEOPLE-AND-TEAMS.md).
+
 ## Register with the host
 
 Load the generated `~/.local/share/agentic-crm/mcp.json` into the host's MCP
