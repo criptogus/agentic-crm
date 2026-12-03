@@ -19,6 +19,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
   run('alternate-mapping',[binary,'doctor','--config','examples/alternate/config.json'])
   run('native-initialization',[binary,'init','--workspace',tmp+'/native'])
   run('native-empty-is-not-success',[binary,'doctor','--workspace',tmp+'/native'],expected_failure=True)
+  run('headless-cli-and-stdio-mcp',[sys.executable,'scripts/smoke_agent.py',binary,tmp+'/native'])
   if sys.platform=='darwin':
    env=os.environ.copy();env.update(GOOS='linux',GOARCH='amd64',CGO_ENABLED='0')
    start=time.monotonic();r=subprocess.run(['go','build','-o',tmp+'/crm-linux','./cmd/crm'],cwd=root,env=env,capture_output=True,text=True)

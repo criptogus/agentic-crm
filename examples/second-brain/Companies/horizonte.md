@@ -4,4 +4,4 @@ title: Horizonte Labs
 type: organization
 status: active
 ---
-Empresa fictícia para testes. Nenhuma informação de cliente real.
+Fictional company for tests. No real customer information.

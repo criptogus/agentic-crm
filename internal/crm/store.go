@@ -18,25 +18,25 @@ var ErrConflict = errors.New("conflict: record changed; reload before retrying")
 
 type Store struct{ DB *sql.DB }
 type Deal struct {
-	ID         string `json:"id"`
+	ID         string `json:"id,omitempty"`
 	Title      string `json:"title"`
-	EntityID   string `json:"entity_id"`
+	EntityID   string `json:"entity_id,omitempty"`
 	Stage      string `json:"stage"`
-	Amount     int64  `json:"amount_minor"`
+	Amount     int64  `json:"amount_minor,omitempty"`
 	Currency   string `json:"currency"`
-	NextAction string `json:"next_action"`
-	Due        string `json:"due"`
-	Version    int    `json:"version"`
-	Updated    string `json:"updated_at"`
+	NextAction string `json:"next_action,omitempty"`
+	Due        string `json:"due,omitempty"`
+	Version    int    `json:"version,omitempty"`
+	Updated    string `json:"updated_at,omitempty"`
 }
 type Draft struct {
-	ID        string `json:"id"`
+	ID        string `json:"id,omitempty"`
 	DealID    string `json:"deal_id"`
 	Recipient string `json:"recipient"`
 	Body      string `json:"body"`
-	Status    string `json:"status"`
-	Hash      string `json:"payload_hash"`
-	Created   string `json:"created_at"`
+	Status    string `json:"status,omitempty"`
+	Hash      string `json:"payload_hash,omitempty"`
+	Created   string `json:"created_at,omitempty"`
 }
 
 func newID() string {

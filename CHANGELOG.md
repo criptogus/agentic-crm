@@ -7,3 +7,12 @@
 - Loopback API/CLI and responsive Portuguese UI.
 - Synthetic fixtures, verification script/skill, CI and sanitized PRD.
 - No external sender, scheduler, MCP server or remote authentication yet.
+
+## 0.2.0-alpha — 2026-12-03
+
+- Reoriented the product around AI agents as primary clients; the console is optional.
+- English product text, fixtures, documentation and revised agent-first PRD.
+- Native stdio MCP server using the official Go SDK, JSON tool CLI and HTTP routes.
+- Shared capability discovery, paginated retrieval, bounded entity context and structured errors.
+- Browser-free agent journey and MCP discovery/call tests.
+- Execution remains unavailable; future authorization is policy-driven, not mandatory human interaction for every operation.

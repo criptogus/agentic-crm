@@ -16,3 +16,18 @@ from public artifacts. This did not validate hosted GrokBot or external writes.
 
 Semantic scope review used Jev on a short synthetic implementation summary only;
 no vault content was sent. Advisory findings do not replace tests or runtime checks.
+
+
+## Agent-first revision
+
+New coverage: headless entity → search → opportunity → update → draft journey;
+MCP initialize/list/call with structured results; conflict, invalid pagination,
+external read-only rejection and unknown-reference rejection. Browser-free operation
+is the primary acceptance surface. The PRD and product-owned console are English;
+external records retain their original language. See current verification output
+for actual results rather than treating this document as a test receipt.
+
+Agent-first revision actual result: 9 verification checks passed locally, including
+real stdio process initialize/list/call and a CLI-created entity/opportunity/draft.
+English pipeline, drafts and provider diagnostics were inspected in the rendered
+console. No hosted GrokBot session or outbound action was executed.

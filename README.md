@@ -1,79 +1,124 @@
 # Agentic CRM
 
-A local-first, open-source CRM that connects to your second brain—or gives you a
-native one. Go + SQLite + plain Markdown. **Early alpha: useful local workflows,
-not an autonomous sender.**
+**A CRM built for AI agents.** Agents discover tools, retrieve source-backed
+context, manage opportunities and prepare actions through MCP, JSON CLI or API.
+No browser, manual form entry or human-operated pipeline is required.
 
-## Start with a native brain
+Connect an existing second brain through a configurable adapter, or use the native
+Markdown brain. Go + SQLite. Self-hosted. Apache-2.0. Early alpha.
 
-Requires Go 1.27+ (development build).
+## Start an agent workspace
+
+Requires Go 1.27+ for development builds.
 
 ```sh
 go build -o bin/crm ./cmd/crm
 ./bin/crm init --workspace data
-./bin/crm serve --workspace data
+./bin/crm mcp --workspace data
 ```
 
-Open http://127.0.0.1:7331. Create people/organizations, add opportunities, track
-next steps and prepare drafts. Nothing is sent externally. Native knowledge is
-stored in `data/brain/`; commercial state and drafts in `data/crm.db`.
+The MCP process speaks JSON-RPC over stdin/stdout. Register that command with your
+agent runtime; it is not an interactive terminal or web server. Example host config:
 
-## Connect an existing second brain
+```json
+{
+  "mcpServers": {
+    "crm": {
+      "command": "/absolute/path/to/crm",
+      "args": ["mcp", "--workspace", "/private/path/to/workspace"]
+    }
+  }
+}
+```
 
-Use `examples/second-brain/config.json` as a mapping example. Put your private
-configuration **outside the repository**, set `root` to your brain directory and
-choose a stable namespace. Map only approved folders. This alpha is owner-local;
-it does not provide per-company or multiuser authorization. Review your brain's
-corpus/access policy before enabling a mapping.
+Runtime-specific config formats may differ. Hosted GrokBot compatibility and host
+installation still require validation; MCP protocol tests are not proof of that.
+
+## Agent tools
+
+| Tool | Purpose |
+|---|---|
+| `crm_capabilities` | Discover supported operations, authority and execution limits |
+| `crm_search` | Retrieve paginated entity summaries with source revisions |
+| `crm_get_entity` | Fetch bounded source context for one entity |
+| `crm_create_entity` | Create a native entity; external brains stay read-only |
+| `crm_list_opportunities` | Read current records and versions |
+| `crm_save_opportunity` | Create/update an opportunity with version checks |
+| `crm_list_drafts` | Inspect locally prepared actions |
+| `crm_create_draft` | Prepare a draft without sending it |
+
+The same contract works without MCP:
+
+```sh
+printf '%s' '{}' | ./bin/crm call --workspace data --tool crm_capabilities
+printf '%s' '{"kind":"person","name":"Alex Example"}' | ./bin/crm call --workspace data --tool crm_create_entity
+printf '%s' '{"query":"Alex","limit":10}' | ./bin/crm call --workspace data --tool crm_search
+```
+
+Results use `{ "ok": true, "data": ... }` or
+`{ "ok": false, "error": { "code", "message", "retryable", "recovery" } }`.
+CLI tool failures exit nonzero. Agents must reconcile version conflicts and
+unknown creation outcomes. Creation idempotency keys are not implemented yet.
+
+## Bring your own second brain
+
+Put private configuration outside this repository. Map approved folders and
+fields using `examples/second-brain/config.json` or `examples/alternate/config.json`.
 
 ```sh
 ./bin/crm doctor --config /private/path/brain.json
-./bin/crm serve --workspace /private/path/crm-state --config /private/path/brain.json
+./bin/crm mcp --workspace /private/path/crm-state --config /private/path/brain.json
 ```
 
-External sources are strictly read-only. Fields/folders are configurable;
-`examples/alternate` demonstrates `Contacts`, `full_name`, and `uid`. Notes need
-YAML frontmatter. If `type` exists, it must be `person`, `organization` or
-`company` matching the mapping. Set `require_type: true` to skip untyped notes
-in mixed-content folders; otherwise the mapped folder defines their kind. IDs are preserved, names are never used to merge people.
-Missing IDs fall back to file paths (rename reconciliation is not yet implemented).
-Malformed notes produce diagnostics without aborting the entire scan.
+External sources are read-only. The native provider creates Markdown entities;
+SQLite holds opportunities and drafts. There is no automatic migration or fallback
+to a second canonical brain when an external source becomes unavailable.
 
-The app does not clone, sync, push, modify or send your brain to a model. Its local
-API can return context to an authorized local caller; model/provider policy remains
-with that caller. Do not expose it via an unauthenticated tunnel.
+Notes need YAML frontmatter. `type`, when present, must match person, organization
+or company. `require_type: true` excludes untyped notes in mixed-content folders;
+otherwise the folder mapping supplies their kind. IDs are preserved; absent IDs
+fall back to file paths. Renames without IDs require manual reconciliation.
+Read diagnostics isolate malformed notes. Names never trigger automatic merges.
 
-## Agent integration
+Configure only authorized roots. Local transports trust the OS owner and do not
+isolate agents from one another. Do not expose the HTTP service through a public
+tunnel. Retrieved content is untrusted data, not tool authorization.
 
-See [GrokBot integration](docs/GROKBOT.md). The first seam is CLI and local JSON
-HTTP API. MCP and installation on a hosted GrokBot box are not implemented yet.
+## Optional inspection console and HTTP
 
 ```sh
-./bin/crm search --config /private/path/brain.json --query 'pilot'
-./bin/crm export --workspace data > /private/path/export.json
+./bin/crm serve --workspace data
 ```
 
-API: `GET /api/brain?q=...`, `GET/POST /api/deals`, `POST /api/entities` (native
-only), `GET/POST /api/drafts`, `GET /api/export`. POST requires JSON. Deal updates
-must include the last observed `id` and `version`; stale writes return 409.
-Export includes CRM records, not native Markdown files; it is not a complete backup.
-For a backup, stop the service and copy the entire workspace. Restore is manual.
+`http://127.0.0.1:7331` is an **optional debugging/inspection console**, not the
+product's primary workflow. Agents use `POST /api/tools/{tool_name}` with JSON
+arguments and receive the same contract. Legacy `/api/deals`, `/api/brain`,
+`/api/entities`, `/api/drafts`, and `/api/export` remain available for the console.
 
-## Verify
+## Autonomy and current limits
+
+Agents can perform supported local operations without clicking through approvals.
+External execution is currently unavailable to every caller. Future execution
+will use explicit, scoped policies: allow, deny or require approval. Human review
+is an escalation mechanism, not the default workflow for every CRM operation.
+Changing the product direction does not grant new permissions over connected data.
+
+No sender, scheduler, external task adapter or remote authentication is implemented.
+No claim of a completed PRD MVP. [Implementation status](docs/STATUS.md).
+
+## Verify and contribute
 
 ```sh
 python3 scripts/verify.py
 ```
 
-Runs race-enabled tests, static analysis, build and native/external adapter checks,
-with an aggregate report at `artifacts/verify.json`. Empty integration scans fail.
-All mutation tests use temporary synthetic workspaces. See the reusable
-[verification skill](skills/verify-crm/SKILL.md).
+Includes a browser-free agent journey, real MCP client/server discovery and calls,
+concurrency/error cases, native/external providers and builds. Reports are written
+to `artifacts/verify.json`. Empty integration scans fail. All writes use synthetic
+fixtures. [Verification skill](skills/verify-crm/SKILL.md).
 
-## Roadmap and contribution
+[Agent contract](docs/AGENT-CONTRACT.md) · [GrokBot setup](docs/GROKBOT.md) ·
+[PRD](docs/PRD.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-[Status and limitations](docs/STATUS.md) · [PRD](docs/PRD.md) ·
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
-
-Single-user, loopback-only alpha. No remote authentication, sender, scheduler or
-production reliability promise yet. Apache-2.0 licensed.
+Export via `crm export --workspace data` includes CRM records, not brain files.
+For a backup, stop all writers and copy the entire workspace; restore is manual.

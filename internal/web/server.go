@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"github.com/criptogus/agentic-crm/internal/agent"
 	"github.com/criptogus/agentic-crm/internal/crm"
 	"io"
 	"net/http"
@@ -76,24 +77,7 @@ func Handler(s *crm.Store, c crm.Config) http.Handler {
 			respond(w, nil, e)
 			return
 		}
-		if d.EntityID != "" {
-			scan, e := crm.ScanBrain(c)
-			if e != nil {
-				respond(w, nil, e)
-				return
-			}
-			found := false
-			for _, x := range scan.Entities {
-				if x.ID == d.EntityID {
-					found = true
-				}
-			}
-			if !found {
-				respond(w, nil, errors.New("entity reference unavailable"))
-				return
-			}
-		}
-		v, e := s.Save(d)
+		v, e := crm.SaveLinked(s, c, d)
 		respond(w, v, e)
 	})
 	mux.HandleFunc("GET /api/drafts", func(w http.ResponseWriter, r *http.Request) { v, e := s.Drafts(); respond(w, v, e) })
@@ -110,6 +94,26 @@ func Handler(s *crm.Store, c crm.Config) http.Handler {
 		v, e := s.Export()
 		w.Header().Set("Content-Disposition", "attachment; filename=crm-export.json")
 		respond(w, v, e)
+	})
+	mux.HandleFunc("POST /api/tools/{name}", func(w http.ResponseWriter, r *http.Request) {
+		var raw json.RawMessage
+		if e := decode(w, r, &raw); e != nil {
+			respond(w, nil, e)
+			return
+		}
+		result := (agent.Service{Store: s, Brain: c}).Call(r.PathValue("name"), raw)
+		w.Header().Set("Content-Type", "application/json")
+		if !result.OK {
+			code := 400
+			if result.Error.Code == "conflict" {
+				code = 409
+			}
+			if result.Error.Code == "read_only" {
+				code = 403
+			}
+			w.WriteHeader(code)
+		}
+		json.NewEncoder(w).Encode(result)
 	})
 	mux.Handle("/", http.FileServer(http.FS(assets)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

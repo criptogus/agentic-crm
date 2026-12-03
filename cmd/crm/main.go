@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/criptogus/agentic-crm/internal/agent"
 	"github.com/criptogus/agentic-crm/internal/crm"
 	"github.com/criptogus/agentic-crm/internal/web"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -21,13 +25,14 @@ func main() {
 }
 func run() error {
 	if len(os.Args) < 2 {
-		return fmt.Errorf("usage: crm init|serve|doctor|search|export --workspace DIR [--config FILE] [--query TEXT] [--port 7331]")
+		return fmt.Errorf("usage: crm init|mcp|call|serve|doctor|search|export --workspace DIR [--config FILE] [--query TEXT] [--port 7331]")
 	}
 	cmd := os.Args[1]
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	dir := f.String("workspace", "data", "private CRM workspace")
 	cfg := f.String("config", "", "brain config; defaults to workspace/config.json")
 	query := f.String("query", "", "search text")
+	tool := f.String("tool", "", "tool name for call; JSON arguments are read from stdin")
 	port := f.Int("port", 7331, "loopback port")
 	if e := f.Parse(os.Args[2:]); e != nil {
 		return e
@@ -72,6 +77,24 @@ func run() error {
 	}
 	defer s.DB.Close()
 	switch cmd {
+	case "mcp":
+		return agent.NewMCP(agent.Service{Store: s, Brain: c}).Run(context.Background(), &mcp.StdioTransport{})
+	case "call":
+		raw, e := io.ReadAll(io.LimitReader(os.Stdin, (1<<20)+1))
+		if e != nil {
+			return e
+		}
+		if len(raw) > 1<<20 {
+			return fmt.Errorf("arguments exceed 1 MiB")
+		}
+		result := (agent.Service{Store: s, Brain: c}).Call(*tool, raw)
+		if e := encode(result); e != nil {
+			return e
+		}
+		if !result.OK {
+			return fmt.Errorf("tool failed: %s", result.Error.Code)
+		}
+		return nil
 	case "export":
 		v, e := s.Export()
 		if e != nil {

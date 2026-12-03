@@ -1,23 +1,29 @@
-# Implementation status — alpha 0.1
+# Implementation status — alpha 0.2
 
-Implemented: native Markdown brain; read-only configurable Markdown provider;
-source IDs and SHA-256 revisions; isolated malformed-note diagnostics; no symlink
-traversal; people/organizations; SQLite opportunities with optimistic concurrency;
-next action/date; immutable local drafts; local API, CLI, responsive browser UI;
-JSON export; synthetic contract tests; one-command verification and CI.
+Primary client: AI agents. Product language: English. Optional browser console:
+inspection/debugging, not a prerequisite for operation.
 
-This is phase 1 of the PRD, not the complete MVP. Not implemented: MCP server,
-Grok hosted-runtime installation, external writer, task-store adapter, FTS index,
-background scheduling, email/WhatsApp sender, payload approvals, automated LLM
-extraction, restore/import, authentication for remote access, multiuser permissions.
-No external actions or automatic task synchronization are enabled.
+Implemented: native Markdown brain; configurable read-only external Markdown;
+source IDs/revisions; diagnostics; SQLite opportunities with version preconditions;
+next action/date; immutable drafts; shared machine tool contract; native stdio MCP
+using the official Go SDK; JSON stdin/stdout CLI calls; local HTTP tool routes;
+capability discovery; paginated reads; bounded entity context; structured recovery
+errors; optional English console; JSON export; fixtures, verification skill and CI.
 
-Markdown IDs fall back to namespace+path when absent. Renames without stable IDs
-require manual reconciliation; no automatic identity merge. Full scans run on
-request; 1 MiB per note limit. No performance claim for large vaults. External
-notes are not persisted in SQLite. Native create is supported; editing notes is
-currently via a local editor. Do not expose this owner-local service to networks.
+Not implemented: hosted GrokBot installation; external brain writer; external task
+adapter; source indexing; scheduler; outbound executor; per-agent authorization;
+allow/deny/require-approval policy engine; request idempotency; LLM extraction;
+restore/import; remote authentication; multi-tenant isolation.
 
-Next increment: source-scoped task references, MCP tools backed by the same domain
-validation, incremental index, then approval/execution state machine with crash
-and ambiguous-send tests. Use docs/PRD.md as product direction, not release claims.
+The capability boundary currently denies external writes and all sends. Supported
+local operations are headless; no human approval or UI interaction is needed.
+Future automation must obey configured policy and return auditable outcomes.
+
+Remaining provider limits: path-based identity fallback, no rename reconciliation
+without IDs, full scans, 1 MiB input note limit, no performance claims. External
+content is not persisted in SQLite. Native editing is currently via a local editor;
+creation and retrieval work through tools. Source text is preserved in its language.
+
+Next: idempotent command/event contract and authenticated agent identity, scoped
+policy evaluation, canonical task references and scheduler, then receipt-based
+execution with unknown-outcome handling. See PRD.md for requirements, not claims.
