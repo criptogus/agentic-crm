@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -55,8 +56,7 @@ func Open(path string) (*Store, error) {
 		return nil, e
 	}
 	db.SetMaxOpenConns(1)
-	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS deals(id TEXT PRIMARY KEY, payload TEXT NOT NULL,version INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,record_id TEXT NOT NULL,at TEXT NOT NULL); PRAGMA user_version=1;`)
-	if e != nil {
+	if e = migrate(db); e != nil {
 		db.Close()
 		return nil, e
 	}
@@ -83,6 +83,21 @@ func (s *Store) Deals() ([]Deal, error) {
 	return out, r.Err()
 }
 func (s *Store) Save(d Deal) (Deal, error) {
+	tx, e := s.DB.Begin()
+	if e != nil {
+		return d, e
+	}
+	defer tx.Rollback()
+	out, e := saveDeal(tx, d)
+	if e != nil {
+		return d, e
+	}
+	if e = recordEvent(tx, "local-owner", "save_opportunity", "", "", out.ID); e != nil {
+		return d, e
+	}
+	return out, tx.Commit()
+}
+func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	if strings.TrimSpace(d.Title) == "" || len(d.Title) > 300 {
 		return d, errors.New("title required, max 300 characters")
 	}
@@ -111,11 +126,7 @@ func (s *Store) Save(d Deal) (Deal, error) {
 	d.Version = old + 1
 	d.Updated = time.Now().UTC().Format(time.RFC3339Nano)
 	b, _ := json.Marshal(d)
-	tx, e := s.DB.Begin()
-	if e != nil {
-		return d, e
-	}
-	defer tx.Rollback()
+	var e error
 	if fresh {
 		_, e = tx.Exec("INSERT INTO deals VALUES(?,?,?)", d.ID, string(b), d.Version)
 	} else {
@@ -135,7 +146,7 @@ func (s *Store) Save(d Deal) (Deal, error) {
 	if e != nil {
 		return d, e
 	}
-	return d, tx.Commit()
+	return d, nil
 }
 func (s *Store) Drafts() ([]Draft, error) {
 	out := []Draft{}
@@ -158,11 +169,26 @@ func (s *Store) Drafts() ([]Draft, error) {
 	return out, rows.Err()
 }
 func (s *Store) CreateDraft(d Draft) (Draft, error) {
+	tx, e := s.DB.Begin()
+	if e != nil {
+		return d, e
+	}
+	defer tx.Rollback()
+	out, e := createDraft(tx, d)
+	if e != nil {
+		return d, e
+	}
+	if e = recordEvent(tx, "local-owner", "create_draft", "", "", out.ID); e != nil {
+		return d, e
+	}
+	return out, tx.Commit()
+}
+func createDraft(tx *sql.Tx, d Draft) (Draft, error) {
 	if strings.TrimSpace(d.Body) == "" || len(d.Body) > 20000 || strings.TrimSpace(d.Recipient) == "" {
 		return d, errors.New("recipient and body required (max 20,000 characters)")
 	}
 	var n int
-	if e := s.DB.QueryRow("SELECT count(*) FROM deals WHERE id=?", d.DealID).Scan(&n); e != nil || n != 1 {
+	if e := tx.QueryRow("SELECT count(*) FROM deals WHERE id=?", d.DealID).Scan(&n); e != nil || n != 1 {
 		return d, errors.New("opportunity not found")
 	}
 	d.ID = newID()
@@ -170,7 +196,7 @@ func (s *Store) CreateDraft(d Draft) (Draft, error) {
 	d.Created = time.Now().UTC().Format(time.RFC3339Nano)
 	d.Hash = digest(d.DealID + "\x00" + d.Recipient + "\x00" + d.Body)
 	b, _ := json.Marshal(d)
-	_, e := s.DB.Exec("INSERT INTO drafts VALUES(?,?)", d.ID, string(b))
+	_, e := tx.Exec("INSERT INTO drafts VALUES(?,?)", d.ID, string(b))
 	return d, e
 }
 func (s *Store) Export() (map[string]any, error) {
@@ -183,4 +209,38 @@ func (s *Store) Export() (map[string]any, error) {
 		return nil, e
 	}
 	return map[string]any{"schema": "agentic-crm/v1", "deals": ds, "drafts": dr, "exported_at": time.Now().UTC(), "note": fmt.Sprint("Brain files are not included. Copy native brain separately; external brain remains authoritative.")}, nil
+}
+
+func migrate(db *sql.DB) error {
+	if _, e := db.Exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;"); e != nil {
+		return e
+	}
+	conn, e := db.Conn(context.Background())
+	if e != nil {
+		return e
+	}
+	defer conn.Close()
+	if _, e = conn.ExecContext(context.Background(), "BEGIN IMMEDIATE"); e != nil {
+		return e
+	}
+	defer conn.ExecContext(context.Background(), "ROLLBACK")
+	var version int
+	if e = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); e != nil {
+		return e
+	}
+	if version > 2 {
+		return fmt.Errorf("unsupported database schema %d", version)
+	}
+	_, e = conn.ExecContext(context.Background(), `
+ CREATE TABLE IF NOT EXISTS deals(id TEXT PRIMARY KEY,payload TEXT NOT NULL,version INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,record_id TEXT NOT NULL,at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS commands(actor TEXT NOT NULL,key TEXT NOT NULL,request_hash TEXT NOT NULL,result BLOB NOT NULL,PRIMARY KEY(actor,key));
+ CREATE TABLE IF NOT EXISTS command_events(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,operation TEXT NOT NULL,command_key TEXT NOT NULL,request_hash TEXT NOT NULL,record_id TEXT NOT NULL,at TEXT NOT NULL);
+ PRAGMA user_version=2;`)
+	if e != nil {
+		return e
+	}
+	_, e = conn.ExecContext(context.Background(), "COMMIT")
+	return e
 }

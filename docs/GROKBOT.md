@@ -9,13 +9,14 @@ native workspace, then register `crm mcp --workspace /private/crm --config
 Keep stdout reserved for MCP; process errors go to stderr.
 
 Start with `crm_capabilities`, then `crm_search` and `crm_get_entity`. Use current
-IDs/versions for opportunities and `crm_create_draft` to prepare an action. External
+IDs/versions with `crm_execute_command` to save opportunities and prepare drafts. External
 execution is unavailable. The agent must respect the returned capability contract.
 
 If the runtime has shell tools but no MCP, use `crm call --tool TOOL` with a JSON
 object on stdin. If it supports trusted local HTTP, run `crm serve` and call
 `POST /api/tools/TOOL`. All three use the same domain validation. No remote HTTP
-transport/authentication or hosted GrokBot installation is included yet.
+transport or hosted GrokBot installation is included yet. Optional local token
+authentication and scoped policy are documented in [Commands and policy](COMMANDS-AND-POLICY.md).
 
 Compatibility evidence: automated tests perform MCP initialization, tools/list,
 schema validation and tool calls against the official SDK client/server. This does

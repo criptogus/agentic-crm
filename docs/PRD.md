@@ -362,8 +362,9 @@ incompatible versions instead of silently migrating.
 
 ### 7.13 Open decisions and risks
 
-Open: first outbound channel and its idempotency support; authenticated principal
-and policy distribution mechanism; live GrokBot transport/environment; initial
+Alpha decision: owner-controlled local token mappings and tool scopes for principals.
+Open: first outbound channel and its idempotency support; approval grants and policy
+distribution beyond local configuration; live GrokBot transport/environment; initial
 playbook set; benchmark calibration; eventual shared-workspace deployment model.
 No hosted offering or monetization is assumed.
 

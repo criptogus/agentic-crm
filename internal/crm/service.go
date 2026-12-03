@@ -4,10 +4,16 @@ import "errors"
 
 // SaveLinked validates external references identically across every transport.
 func SaveLinked(s *Store, c Config, d Deal) (Deal, error) {
+	if e := ValidateLink(c, d); e != nil {
+		return d, e
+	}
+	return s.Save(d)
+}
+func ValidateLink(c Config, d Deal) error {
 	if d.EntityID != "" {
 		scan, e := ScanBrain(c)
 		if e != nil {
-			return d, e
+			return e
 		}
 		found := false
 		for _, x := range scan.Entities {
@@ -17,8 +23,8 @@ func SaveLinked(s *Store, c Config, d Deal) (Deal, error) {
 			}
 		}
 		if !found {
-			return d, errors.New("entity reference unavailable")
+			return errors.New("entity reference unavailable")
 		}
 	}
-	return s.Save(d)
+	return nil
 }

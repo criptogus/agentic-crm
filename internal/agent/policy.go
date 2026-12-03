@@ -1,0 +1,114 @@
+package agent
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"os"
+)
+
+// Policy files are owner-controlled. Tokens identify a principal; tool arguments
+// cannot choose an identity. This is not isolation from the host OS owner.
+type Principal struct {
+	ID          string            `json:"id"`
+	TokenSHA256 string            `json:"token_sha256"`
+	Scopes      map[string]string `json:"scopes"`
+}
+type Policy struct {
+	Principals []Principal `json:"principals"`
+}
+
+var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true}
+
+func LoadPolicy(path string) (*Policy, error) {
+	raw, e := os.ReadFile(path)
+	if e != nil {
+		return nil, e
+	}
+	var p Policy
+	if e = decode(raw, &p); e != nil {
+		return nil, e
+	}
+	if len(p.Principals) == 0 {
+		return nil, errors.New("policy must contain principals")
+	}
+	ids := map[string]bool{}
+	hashes := map[string]bool{}
+	for _, v := range p.Principals {
+		b, e := hex.DecodeString(v.TokenSHA256)
+		if v.ID == "" || v.ID == "local-owner" || ids[v.ID] || e != nil || len(b) != 32 || hashes[string(b)] {
+			return nil, errors.New("invalid or duplicate principal identity/token digest")
+		}
+		ids[v.ID] = true
+		hashes[string(b)] = true
+		for scope, decision := range v.Scopes {
+			if !scopeNames[scope] || (decision != "allow" && decision != "deny" && decision != "require_approval") {
+				return nil, errors.New("invalid scope or decision")
+			}
+		}
+	}
+	return &p, nil
+}
+func (p *Policy) Authenticate(token string) (*Principal, error) {
+	if token == "" {
+		return nil, errors.New("agent token required")
+	}
+	sum := sha256.Sum256([]byte(token))
+	for _, v := range p.Principals {
+		b, _ := hex.DecodeString(v.TokenSHA256)
+		if subtle.ConstantTimeCompare(sum[:], b) == 1 {
+			copy := v
+			return &copy, nil
+		}
+	}
+	return nil, errors.New("invalid agent token")
+}
+func (s Service) actor() string {
+	if s.Principal != nil {
+		return s.Principal.ID
+	}
+	return "local-owner"
+}
+func (s Service) authorize(scope string) *Result {
+	if s.Principal == nil {
+		return nil
+	}
+	decision := s.Principal.Scopes[scope]
+	if decision == "allow" {
+		return nil
+	}
+	r := failure("forbidden", "scope denied: "+scope, "Use an identity granted this scope by the workspace owner.")
+	if decision == "require_approval" {
+		r = failure("approval_required", "scope requires approval: "+scope, "No approval-grant workflow exists yet; this operation remains blocked.")
+	}
+	return &r
+}
+func toolScope(name string) string {
+	switch name {
+	case "crm_search", "crm_get_entity":
+		return "brain:read"
+	case "crm_create_entity":
+		return "brain:write"
+	case "crm_list_opportunities", "crm_save_opportunity":
+		if name == "crm_save_opportunity" {
+			return "opportunities:write"
+		}
+		return "opportunities:read"
+	case "crm_list_drafts", "crm_create_draft":
+		if name == "crm_create_draft" {
+			return "drafts:write"
+		}
+		return "drafts:read"
+	case "crm_list_events":
+		return "audit:read"
+	}
+	return ""
+}
+
+func (s Service) scopes() map[string]string {
+	if s.Principal != nil {
+		return s.Principal.Scopes
+	}
+	return nil
+}

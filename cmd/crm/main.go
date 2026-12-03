@@ -33,9 +33,36 @@ func run() error {
 	cfg := f.String("config", "", "brain config; defaults to workspace/config.json")
 	query := f.String("query", "", "search text")
 	tool := f.String("tool", "", "tool name for call; JSON arguments are read from stdin")
+	policyPath := f.String("policy", "", "owner-controlled policy file; token from CRM_AGENT_TOKEN")
 	port := f.Int("port", 7331, "loopback port")
 	if e := f.Parse(os.Args[2:]); e != nil {
 		return e
+	}
+	if *policyPath == "" {
+		candidate := filepath.Join(*dir, "policy.json")
+		if _, err := os.Lstat(candidate); err == nil {
+			*policyPath = candidate
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	var policy *agent.Policy
+	var principal *agent.Principal
+	if *policyPath != "" {
+		var err error
+		policy, err = agent.LoadPolicy(*policyPath)
+		if err != nil {
+			return err
+		}
+		if cmd != "serve" {
+			principal, err = policy.Authenticate(os.Getenv("CRM_AGENT_TOKEN"))
+			if err != nil {
+				return err
+			}
+		}
+		if cmd != "serve" && cmd != "mcp" && cmd != "call" {
+			return fmt.Errorf("policy mode supports only serve, mcp and call; use scoped tools")
+		}
 	}
 	if cmd == "init" {
 		return crm.Init(*dir)
@@ -78,7 +105,7 @@ func run() error {
 	defer s.DB.Close()
 	switch cmd {
 	case "mcp":
-		return agent.NewMCP(agent.Service{Store: s, Brain: c}).Run(context.Background(), &mcp.StdioTransport{})
+		return agent.NewMCP(agent.Service{Store: s, Brain: c, Principal: principal}).Run(context.Background(), &mcp.StdioTransport{})
 	case "call":
 		raw, e := io.ReadAll(io.LimitReader(os.Stdin, (1<<20)+1))
 		if e != nil {
@@ -87,7 +114,7 @@ func run() error {
 		if len(raw) > 1<<20 {
 			return fmt.Errorf("arguments exceed 1 MiB")
 		}
-		result := (agent.Service{Store: s, Brain: c}).Call(*tool, raw)
+		result := (agent.Service{Store: s, Brain: c, Principal: principal}).Call(*tool, raw)
 		if e := encode(result); e != nil {
 			return e
 		}
@@ -104,7 +131,7 @@ func run() error {
 	case "serve":
 		addr := fmt.Sprintf("127.0.0.1:%d", *port)
 		log.Printf("Agentic CRM alpha: http://%s (local owner only; no outbound sending)", addr)
-		srv := http.Server{Addr: addr, Handler: web.Handler(s, c), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+		srv := http.Server{Addr: addr, Handler: web.HandlerWithPolicy(s, c, policy), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		return srv.ListenAndServe()
 	default:
 		return fmt.Errorf("unknown command %q", cmd)

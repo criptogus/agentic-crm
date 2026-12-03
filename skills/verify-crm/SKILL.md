@@ -15,3 +15,8 @@ Grok runtime validation. Never claim an outbound action occurred: alpha has no s
 Agent-first regressions must include headless tool flows and real MCP client/server
 calls. Assert structured outputs, bounded reads and explicit capability limits.
 Review English product copy separately from source content, which is not translated.
+
+Command/policy changes must retain restart replay, conflicting key, concurrent
+connections, rollback, token denial, approval-required and legacy bypass coverage.
+The smoke journey must exercise scoped CLI and actual MCP commands using synthetic
+credentials only. Never describe successful SQLite audit as a complete audit trail.

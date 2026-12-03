@@ -29,18 +29,19 @@ count, not a global byte/token budget. Indexing and token budgets are future wor
 - `read_only`, `not_found`, `source_unavailable`, `invalid_input`, `unsupported_tool`
   and `operation_failed` are explicit result codes. Retryable is false until safe
   recovery can be established. Recovery text explains the next step.
-- Create calls are not idempotent. After a timeout, inspect existing state before
-  retrying. Do not claim exactly-once behavior or reliable autonomous retries.
+- Unkeyed create calls are not idempotent. Use `crm_execute_command` for safe
+  opportunity/draft retries; inspect state before retrying native entity creation.
 - The MCP SDK also returns protocol/schema errors for malformed tool calls, before
   the business envelope. These are protocol errors, not successful operations.
 
 ## Policy model
 
-Implemented: a capability boundary (native creation allowed, external writes and
-all outbound execution denied). Transport trusts the local process/OS owner.
-There is no per-agent identity authentication, RBAC or policy engine yet.
+Implemented: native creation, external read-only access and no outbound execution.
+Optional owner-controlled policy maps bearer tokens to agent identities and scoped
+allow/deny/require-approval rules. Missing scopes deny; approval requirements block
+until a grant workflow exists. Without policy, transport trusts the OS owner.
 
-Planned: a signed/validated principal, scoped allow/deny/require-approval rules,
+Planned: approval grants, per-record/source scope,
 recipient/channel/budget constraints, immutable execution payload, expiration and
 revocation, receipts and unknown-outcome reconciliation. The policy authority may
 be a human operator or an explicitly authorized controller. An agent cannot grant
@@ -48,3 +49,10 @@ itself authority by writing a note or changing a playbook.
 
 The optional console is for observability and debugging. A complete agent run must
 not depend on a person manipulating a pipeline board or completing forms.
+
+## Alpha 0.3 command and policy extension
+
+See [Commands and policy](COMMANDS-AND-POLICY.md). The original unkeyed create
+tools remain non-idempotent. `crm_execute_command` provides atomic replay for
+opportunities and drafts only. Scoped agents must use it for SQLite mutations.
+`crm_list_events` requires audit:read and returns successful SQLite mutations.

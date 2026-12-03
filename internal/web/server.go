@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -14,7 +15,10 @@ import (
 //go:embed index.html app.js style.css
 var assets embed.FS
 
-func Handler(s *crm.Store, c crm.Config) http.Handler {
+type principalKey struct{}
+
+func Handler(s *crm.Store, c crm.Config) http.Handler { return HandlerWithPolicy(s, c, nil) }
+func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Handler {
 	mux := http.NewServeMux()
 	respond := func(w http.ResponseWriter, v any, e error) {
 		w.Header().Set("Content-Type", "application/json")
@@ -101,14 +105,15 @@ func Handler(s *crm.Store, c crm.Config) http.Handler {
 			respond(w, nil, e)
 			return
 		}
-		result := (agent.Service{Store: s, Brain: c}).Call(r.PathValue("name"), raw)
+		principal, _ := r.Context().Value(principalKey{}).(*agent.Principal)
+		result := (agent.Service{Store: s, Brain: c, Principal: principal}).Call(r.PathValue("name"), raw)
 		w.Header().Set("Content-Type", "application/json")
 		if !result.OK {
 			code := 400
-			if result.Error.Code == "conflict" {
+			if result.Error.Code == "conflict" || result.Error.Code == "idempotency_conflict" {
 				code = 409
 			}
-			if result.Error.Code == "read_only" {
+			if result.Error.Code == "read_only" || result.Error.Code == "forbidden" || result.Error.Code == "approval_required" {
 				code = 403
 			}
 			w.WriteHeader(code)
@@ -137,6 +142,25 @@ func Handler(s *crm.Store, c crm.Config) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		if policy != nil {
+			// Disable every legacy and static route in policy mode. They are owner-only
+			// and must never provide an alternate path around the scoped tool service.
+			if r.Method != "POST" || !strings.HasPrefix(r.URL.Path, "/api/tools/") {
+				http.Error(w, "policy mode exposes scoped tools only", 403)
+				return
+			}
+			header := r.Header.Get("Authorization")
+			if !strings.HasPrefix(header, "Bearer ") {
+				http.Error(w, "bearer token required", 401)
+				return
+			}
+			principal, e := policy.Authenticate(strings.TrimPrefix(header, "Bearer "))
+			if e != nil {
+				http.Error(w, "invalid agent token", 401)
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal))
+		}
 		mux.ServeHTTP(w, r)
 	})
 }

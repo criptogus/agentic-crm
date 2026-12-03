@@ -31,3 +31,18 @@ Agent-first revision actual result: 9 verification checks passed locally, includ
 real stdio process initialize/list/call and a CLI-created entity/opportunity/draft.
 English pipeline, drafts and provider diagnostics were inspected in the rendered
 console. No hosted GrokBot session or outbound action was executed.
+
+## Reliable command revision
+
+Actual local result: all 9 verification checks passed, including scoped CLI and
+real stdio MCP calls. Tests cover concurrent duplicate commands across SQLite
+connections, restart replay, changed payload rejection, stale updates, rollback
+after injected audit failure, v1 migration, future-version rejection, denied and
+approval-required scopes, token rejection and blocked legacy HTTP routes.
+
+Jev 1.14.0 reviewed a minimal code/documentation bundle: support probabilities
+0.74 for atomic retry claims, 1.00 for documented limits and 0.97 for identity
+claims (4,026 input / 123 output tokens). This was advisory; transactional tests
+and transport inspection establish the implemented behavior. The local report
+retains full distributions and evidence. No private brain data was included.
+Native file idempotency, full audit coverage and live GrokBot remain unvalidated.

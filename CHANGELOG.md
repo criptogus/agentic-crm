@@ -16,3 +16,11 @@
 - Shared capability discovery, paginated retrieval, bounded entity context and structured errors.
 - Browser-free agent journey and MCP discovery/call tests.
 - Execution remains unavailable; future authorization is policy-driven, not mandatory human interaction for every operation.
+
+## 0.3.0-alpha
+
+- Atomic, actor-scoped retry keys for opportunity/draft commands.
+- Token-authenticated tool scopes with deny-by-default and blocked approval requirements.
+- Successful SQLite mutation events with actor, key, request hash and record ID.
+- Policy mode blocks legacy HTTP routes and auto-loads workspace policy.json.
+- Replay/restart/concurrency/rollback and transport authorization verification.

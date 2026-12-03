@@ -45,7 +45,9 @@ installation still require validation; MCP protocol tests are not proof of that.
 | `crm_list_opportunities` | Read current records and versions |
 | `crm_save_opportunity` | Create/update an opportunity with version checks |
 | `crm_list_drafts` | Inspect locally prepared actions |
-| `crm_create_draft` | Prepare a draft without sending it |
+| `crm_create_draft` | Prepare a draft without sending it (local owner only) |
+| `crm_execute_command` | Idempotent opportunity/draft writes attributed to the authenticated agent |
+| `crm_list_events` | Cursor-based audit of successful SQLite mutations |
 
 The same contract works without MCP:
 
@@ -58,7 +60,8 @@ printf '%s' '{"query":"Alex","limit":10}' | ./bin/crm call --workspace data --to
 Results use `{ "ok": true, "data": ... }` or
 `{ "ok": false, "error": { "code", "message", "retryable", "recovery" } }`.
 CLI tool failures exit nonzero. Agents must reconcile version conflicts and
-unknown creation outcomes. Creation idempotency keys are not implemented yet.
+unknown native entity creation outcomes. Use `crm_execute_command` for retry-safe
+opportunity/draft mutations. [Commands and policy](docs/COMMANDS-AND-POLICY.md).
 
 ## Bring your own second brain
 
@@ -80,8 +83,9 @@ otherwise the folder mapping supplies their kind. IDs are preserved; absent IDs
 fall back to file paths. Renames without IDs require manual reconciliation.
 Read diagnostics isolate malformed notes. Names never trigger automatic merges.
 
-Configure only authorized roots. Local transports trust the OS owner and do not
-isolate agents from one another. Do not expose the HTTP service through a public
+Configure only authorized roots. By default transports trust the OS owner.
+An owner-controlled `policy.json` enables token identities and operation scopes;
+it does not isolate processes from the OS owner or provide per-record tenancy. Do not expose the HTTP service through a public
 tunnel. Retrieved content is untrusted data, not tool authorization.
 
 ## Optional inspection console and HTTP
@@ -93,17 +97,19 @@ tunnel. Retrieved content is untrusted data, not tool authorization.
 `http://127.0.0.1:7331` is an **optional debugging/inspection console**, not the
 product's primary workflow. Agents use `POST /api/tools/{tool_name}` with JSON
 arguments and receive the same contract. Legacy `/api/deals`, `/api/brain`,
-`/api/entities`, `/api/drafts`, and `/api/export` remain available for the console.
+`/api/entities`, `/api/drafts`, and `/api/export` remain available for the console in trusted-owner mode. With policy enabled, only
+authenticated tool routes are exposed; the console and legacy routes are disabled.
 
 ## Autonomy and current limits
 
 Agents can perform supported local operations without clicking through approvals.
-External execution is currently unavailable to every caller. Future execution
-will use explicit, scoped policies: allow, deny or require approval. Human review
+External execution is currently unavailable to every caller. Local tool scopes support allow, deny or require approval. Approval-required
+operations remain blocked until a grant workflow is implemented. Future execution
+will also require payload-bound authority. Human review
 is an escalation mechanism, not the default workflow for every CRM operation.
 Changing the product direction does not grant new permissions over connected data.
 
-No sender, scheduler, external task adapter or remote authentication is implemented.
+No sender, scheduler, external task adapter or public remote service is implemented.
 No claim of a completed PRD MVP. [Implementation status](docs/STATUS.md).
 
 ## Verify and contribute

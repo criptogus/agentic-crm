@@ -25,7 +25,7 @@ func setup(t *testing.T) Service {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { s.DB.Close() })
-	return Service{s, c}
+	return Service{Store: s, Brain: c}
 }
 func TestHeadlessAgentJourney(t *testing.T) {
 	s := setup(t)
