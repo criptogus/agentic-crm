@@ -32,6 +32,8 @@ type Config struct {
 	Backup     *BackupPolicy   `json:"backup,omitempty"`
 	Access     AccessPolicy    `json:"access,omitempty"`
 	Modules    map[string]bool `json:"modules,omitempty" jsonschema:"Optional modules: intelligence, outbound, tasks, backups, reports; all on unless set false"`
+	Contact    *ContactPolicy  `json:"contact,omitempty"`
+	Learning   LearningPolicy  `json:"learning,omitempty"`
 	// View is set per caller by the agent layer: it hides or projects entities.
 	View        func(Entity) (Entity, bool) `json:"-"`
 	dir         string
@@ -161,6 +163,12 @@ func LoadConfig(path string) (Config, error) {
 		return c, e
 	}
 	if e = validateModules(c.Modules); e != nil {
+		return c, e
+	}
+	if e = validateContact(c.Contact); e != nil {
+		return c, e
+	}
+	if e = validateLearning(c.Learning); e != nil {
 		return c, e
 	}
 	c.dir = filepath.Dir(path)

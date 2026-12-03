@@ -36,6 +36,13 @@ type Command struct {
 	Dispatch    *DispatchInput          `json:"dispatch,omitempty"`
 	Outcome     *OutcomeInput           `json:"outcome,omitempty"`
 	Upload      *UploadInput            `json:"upload,omitempty"`
+	OptOut      *OptOutInput            `json:"optout,omitempty"`
+	Takeover    *TakeoverInput          `json:"takeover,omitempty"`
+	Response    *ResponseInput          `json:"response,omitempty"`
+	Experiment  *ExperimentInput        `json:"experiment,omitempty"`
+	Assign      *AssignInput            `json:"assign,omitempty"`
+	Decide      *DecideInput            `json:"decide,omitempty"`
+	Review      *ReviewInput            `json:"review,omitempty"`
 }
 
 type CommandResult struct {
@@ -88,6 +95,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		in.Source != nil, in.Commitments != nil, in.Resolve != nil,
 		in.Action != nil, in.Claim != nil, in.Activate != nil, in.Retry != nil, in.Cancel != nil,
 		in.Grant != nil, in.Dispatch != nil, in.Outcome != nil, in.Upload != nil,
+		in.OptOut != nil, in.Takeover != nil, in.Response != nil, in.Experiment != nil, in.Assign != nil, in.Decide != nil, in.Review != nil,
 	} {
 		if present {
 			count++
@@ -113,6 +121,13 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		"begin_dispatch":       in.Dispatch != nil,
 		"record_outcome":       in.Outcome != nil,
 		"record_backup_upload": in.Upload != nil,
+		"record_optout":        in.OptOut != nil,
+		"takeover":             in.Takeover != nil,
+		"record_response":      in.Response != nil,
+		"create_experiment":    in.Experiment != nil,
+		"assign_variant":       in.Assign != nil,
+		"decide_experiment":    in.Decide != nil,
+		"save_review":          in.Review != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
@@ -130,6 +145,13 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	// Acquire the SQLite write lock before reading the ledger, including across processes.
 	if _, e = tx.Exec("UPDATE commands SET key=key WHERE 0"); e != nil {
 		return result, e
+	}
+	// Replays must not disclose review evidence or preserve cross-team authority
+	// after a handoff. Keep this check inside the same write transaction.
+	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil {
+		if e = checkCommandVisibility(tx, in, access); e != nil {
+			return result, e
+		}
 	}
 	var oldHash string
 	var cached []byte
@@ -228,6 +250,30 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "ack_signal":
 		var out Signal
 		out, e = ackSignal(tx, *in.Ack, time.Now().UTC())
+		value, id = out, out.ID
+	case "record_optout":
+		value, e = recordOptOut(tx, actor, *in.OptOut, time.Now().UTC())
+		id = "optout"
+	case "takeover":
+		value, e = recordTakeover(tx, actor, *in.Takeover, time.Now().UTC())
+		id = in.Takeover.OpportunityID
+	case "record_response":
+		value, e = recordResponse(tx, actor, *in.Response, time.Now().UTC())
+		id = in.Response.ActionID
+	case "create_experiment":
+		var out Experiment
+		out, e = createExperiment(tx, c, actor, *in.Experiment, time.Now().UTC())
+		value, id = out, out.ID
+	case "assign_variant":
+		value, e = assignVariant(tx, *in.Assign)
+		id = in.Assign.ExperimentID
+	case "decide_experiment":
+		var out Experiment
+		out, e = decideExperiment(tx, in.Decide.ExperimentID, in.Decide.Winner, in.Decide.Stop, time.Now().UTC())
+		value, id = out, out.ID
+	case "save_review":
+		var out Review
+		out, e = saveReview(tx, c, actor, *in.Review, time.Now().UTC())
 		value, id = out, out.ID
 	case "record_backup_upload":
 		var out Upload

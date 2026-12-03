@@ -158,6 +158,30 @@ type InsightsInput struct {
 	Save          *crm.InsightInput `json:"save,omitempty"`
 }
 
+type ContactsInput struct {
+	Op       string             `json:"op,omitempty" jsonschema:"rules (default), check_list, optout or takeover"`
+	Key      string             `json:"key,omitempty"`
+	Contacts []crm.ListContact  `json:"contacts,omitempty" jsonschema:"For check_list: up to 500 contacts from Apollo, Clay or any list"`
+	OptOut   *crm.OptOutInput   `json:"optout,omitempty"`
+	Takeover *crm.TakeoverInput `json:"takeover,omitempty"`
+}
+
+type LearningInput struct {
+	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, review, benchmark, coach, weekly"`
+	Key           string               `json:"key,omitempty"`
+	Days          int                  `json:"days,omitempty" jsonschema:"messages: look-back days (default 90)"`
+	Segment       string               `json:"segment,omitempty"`
+	Response      *crm.ResponseInput   `json:"response,omitempty"`
+	Experiment    *crm.ExperimentInput `json:"experiment,omitempty"`
+	Assign        *crm.AssignInput     `json:"assign,omitempty"`
+	Decide        *crm.DecideInput     `json:"decide,omitempty"`
+	ExperimentID  string               `json:"experiment_id,omitempty"`
+	Attributes    map[string]string    `json:"attributes,omitempty" jsonschema:"fit: lead attributes (e.g. segment, size, region, role)"`
+	OpportunityID string               `json:"opportunity_id,omitempty"`
+	Review        *crm.ReviewInput     `json:"review,omitempty"`
+	SourceID      string               `json:"source_id,omitempty"`
+}
+
 type ReportsInput struct {
 	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), analytics, fulfillment, scoreboard, pipeline_history or access_audit"`
 	GroupBy string          `json:"group_by,omitempty" jsonschema:"For scoreboard: agent, person (default) or team"`
@@ -210,6 +234,8 @@ var Names = []string{
 	"crm_reports",
 	"crm_events",
 	"crm_backups",
+	"crm_contacts",
+	"crm_learning",
 }
 
 var CommandScopes = map[string][]string{
@@ -232,6 +258,13 @@ var CommandScopes = map[string][]string{
 	"begin_dispatch":       {"actions:dispatch"},
 	"record_outcome":       {"actions:dispatch"},
 	"record_backup_upload": {"backups:write", "backups:read"},
+	"record_optout":        {"contacts:write"},
+	"takeover":             {"contacts:write", "opportunities:read"},
+	"record_response":      {"learning:write", "actions:read"},
+	"create_experiment":    {"learning:write"},
+	"assign_variant":       {"learning:write"},
+	"decide_experiment":    {"learning:write"},
+	"save_review":          {"learning:write", "sources:read"},
 }
 
 var CommandNames = []string{
@@ -242,6 +275,7 @@ var CommandNames = []string{
 	"plan_action", "claim_action", "activate_action", "retry_action", "cancel_action",
 	"grant_approval", "begin_dispatch", "record_outcome",
 	"record_backup_upload",
+	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review",
 }
 
 func failure(code, message, recovery string) Result {
@@ -317,6 +351,12 @@ func safeMetadata(meta map[string]any) map[string]any {
 
 func mapStorageError(e error) *Failure {
 	switch {
+	case errors.Is(e, crm.ErrContactRule):
+		return &Failure{Code: "contact_rule", Message: e.Error(), Retryable: true, Recovery: "Do not send now. Schedule within allowed hours or after the spacing period (scheduled_for), or ask the owner."}
+	case errors.Is(e, crm.ErrOptedOut):
+		return &Failure{Code: "opted_out", Message: e.Error(), Recovery: "Never contact this recipient again on any channel. Remove them from your lists."}
+	case errors.Is(e, crm.ErrTakeover):
+		return &Failure{Code: "human_takeover", Message: e.Error(), Recovery: "A person is handling this conversation. Do not message it until crm_contacts op=takeover with release=true."}
 	case errors.Is(e, crm.ErrNotVisible):
 		return &Failure{Code: "not_found", Message: "record not found or not visible to you", Recovery: "Use records available to your current identity."}
 	case errors.Is(e, crm.ErrBudget):
@@ -399,7 +439,7 @@ func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessa
 }
 
 // Tools whose successful calls disclose records; every refusal is audited too.
-var auditedReads = map[string]bool{"crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true, "crm_actions": true, "crm_tasks": true, "crm_signals": true}
+var auditedReads = map[string]bool{"crm_learning": true, "crm_contacts": true, "crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true, "crm_actions": true, "crm_tasks": true, "crm_signals": true}
 
 func (s Service) audit(name string, raw json.RawMessage, r Result) {
 	if s.Store == nil || s.Store.DB == nil {
@@ -457,7 +497,7 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) {
 }
 
 // Tools owned by optional modules (config.json modules).
-var toolModule = map[string]string{"crm_insights": "intelligence", "crm_signals": "intelligence", "crm_actions": "outbound", "crm_tasks": "tasks", "crm_backups": "backups", "crm_reports": "reports"}
+var toolModule = map[string]string{"crm_contacts": "outbound", "crm_learning": "learning", "crm_insights": "intelligence", "crm_signals": "intelligence", "crm_actions": "outbound", "crm_tasks": "tasks", "crm_backups": "backups", "crm_reports": "reports"}
 
 func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Result {
 	if m := toolModule[name]; m != "" && !s.Brain.ModuleOn(m) {
@@ -1322,6 +1362,171 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 					}
 				}
 			}
+		}
+
+	case "crm_contacts":
+		var a ContactsInput
+		if e := decode(raw, &a); e != nil {
+			return invalid(e)
+		}
+		switch firstNonEmpty(a.Op, "rules") {
+		case "rules":
+			if denied := s.authorize("contacts:read"); denied != nil {
+				return *denied
+			}
+			data = map[string]any{"contact": s.Brain.Contact, "always": "Opt-outs and human takeovers block every agent and channel. Rules are checked at plan and again at dispatch.", "tags": "Pass plan.tags (hook, cta, personalization, segment, sequence) so crm_learning can learn what works."}
+		case "check_list":
+			if denied := s.authorizeAll("contacts:read", "opportunities:read"); denied != nil {
+				return *denied
+			}
+			allow, err := s.visibleOpportunities()
+			if err != nil {
+				return storage(err)
+			}
+			v, e := s.Store.CheckList(s.Brain, a.Contacts, allow)
+			if e != nil {
+				return invalid(e)
+			}
+			counts := map[string]int{}
+			for _, x := range v {
+				counts[x.Status]++
+			}
+			data = map[string]any{"results": v, "counts": counts, "instruction": "Only contact rows with status ok. Hand open_opportunity rows to their owner."}
+		case "optout":
+			if a.OptOut == nil {
+				return invalid(errors.New("optout payload required"))
+			}
+			res, f := s.executeCommand(crm.Command{Key: a.Key, Operation: "record_optout", OptOut: a.OptOut})
+			if f != nil {
+				return Result{Error: f}
+			}
+			data = res
+		case "takeover":
+			if a.Takeover == nil {
+				return invalid(errors.New("takeover payload required"))
+			}
+			res, f := s.executeCommand(crm.Command{Key: a.Key, Operation: "takeover", Takeover: a.Takeover})
+			if f != nil {
+				return Result{Error: f}
+			}
+			data = res
+		default:
+			return invalid(errors.New("op must be rules, check_list, optout or takeover"))
+		}
+
+	case "crm_learning":
+		var a LearningInput
+		if e := decode(raw, &a); e != nil {
+			return invalid(e)
+		}
+		allow, err := s.visibleOpportunities()
+		if err != nil {
+			return storage(err)
+		}
+		cmd := func(op string, c crm.Command) Result {
+			c.Key, c.Operation = a.Key, op
+			res, f := s.executeCommand(c)
+			if f != nil {
+				return Result{Error: f}
+			}
+			return Result{OK: true, Data: res}
+		}
+		read := func() *Result { return s.authorize("learning:read") }
+		op := firstNonEmpty(a.Op, "messages")
+		switch op {
+		case "record_response":
+			if a.Response == nil {
+				return invalid(errors.New("response payload required"))
+			}
+			return cmd("record_response", crm.Command{Response: a.Response})
+		case "experiment":
+			if a.Experiment == nil {
+				return invalid(errors.New("experiment payload required"))
+			}
+			return cmd("create_experiment", crm.Command{Experiment: a.Experiment})
+		case "assign":
+			if a.Assign == nil {
+				return invalid(errors.New("assign payload required"))
+			}
+			return cmd("assign_variant", crm.Command{Assign: a.Assign})
+		case "decide":
+			if a.Decide == nil {
+				return invalid(errors.New("decide payload required"))
+			}
+			return cmd("decide_experiment", crm.Command{Decide: a.Decide})
+		case "review":
+			if a.Review == nil {
+				return invalid(errors.New("review payload required"))
+			}
+			if src, e := s.Store.Source(a.Review.SourceID); e == nil && (!s.canSeeSource(src) || (src.OpportunityID != "" && allow != nil && !allow(src.OpportunityID))) {
+				return failure("not_found", "source not found or not visible to you", "Review sources you can read.")
+			}
+			if a.Review.OpportunityID != "" && allow != nil && !allow(a.Review.OpportunityID) {
+				return failure("not_found", "opportunity not found or not visible to you", "Use opportunities you can see.")
+			}
+			return cmd("save_review", crm.Command{Review: a.Review})
+		}
+		if denied := read(); denied != nil {
+			return *denied
+		}
+		switch op {
+		case "messages":
+			days := a.Days
+			if days == 0 {
+				days = 90
+			}
+			if days < 1 || days > 730 {
+				return invalid(errors.New("days 1..730"))
+			}
+			groups, total, e := s.Store.MessageStats(s.Brain, allow, days, a.Segment)
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"overall_reply_rate": total, "groups": groups, "window_days": days, "basis": "Groups need learning.min_sample sends; leading/lagging only when 95% intervals do not overlap. Associations, not causes."}
+		case "experiments":
+			v, e := s.Store.ExperimentResults(s.Brain, allow, a.ExperimentID)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		case "icp":
+			v, e := s.Store.ICP(s.Brain, allow)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		case "fit":
+			if a.OpportunityID != "" && allow != nil && !allow(a.OpportunityID) {
+				return failure("not_found", "opportunity not found or not visible to you", "Use opportunities you can see.")
+			}
+			v, e := s.Store.Fit(s.Brain, allow, a.Attributes, a.OpportunityID)
+			if e != nil {
+				return invalid(e)
+			}
+			data = v
+		case "benchmark":
+			v, e := s.Store.ConversationBenchmark(s.Brain, allow, s.canSeeSource)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		case "coach":
+			if src, e := s.Store.Source(a.SourceID); e != nil || !s.canSeeSource(src) {
+				return failure("not_found", "source not found or not visible to you", "Coach conversations you can read.")
+			}
+			v, e := s.Store.Coach(s.Brain, allow, a.SourceID, s.canSeeSource)
+			if e != nil {
+				return invalid(e)
+			}
+			data = v
+		case "weekly":
+			v, e := s.Store.WeeklyLearning(s.Brain, allow, now(), s.canSeeSource)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		default:
+			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, review, benchmark, coach or weekly"))
 		}
 
 	case "crm_backups":

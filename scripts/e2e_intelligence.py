@@ -151,11 +151,11 @@ with tempfile.TemporaryDirectory(prefix='crm-intelligence-e2e-') as tmp:
         initialized = request(1, 'initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'setup-e2e', 'version': '1'}})
         assert 'crm_status' in initialized['instructions']
         send({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
-        assert len(request(2, 'tools/list', {})['tools']) == 16
+        assert len(request(2, 'tools/list', {})['tools']) == 18
         assert len(request(3, 'resources/list', {})['resources']) == 3
         assert request(4, 'tools/call', {'name': 'crm_reports', 'arguments': {'kind': 'summary'}})['structuredContent']['ok']
         sel.close()
-        checks.append('standalone Go MCP configuration connects and serves 16 tools + 3 resources')
+        checks.append('standalone Go MCP configuration connects and serves 18 tools + 3 resources')
     finally:
         if mcp:
             mcp.stdin.close()

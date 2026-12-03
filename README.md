@@ -39,6 +39,14 @@ behind their own scope, audit every read and refusal, answer data subject export
 erasure requests, and run agents with no file access to the CRM
 (`crm mcp --remote`). [Privacy and isolation](docs/PRIVACY-AND-ISOLATION.md).
 
+## Outbound that learns
+
+Agents prospect with Apollo, Clay or anything else; the CRM refuses sends outside the
+recipient's hours, over daily caps, to opted-out people or on conversations a human
+took over, checks lists before outreach, runs A/B tests it assigns itself, finds the
+ideal customer profile from closed deals and coaches conversations against what won.
+[Outbound and learning](docs/OUTBOUND-AND-LEARNING.md).
+
 ## Try it next to what you have
 
 Import Markdown or CSV with a suggested schema, run in shadow with a divergence
