@@ -15,35 +15,46 @@ var ErrOwnership = errors.New("opportunity is owned by another agent")
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
-	Key         string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
-	Operation   string                  `json:"operation"`
-	Entity      *SaveEntityInput        `json:"entity,omitempty"`
-	Opportunity *Deal                   `json:"opportunity,omitempty"`
-	Task        *Task                   `json:"task,omitempty"`
-	Reserve     *ReserveInput           `json:"reserve,omitempty"`
-	Insight     *InsightInput           `json:"insight,omitempty"`
-	Monitor     *MonitorInput           `json:"monitor,omitempty"`
-	Ack         *AckInput               `json:"ack,omitempty"`
-	Source      *SourceInput            `json:"source,omitempty"`
-	Commitments *CommitmentsInput       `json:"commitments,omitempty"`
-	Resolve     *ResolveCommitmentInput `json:"resolve,omitempty"`
-	Action      *ActionInput            `json:"action,omitempty"`
-	Claim       *ClaimInput             `json:"claim,omitempty"`
-	Activate    *LeaseInput             `json:"activate,omitempty"`
-	Retry       *RetryInput             `json:"retry,omitempty"`
-	Cancel      *CancelInput            `json:"cancel,omitempty"`
-	Grant       *GrantInput             `json:"grant,omitempty"`
-	Dispatch    *DispatchInput          `json:"dispatch,omitempty"`
-	Outcome     *OutcomeInput           `json:"outcome,omitempty"`
-	Upload      *UploadInput            `json:"upload,omitempty"`
-	OptOut      *OptOutInput            `json:"optout,omitempty"`
-	Takeover    *TakeoverInput          `json:"takeover,omitempty"`
-	Response    *ResponseInput          `json:"response,omitempty"`
-	Experiment  *ExperimentInput        `json:"experiment,omitempty"`
-	Assign      *AssignInput            `json:"assign,omitempty"`
-	Decide      *DecideInput            `json:"decide,omitempty"`
-	Review      *ReviewInput            `json:"review,omitempty"`
-	NPS         *NPSInput               `json:"nps,omitempty"`
+	Key           string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
+	Operation     string                  `json:"operation"`
+	Entity        *SaveEntityInput        `json:"entity,omitempty"`
+	Opportunity   *Deal                   `json:"opportunity,omitempty"`
+	Task          *Task                   `json:"task,omitempty"`
+	Reserve       *ReserveInput           `json:"reserve,omitempty"`
+	Insight       *InsightInput           `json:"insight,omitempty"`
+	Monitor       *MonitorInput           `json:"monitor,omitempty"`
+	Ack           *AckInput               `json:"ack,omitempty"`
+	Source        *SourceInput            `json:"source,omitempty"`
+	Commitments   *CommitmentsInput       `json:"commitments,omitempty"`
+	Resolve       *ResolveCommitmentInput `json:"resolve,omitempty"`
+	Action        *ActionInput            `json:"action,omitempty"`
+	Claim         *ClaimInput             `json:"claim,omitempty"`
+	Activate      *LeaseInput             `json:"activate,omitempty"`
+	Retry         *RetryInput             `json:"retry,omitempty"`
+	Cancel        *CancelInput            `json:"cancel,omitempty"`
+	Grant         *GrantInput             `json:"grant,omitempty"`
+	Dispatch      *DispatchInput          `json:"dispatch,omitempty"`
+	Outcome       *OutcomeInput           `json:"outcome,omitempty"`
+	Upload        *UploadInput            `json:"upload,omitempty"`
+	OptOut        *OptOutInput            `json:"optout,omitempty"`
+	Takeover      *TakeoverInput          `json:"takeover,omitempty"`
+	Response      *ResponseInput          `json:"response,omitempty"`
+	Experiment    *ExperimentInput        `json:"experiment,omitempty"`
+	Assign        *AssignInput            `json:"assign,omitempty"`
+	Decide        *DecideInput            `json:"decide,omitempty"`
+	Review        *ReviewInput            `json:"review,omitempty"`
+	NPS           *NPSInput               `json:"nps,omitempty"`
+	Capture       *CaptureInput           `json:"capture,omitempty"`
+	Touches       *TouchesInput           `json:"touches,omitempty"`
+	Spend         *SpendInput             `json:"spend,omitempty"`
+	Segment       *SavedSegment           `json:"segment,omitempty"`
+	Journey       *Journey                `json:"journey,omitempty"`
+	Enroll        *EnrollInput            `json:"enroll,omitempty"`
+	Advance       *AdvanceInput           `json:"advance,omitempty"`
+	Quote         *QuoteInput             `json:"quote,omitempty"`
+	QuoteDecision *QuoteApprovalInput     `json:"quote_decision,omitempty"`
+	QuoteUpdate   *QuoteUpdateInput       `json:"quote_update,omitempty"`
+	Snapshot      *SnapshotInput          `json:"snapshot,omitempty"`
 }
 
 type CommandResult struct {
@@ -97,6 +108,8 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		in.Action != nil, in.Claim != nil, in.Activate != nil, in.Retry != nil, in.Cancel != nil,
 		in.Grant != nil, in.Dispatch != nil, in.Outcome != nil, in.Upload != nil,
 		in.OptOut != nil, in.Takeover != nil, in.Response != nil, in.Experiment != nil, in.Assign != nil, in.Decide != nil, in.Review != nil, in.NPS != nil,
+		in.Capture != nil, in.Touches != nil, in.Spend != nil, in.Segment != nil, in.Journey != nil, in.Enroll != nil, in.Advance != nil,
+		in.Quote != nil, in.QuoteDecision != nil, in.QuoteUpdate != nil, in.Snapshot != nil,
 	} {
 		if present {
 			count++
@@ -130,6 +143,17 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		"decide_experiment":    in.Decide != nil,
 		"save_review":          in.Review != nil,
 		"record_nps":           in.NPS != nil,
+		"capture_lead":         in.Capture != nil,
+		"record_touches":       in.Touches != nil,
+		"record_spend":         in.Spend != nil,
+		"save_segment":         in.Segment != nil,
+		"save_journey":         in.Journey != nil,
+		"enroll_journey":       in.Enroll != nil,
+		"advance_journey":      in.Advance != nil,
+		"save_quote":           in.Quote != nil,
+		"decide_quote":         in.QuoteDecision != nil,
+		"update_quote":         in.QuoteUpdate != nil,
+		"snapshot_forecast":    in.Snapshot != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
@@ -139,6 +163,13 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		return result, e
 	}
 	hash := digest(string(b))
+	// Reads that use the whole store run before the write transaction (single connection).
+	var forecast Forecast
+	if in.Operation == "snapshot_forecast" {
+		if forecast, e = s.Forecast(c, nil, in.Snapshot.Months, "", time.Now().UTC()); e != nil {
+			return result, e
+		}
+	}
 	tx, e := s.DB.Begin()
 	if e != nil {
 		return result, e
@@ -227,6 +258,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		if e = applySchema(c.Effective(), &checked); e != nil {
 			return result, e
 		}
+		if e = c.priceLineItems(&checked); e != nil {
+			return result, e
+		}
 		if e = c.checkProducts(checked.Products); e != nil {
 			return result, e
 		}
@@ -272,6 +306,54 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_nps":
 		value, e = recordNPS(tx, c, actor, *in.NPS, time.Now().UTC())
 		id = "nps"
+	case "capture_lead":
+		var out map[string]any
+		out, e = captureLead(tx, c, actor, *in.Capture, time.Now().UTC())
+		if e == nil {
+			if d, ok := out["opportunity"].(Deal); ok {
+				id = d.ID
+				if access != nil && access.canSeeOwner != nil && !access.canSeeOwner(d.Owner) {
+					// Captured into someone else's book: confirm without disclosing it.
+					out = map[string]any{"status": out["status"], "instruction": "Lead captured for another owner."}
+				}
+			}
+		}
+		value = out
+	case "record_touches":
+		value, e = recordTouches(tx, c, *in.Touches, time.Now().UTC())
+		id = "touches"
+	case "record_spend":
+		value, e = recordSpend(tx, *in.Spend)
+		id = "ad_spend"
+	case "save_segment":
+		var out SavedSegment
+		out, e = saveSegment(tx, *in.Segment)
+		value, id = out, "segment:"+out.ID
+	case "save_journey":
+		var out Journey
+		out, e = saveJourney(tx, *in.Journey)
+		value, id = out, "journey:"+out.ID
+	case "enroll_journey":
+		value, e = enrollJourney(tx, c, *in.Enroll, time.Now().UTC())
+		id = "journey:" + in.Enroll.JourneyID
+	case "advance_journey":
+		value, e = advanceJourney(tx, *in.Advance, time.Now().UTC())
+		id = in.Advance.EnrollmentID
+	case "save_quote":
+		var out Quote
+		out, e = saveQuote(tx, c, actor, *in.Quote, time.Now().UTC())
+		value, id = out, out.OpportunityID
+	case "decide_quote":
+		var out Quote
+		out, e = approveQuote(tx, c, actor, *in.QuoteDecision, time.Now().UTC())
+		value, id = out, out.OpportunityID
+	case "update_quote":
+		var out Quote
+		out, e = updateQuote(tx, *in.QuoteUpdate, time.Now().UTC())
+		value, id = out, out.OpportunityID
+	case "snapshot_forecast":
+		value, e = snapshotForecast(tx, forecast, time.Now().UTC())
+		id = "forecast"
 	case "save_review":
 		var out Review
 		out, e = saveReview(tx, c, actor, *in.Review, time.Now().UTC())

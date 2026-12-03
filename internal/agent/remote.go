@@ -90,7 +90,7 @@ func RemoteCaller(base, token string, client *http.Client) (Caller, error) {
 
 // NewRemoteMCP exposes the same tools as NewMCP, forwarded to a remote service.
 func NewRemoteMCP(call Caller) *mcp.Server {
-	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.15.0-alpha"}, &mcp.ServerOptions{Instructions: mcpInstructions + " This process is a remote proxy (isolated mode); read capabilities with crm_status."})
+	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.16.0-alpha"}, &mcp.ServerOptions{Instructions: mcpInstructions + " This process is a remote proxy (isolated mode); read capabilities with crm_status."})
 	registerTools(server, call, nil)
 	return server
 }

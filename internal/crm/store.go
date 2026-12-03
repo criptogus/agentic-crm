@@ -17,7 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const SchemaVersion = 12
+const SchemaVersion = 13
 
 var ErrConflict = errors.New("conflict: record changed; reload before retrying")
 
@@ -28,24 +28,27 @@ type Store struct {
 }
 
 type Deal struct {
-	ID          string         `json:"id,omitempty"`
-	Title       string         `json:"title"`
-	EntityID    string         `json:"entity_id,omitempty" jsonschema:"Primary linked organization or person entity ID"`
-	ContactIDs  []string       `json:"contact_ids,omitempty" jsonschema:"Optional linked person/stakeholder entity IDs"`
-	Pipeline    string         `json:"pipeline,omitempty" jsonschema:"Pipeline ID from crm_status; default when omitted"`
-	Stage       string         `json:"stage"`
-	Category    string         `json:"category,omitempty" jsonschema:"Derived from the stage (open, won, lost); ignored on input"`
-	Fields      map[string]any `json:"fields,omitempty" jsonschema:"Custom field values keyed by schema field key"`
-	Amount      int64          `json:"amount_minor,omitempty"`
-	Currency    string         `json:"currency"`
-	NextAction  string         `json:"next_action,omitempty"`
-	Due         string         `json:"due,omitempty"`
-	Owner       string         `json:"owner,omitempty"`
-	ExternalRef string         `json:"external_ref,omitempty" jsonschema:"Stable reference to the record in another system (set by import)"`
-	Products    []string       `json:"products,omitempty" jsonschema:"Product IDs from the catalog (config.json products) this opportunity sells"`
-	Version     int            `json:"version,omitempty"`
-	Updated     string         `json:"updated_at,omitempty"`
-	lastActor   string
+	ID               string         `json:"id,omitempty"`
+	Title            string         `json:"title"`
+	EntityID         string         `json:"entity_id,omitempty" jsonschema:"Primary linked organization or person entity ID"`
+	ContactIDs       []string       `json:"contact_ids,omitempty" jsonschema:"Optional linked person/stakeholder entity IDs"`
+	Pipeline         string         `json:"pipeline,omitempty" jsonschema:"Pipeline ID from crm_status; default when omitted"`
+	Stage            string         `json:"stage"`
+	Category         string         `json:"category,omitempty" jsonschema:"Derived from the stage (open, won, lost); ignored on input"`
+	Fields           map[string]any `json:"fields,omitempty" jsonschema:"Custom field values keyed by schema field key"`
+	Amount           int64          `json:"amount_minor,omitempty"`
+	Currency         string         `json:"currency"`
+	NextAction       string         `json:"next_action,omitempty"`
+	Due              string         `json:"due,omitempty"`
+	Owner            string         `json:"owner,omitempty"`
+	ExternalRef      string         `json:"external_ref,omitempty" jsonschema:"Stable reference to the record in another system (set by import)"`
+	Products         []string       `json:"products,omitempty" jsonschema:"Product IDs from the catalog (config.json products) this opportunity sells; derived from line_items when present"`
+	LineItems        []LineItem     `json:"line_items,omitempty" jsonschema:"Products with quantity, price and discount; when present they set amount_minor and products"`
+	CloseDate        string         `json:"close_date,omitempty" jsonschema:"Expected close date YYYY-MM-DD, used by the forecast"`
+	ForecastCategory string         `json:"forecast_category,omitempty" jsonschema:"pipeline (default), best_case, commit or omitted"`
+	Version          int            `json:"version,omitempty"`
+	Updated          string         `json:"updated_at,omitempty"`
+	lastActor        string
 }
 
 func newID() string {
@@ -190,6 +193,9 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 			return d, errors.New("due must be YYYY-MM-DD")
 		}
 	}
+	if e := validateRevenueFields(d); e != nil {
+		return d, e
+	}
 	if len(d.ExternalRef) > 500 {
 		return d, errors.New("external_ref max 500 characters")
 	}
@@ -206,10 +212,10 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	d.Updated = time.Now().UTC().Format(time.RFC3339Nano)
 	b, _ := json.Marshal(d)
 	var e error
-	from, fromPipeline, fromOwner := "", "", ""
+	from, fromPipeline, fromOwner, fromClose := "", "", "", ""
 	if !fresh {
 		if prev, pe := dealFrom(tx, d.ID); pe == nil {
-			from, fromPipeline, fromOwner = prev.Stage, pipelineOf(prev), prev.Owner
+			from, fromPipeline, fromOwner, fromClose = prev.Stage, pipelineOf(prev), prev.Owner, prev.CloseDate
 		}
 	}
 	if fresh {
@@ -229,6 +235,11 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	}
 	if fresh || from != d.Stage || fromPipeline != pipelineOf(d) {
 		if _, e = tx.Exec("INSERT INTO stage_history(deal_id,pipeline,from_stage,to_stage,category,at) VALUES(?,?,?,?,?,?)", d.ID, pipelineOf(d), from, d.Stage, d.Category, d.Updated); e != nil {
+			return d, e
+		}
+	}
+	if fromClose != "" && d.CloseDate > fromClose {
+		if _, e = tx.Exec("INSERT INTO close_date_changes(deal_id,from_date,to_date,at) VALUES(?,?,?,?)", d.ID, fromClose, d.CloseDate, d.Updated); e != nil {
 			return d, e
 		}
 	}
@@ -387,7 +398,22 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS conversation_reviews(id TEXT PRIMARY KEY,source_id TEXT NOT NULL,opportunity_id TEXT NOT NULL,payload BLOB NOT NULL,UNIQUE(source_id));
  CREATE TABLE IF NOT EXISTS nps(id TEXT PRIMARY KEY,entity_id TEXT NOT NULL,opportunity_id TEXT NOT NULL,recipient_key TEXT NOT NULL,product TEXT NOT NULL,score INTEGER NOT NULL,source_id TEXT NOT NULL,actor TEXT NOT NULL,at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS nps_entity ON nps(entity_id,at);
- PRAGMA user_version=12;`)
+ CREATE TABLE IF NOT EXISTS close_date_changes(id INTEGER PRIMARY KEY,deal_id TEXT NOT NULL,from_date TEXT NOT NULL,to_date TEXT NOT NULL,at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS close_date_changes_deal ON close_date_changes(deal_id);
+ CREATE TABLE IF NOT EXISTS quotes(id TEXT PRIMARY KEY,opportunity_id TEXT NOT NULL,version INTEGER NOT NULL,state TEXT NOT NULL,payload BLOB NOT NULL);
+ CREATE INDEX IF NOT EXISTS quotes_opportunity ON quotes(opportunity_id,version);
+ CREATE TABLE IF NOT EXISTS forecast_snapshots(week TEXT NOT NULL,month TEXT NOT NULL,owner TEXT NOT NULL,currency TEXT NOT NULL,pipeline INTEGER NOT NULL,weighted INTEGER NOT NULL,best_case INTEGER NOT NULL,commit_amount INTEGER NOT NULL,at TEXT NOT NULL,PRIMARY KEY(week,month,owner,currency));
+ CREATE TABLE IF NOT EXISTS touches(id TEXT PRIMARY KEY,lead_key TEXT NOT NULL,opportunity_id TEXT NOT NULL,entity_id TEXT NOT NULL,kind TEXT NOT NULL,channel TEXT NOT NULL,points REAL NOT NULL,payload BLOB NOT NULL,at TEXT NOT NULL,UNIQUE(lead_key,kind,at,channel));
+ CREATE INDEX IF NOT EXISTS touches_lead ON touches(lead_key,at);
+ CREATE INDEX IF NOT EXISTS touches_opportunity ON touches(opportunity_id);
+ CREATE TABLE IF NOT EXISTS identities(external_key TEXT PRIMARY KEY,lead_key TEXT NOT NULL,at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS consents(lead_key TEXT PRIMARY KEY,marketing INTEGER NOT NULL,text TEXT NOT NULL,source_id TEXT NOT NULL,actor TEXT NOT NULL,at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS ad_spend(id TEXT PRIMARY KEY,day TEXT NOT NULL,platform TEXT NOT NULL,campaign TEXT NOT NULL,ad_id TEXT NOT NULL,currency TEXT NOT NULL,amount INTEGER NOT NULL,UNIQUE(day,platform,campaign,ad_id));
+ CREATE TABLE IF NOT EXISTS segments(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
+ CREATE TABLE IF NOT EXISTS journeys(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
+ CREATE TABLE IF NOT EXISTS enrollments(id TEXT PRIMARY KEY,journey_id TEXT NOT NULL,lead_key TEXT NOT NULL,recipient TEXT NOT NULL,opportunity_id TEXT NOT NULL,entity_id TEXT NOT NULL,step INTEGER NOT NULL,next_due INTEGER NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,enrolled_at TEXT NOT NULL);
+ CREATE UNIQUE INDEX IF NOT EXISTS enrollments_active ON enrollments(journey_id,lead_key) WHERE state='active';
+ PRAGMA user_version=13;`)
 	if e != nil {
 		return e
 	}

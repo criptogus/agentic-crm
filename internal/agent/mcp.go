@@ -40,7 +40,7 @@ func jsonResource(uri string, payload any) (*mcp.ReadResourceResult, error) {
 func NewMCP(s Service) *mcp.Server {
 	s = s.withView()
 	call := Caller(s.CallContext)
-	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.15.0-alpha"}, &mcp.ServerOptions{
+	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.16.0-alpha"}, &mcp.ServerOptions{
 		Instructions: mcpInstructions,
 	})
 
@@ -142,6 +142,12 @@ func registerTools(server *mcp.Server, call Caller, on func(string) bool) {
 	}
 	if on("outbound") {
 		register[ContactsInput](server, call, "crm_contacts", "Responsible outbound: read contact rules (op=rules), check a prospect list before outreach (op=check_list: opted_out, customer, open_opportunity, recently_contacted, ok), record an opt-out (op=optout) or a human takeover/release (op=takeover). Opt-outs and takeovers block every agent.")
+	}
+	if on("revenue") {
+		register[RevenueInput](server, call, "crm_revenue", "Revenue: weighted forecast by month with commit/best-case categories, quotas, attainment, coverage and risks (forecast), weekly snapshots and forecast accuracy (snapshot, accuracy), and versioned quotes from opportunity line items with discount approval and customer acceptance receipts (quote, decide_quote, quote_status, quotes).")
+	}
+	if on("marketing") {
+		register[MarketingInput](server, call, "crm_marketing", "Marketing without connectors: capture site leads with consent and attribution (capture), record touches you read from Google Analytics, Amplitude, ad platforms and email (touches) and ad spend (spend), see where each lead came from (path) and which channel, campaign or ad brings revenue (attribution), score engagement and MQLs (engagement), saved segments (segment, segments, segment_run) and journeys with due steps (journey, journeys, enroll, due, advance).")
 	}
 	if on("learning") {
 		register[LearningInput](server, call, "crm_learning", "Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).")

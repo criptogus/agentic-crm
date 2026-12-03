@@ -20,6 +20,7 @@ type Product struct {
 	PriceMin  int64  `json:"price_minor,omitempty"`
 	Currency  string `json:"currency,omitempty"`
 	Recurring bool   `json:"recurring,omitempty" jsonschema:"Subscription-like products are offered again only through renewal"`
+	Interval  string `json:"interval,omitempty" jsonschema:"For recurring products: month (default) or year; the price is per interval"`
 }
 
 func validateProducts(ps []Product) error {
@@ -30,6 +31,9 @@ func validateProducts(ps []Product) error {
 	for _, p := range ps {
 		if !idPattern.MatchString(p.ID) || seen[p.ID] || strings.TrimSpace(p.Name) == "" || len(p.Name) > 200 || len(p.Category) > 100 || p.PriceMin < 0 {
 			return fmt.Errorf("invalid or duplicate product %q (lowercase id, name required)", p.ID)
+		}
+		if p.Interval != "" && (!p.Recurring || (p.Interval != "month" && p.Interval != "year")) {
+			return fmt.Errorf("product %s: interval must be month or year and only for recurring products", p.ID)
 		}
 		if p.Currency != "" && (len(p.Currency) != 3 || strings.ToUpper(p.Currency) != p.Currency) {
 			return fmt.Errorf("product %s: currency must be 3 uppercase letters", p.ID)

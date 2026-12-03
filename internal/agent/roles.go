@@ -16,7 +16,7 @@ type Role struct {
 var readCore = []string{
 	"brain:read", "opportunities:read", "tasks:read", "intelligence:read",
 	"signals:read", "health:read", "commitments:read", "actions:read",
-	"sources:read", "events:read", "contacts:read", "learning:read",
+	"sources:read", "events:read", "contacts:read", "learning:read", "marketing:read", "revenue:read",
 }
 
 func with(extra ...string) []string { return append(append([]string{}, readCore...), extra...) }
@@ -25,25 +25,25 @@ var Roles = map[string]Role{
 	"lead_gen": {
 		Name:        "lead_gen",
 		Purpose:     "Find and register new accounts and contacts",
-		Allow:       with("brain:write", "opportunities:write", "sources:write", "contacts:write"),
+		Allow:       with("brain:write", "opportunities:write", "sources:write", "contacts:write", "marketing:write"),
 		Description: "Creates/updates native entities and lead-stage opportunities with itself as owner and records sources. Cannot plan or send outbound actions.",
 	},
 	"sdr": {
 		Name:        "sdr",
 		Purpose:     "Qualify leads and run first-touch outreach",
-		Allow:       with("opportunities:write", "sources:write", "commitments:write", "intelligence:write", "actions:plan", "approvals:grant", "actions:dispatch", "automation:write", "contacts:write", "learning:write"),
+		Allow:       with("opportunities:write", "sources:write", "commitments:write", "intelligence:write", "actions:plan", "approvals:grant", "actions:dispatch", "automation:write", "contacts:write", "learning:write", "marketing:write"),
 		Description: "Qualifies leads, extracts commitments, plans actions, asks the human in GrokBot for approval when required, dispatches once and hands off to sales.",
 	},
 	"sales": {
 		Name:        "sales",
 		Purpose:     "Run meetings, proposals and closing",
-		Allow:       with("opportunities:write", "sources:write", "commitments:write", "intelligence:write", "tasks:write", "actions:plan", "approvals:grant", "actions:dispatch", "analytics:read", "automation:write", "contacts:write", "learning:write"),
+		Allow:       with("opportunities:write", "sources:write", "commitments:write", "intelligence:write", "tasks:write", "actions:plan", "approvals:grant", "actions:dispatch", "analytics:read", "automation:write", "contacts:write", "learning:write", "marketing:write", "revenue:write"),
 		Description: "Owns opportunities from qualified onward, records meetings, schedules or plans actions, relays human approvals and follows through with receipts.",
 	},
 	"crm_manager": {
 		Name:        "crm_manager",
 		Purpose:     "Keep the pipeline healthy and accountable",
-		Allow:       with("opportunities:write", "opportunities:manage", "commitments:write", "intelligence:write", "tasks:write", "actions:plan", "actions:work", "approvals:grant", "analytics:read", "audit:read", "automation:write", "backups:read", "backups:write", "backups:run", "contacts:write", "learning:write"),
+		Allow:       with("opportunities:write", "opportunities:manage", "commitments:write", "intelligence:write", "tasks:write", "actions:plan", "actions:work", "approvals:grant", "analytics:read", "audit:read", "automation:write", "backups:read", "backups:write", "backups:run", "contacts:write", "learning:write", "marketing:write", "revenue:write"),
 		Description: "Reassigns owners, resolves stale commitments, activates due scheduled actions, reviews fulfillment/audit and manages backup uploads. Does not dispatch messages.",
 	},
 	"approver": {

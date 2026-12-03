@@ -95,7 +95,7 @@ func TestMCPDiscoveryResourcesAndCalls(t *testing.T) {
 	}
 	defer cs.Close()
 	list, e := cs.ListTools(ctx, nil)
-	if e != nil || len(list.Tools) != len(Names) || len(Names) != 18 {
+	if e != nil || len(list.Tools) != len(Names) || len(Names) != 20 {
 		t.Fatal(list, e, len(Names))
 	}
 	for _, tool := range list.Tools {
