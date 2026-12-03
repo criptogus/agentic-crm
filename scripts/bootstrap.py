@@ -19,6 +19,9 @@ parser.add_argument('--native-tasks', action='store_true', help='Explicitly own 
 parser.add_argument('--binary', help='Use an already-built CRM binary, otherwise build from this checkout')
 parser.add_argument('--worker-interval', default='60s', help='Background polling interval, 1s..1h')
 parser.add_argument('--agents', default='', help='Extra GrokBot agents as id:role[:person[:team[:visibility]]], e.g. ana_sdr:sdr:Ana:south,bia:sales:Bia:south,ops:crm_manager:Gus. Visibility is own, team or all (defaults by role). An approver and a worker identity are added automatically.')
+parser.add_argument('--backup-dir', help='Folder inside the Dropbox, OneDrive or Google Drive sync folder for encrypted backups (option A: the desktop app uploads them)')
+parser.add_argument('--backup-recipient', help='Owner age public key (age1...) from `crm backup-keygen` run on another device; if omitted a key pair is generated and its private key must be moved off this machine')
+parser.add_argument('--backup-interval-hours', type=int, default=24)
 parser.add_argument('--no-worker', action='store_true', help='Install without starting the worker (diagnostics only)')
 args = parser.parse_args()
 repo = pathlib.Path(__file__).resolve().parents[1]
@@ -72,8 +75,26 @@ binary.chmod(0o700)
 subprocess.run([str(binary), 'init', '--workspace', str(root)], check=True)
 if connected_config is not None:
     (root/'config.json').write_text(json.dumps(connected_config, indent=2))
+backup_report = None
+if args.backup_dir:
+    backup_dir = pathlib.Path(args.backup_dir).expanduser().resolve()
+    if backup_dir == root or root in backup_dir.parents or backup_dir in root.parents:
+        raise SystemExit('Backup folder must be separate from the workspace; never sync the live workspace.')
+    recipient = args.backup_recipient
+    key_file = None
+    if not recipient:
+        key_file = root/'MOVE-THIS-backup-private.key'
+        out = subprocess.run([str(binary), 'backup-keygen', '--out', str(key_file)], check=True, capture_output=True, text=True)
+        recipient = json.loads(out.stdout)['recipient']
+    cfg_path = root/'config.json'
+    cfg = json.loads(cfg_path.read_text())
+    cfg['backup'] = {'dir': str(backup_dir), 'recipients': [recipient], 'interval_hours': args.backup_interval_hours}
+    cfg_path.write_text(json.dumps(cfg, indent=2));cfg_path.chmod(0o600)
+    backup_report = {'mode': 'sync_folder', 'dir': str(backup_dir), 'recipient': recipient,
+                     'private_key_file': str(key_file) if key_file else 'kept by owner',
+                     'owner_action': 'Move the private key file to a password manager or offline storage and delete it here; without it no backup can be restored.' if key_file else 'Keep the private key off this machine.'}
 # The original all-scope 'grokbot' identity stays for backwards compatibility.
-legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','events:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch']
+legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','events:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch','backups:read','backups:write','backups:run']
 tokens_dir = root/'tokens';tokens_dir.mkdir(mode=0o700)
 principals = []
 for agent_id, role in agents:
@@ -123,6 +144,6 @@ if not args.no_worker:
         if worker.poll() is None:worker.terminate();worker.wait(timeout=10)
         raise
     (root/'worker.pid').write_text(str(worker.pid)+'\n')
-report={'repository':'https://github.com/criptogus/agentic-crm','workspace':str(root),'mcp_config':str(root/'mcp.json'),'worker_started':worker is not None,'readiness':ready,'agents':{a:dict(role=(r or 'legacy-all-scopes'), **org.get(a, {})) for a,r in agents},'agent_mcp_configs':str(tokens_dir),'approver_token':str(tokens_dir/'approver.token'),'host_next_step':'Register mcp.json and follow skills/grokbot/SKILL.md; the host supplies reasoning and its own model credentials.'}
+report={'backup':backup_report,'repository':'https://github.com/criptogus/agentic-crm','workspace':str(root),'mcp_config':str(root/'mcp.json'),'worker_started':worker is not None,'readiness':ready,'agents':{a:dict(role=(r or 'legacy-all-scopes'), **org.get(a, {})) for a,r in agents},'agent_mcp_configs':str(tokens_dir),'approver_token':str(tokens_dir/'approver.token'),'host_next_step':'Register mcp.json and follow skills/grokbot/SKILL.md; the host supplies reasoning and its own model credentials.'}
 (root/'setup-report.json').write_text(json.dumps(report,indent=2));(root/'setup-report.json').chmod(0o600)
 print(json.dumps(report,indent=2))

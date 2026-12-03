@@ -100,6 +100,14 @@ never paste tokens into chat, process arguments or logs. Reload only the relevan
 host integration. If this runtime cannot register MCP, validate the documented
 JSON CLI fallback and explicitly report MCP registration as blocked.
 
+If encrypted backups are available, discover the owner's chosen sync folder or
+approved upload destination and public age recipient. Configure only those choices;
+never choose a cloud provider or request a production private key. Use the documented
+bootstrap backup flags for a new workspace. Confirm backup tool scopes, scheduled
+worker behavior and local encrypted status. Test restore only with a disposable
+synthetic key/workspace. Report remote upload verification separately from local
+creation and never sync the live workspace. See docs/BACKUPS.md.
+
 ## 4. Activate ongoing operation
 
 - Verify crm_whoami, crm_capabilities and crm_readiness with the actual host identity.

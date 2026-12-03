@@ -25,6 +25,7 @@ type Command struct {
 	Grant       *GrantInput             `json:"grant,omitempty"`
 	Dispatch    *DispatchInput          `json:"dispatch,omitempty"`
 	Outcome     *OutcomeInput           `json:"outcome,omitempty"`
+	Upload      *UploadInput            `json:"upload,omitempty"`
 	Key         string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
 	Operation   string                  `json:"operation" jsonschema:"Mutation name from crm_capabilities"`
 	Opportunity *Deal                   `json:"opportunity,omitempty"`
@@ -80,12 +81,12 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		return result, errors.New("actor and key required; key max 200 bytes")
 	}
 	count := 0
-	for _, present := range []bool{in.Opportunity != nil, in.Draft != nil, in.Task != nil, in.Schedule != nil, in.Claim != nil, in.Finish != nil, in.Retry != nil, in.Cancel != nil, in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil, in.Source != nil, in.Commitments != nil, in.Resolve != nil, in.Action != nil, in.Grant != nil, in.Dispatch != nil, in.Outcome != nil} {
+	for _, present := range []bool{in.Opportunity != nil, in.Draft != nil, in.Task != nil, in.Schedule != nil, in.Claim != nil, in.Finish != nil, in.Retry != nil, in.Cancel != nil, in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil, in.Source != nil, in.Commitments != nil, in.Resolve != nil, in.Action != nil, in.Grant != nil, in.Dispatch != nil, in.Outcome != nil, in.Upload != nil} {
 		if present {
 			count++
 		}
 	}
-	valid := map[string]bool{"save_opportunity": in.Opportunity != nil, "create_draft": in.Draft != nil, "save_task": in.Task != nil, "schedule_job": in.Schedule != nil, "claim_job": in.Claim != nil, "finish_job": in.Finish != nil, "retry_job": in.Retry != nil, "cancel_job": in.Cancel != nil, "reserve_reasoning": in.Reserve != nil, "save_insight": in.Insight != nil, "monitor": in.Monitor != nil, "ack_signal": in.Ack != nil, "record_source": in.Source != nil, "save_commitments": in.Commitments != nil, "resolve_commitment": in.Resolve != nil, "plan_action": in.Action != nil, "grant_approval": in.Grant != nil, "begin_dispatch": in.Dispatch != nil, "record_outcome": in.Outcome != nil}
+	valid := map[string]bool{"save_opportunity": in.Opportunity != nil, "create_draft": in.Draft != nil, "save_task": in.Task != nil, "schedule_job": in.Schedule != nil, "claim_job": in.Claim != nil, "finish_job": in.Finish != nil, "retry_job": in.Retry != nil, "cancel_job": in.Cancel != nil, "reserve_reasoning": in.Reserve != nil, "save_insight": in.Insight != nil, "monitor": in.Monitor != nil, "ack_signal": in.Ack != nil, "record_source": in.Source != nil, "save_commitments": in.Commitments != nil, "resolve_commitment": in.Resolve != nil, "plan_action": in.Action != nil, "grant_approval": in.Grant != nil, "begin_dispatch": in.Dispatch != nil, "record_outcome": in.Outcome != nil, "record_backup_upload": in.Upload != nil}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
 	}
@@ -197,6 +198,10 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		out, e = ackSignal(tx, *in.Ack, time.Now().UTC())
 		value = out
 		id = out.ID
+	case "record_backup_upload":
+		var out Upload
+		out, e = recordUpload(tx, actor, *in.Upload, time.Now().UTC())
+		value, id = out, in.Upload.File
 	case "record_source":
 		var out Source
 		out, e = recordSource(tx, actor, *in.Source, time.Now().UTC())

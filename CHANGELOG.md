@@ -75,3 +75,12 @@
 - Owner changes recorded and shown as handoffs in the timeline.
 - `crm_scoreboard` per agent, person or team; `crm_directory`; bootstrap `id:role:person:team[:visibility]`.
 - Schema v7.
+
+## 0.9.0-alpha
+
+- `crm backup-keygen`, `crm backup`, `crm verify-backup`, `crm restore` (owner commands).
+- Consistent snapshots sealed with age to owner public keys; manifests with SHA-256.
+- Daily/weekly/monthly rotation and worker scheduling via `backup.interval_hours`.
+- `crm_backup_status`, `crm_run_backup`, `record_backup_upload` with size/hash checks.
+- `skills/backup-operator`: shipping backups to Dropbox, OneDrive or Google Drive.
+- Schema v8.

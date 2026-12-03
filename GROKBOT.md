@@ -139,3 +139,20 @@ worker activity; budgets and evidence validation; permission failures; concurren
 claims; hard restart recovery; native and external providers. All mutable test data
 is synthetic. Native/external source compatibility is distinct from a live GrokBot
 model or real recipient delivery. Back up the whole workspace before upgrading.
+
+## Optional encrypted backup setup
+
+For an owner-selected sync folder, add `--backup-dir /private/sync/agentic-crm`
+and `--backup-recipient age1...` to a new bootstrap installation. Keep the owner's
+private key off this machine; the public recipient is sufficient for creation.
+The folder must be outside the workspace. Do not sync the live database.
+If a recipient is omitted, bootstrap temporarily generates a private key that the
+owner must move off the machine; do not claim key separation until that is done.
+
+The generated GrokBot identity can inspect/run backups and record upload receipts;
+the worker's scheduled backups enforce `backups:run`. Follow
+[backup setup and restore](docs/BACKUPS.md) and the
+[backup operator skill](skills/backup-operator/SKILL.md). Verify a synthetic round
+trip locally, then confirm the provider's remote receipt separately. The CRM never
+uploads or verifies the cloud provider itself. Do not handle a production restore
+key merely to complete onboarding.

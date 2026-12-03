@@ -100,7 +100,7 @@ type PageResult struct {
 	Issues     []string `json:"issues,omitempty"`
 }
 
-var Names = []string{"crm_capabilities", "crm_search", "crm_get_entity", "crm_create_entity", "crm_list_opportunities", "crm_save_opportunity", "crm_list_drafts", "crm_create_draft", "crm_execute_command", "crm_list_events", "crm_list_tasks", "crm_list_jobs", "crm_analytics", "crm_get_brief", "crm_next_actions", "crm_list_insights", "crm_list_signals", "crm_playbooks", "crm_run_cycle", "crm_readiness", "crm_list_sources", "crm_get_source", "crm_list_commitments", "crm_list_actions", "crm_fulfillment", "crm_roles", "crm_whoami", "crm_schema", "crm_wait_events", "crm_timeline", "crm_pipeline_history", "crm_directory", "crm_scoreboard"}
+var Names = []string{"crm_capabilities", "crm_search", "crm_get_entity", "crm_create_entity", "crm_list_opportunities", "crm_save_opportunity", "crm_list_drafts", "crm_create_draft", "crm_execute_command", "crm_list_events", "crm_list_tasks", "crm_list_jobs", "crm_analytics", "crm_get_brief", "crm_next_actions", "crm_list_insights", "crm_list_signals", "crm_playbooks", "crm_run_cycle", "crm_readiness", "crm_list_sources", "crm_get_source", "crm_list_commitments", "crm_list_actions", "crm_fulfillment", "crm_roles", "crm_whoami", "crm_schema", "crm_wait_events", "crm_timeline", "crm_pipeline_history", "crm_directory", "crm_scoreboard", "crm_backup_status", "crm_run_backup"}
 
 func failure(code, message, recovery string) Result {
 	return Result{Error: &Failure{Code: code, Message: message, Retryable: false, Recovery: recovery}}
@@ -290,6 +290,29 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 			return storage(e)
 		}
 		data = map[string]any{"stages": v, "window_days": a.Days, "basis": "recorded stage transitions since schema v6; not a forecast"}
+	case "crm_backup_status":
+		var a Empty
+		if e := decode(raw, &a); e != nil {
+			return invalid(e)
+		}
+		v, e := s.Store.BackupStatus(s.Brain)
+		if e != nil {
+			return storage(e)
+		}
+		data = map[string]any{"status": v, "note": "Files are sealed with the owner's age public key. Upload the .age file and its .json manifest; never try to decrypt."}
+	case "crm_run_backup":
+		var a Empty
+		if e := decode(raw, &a); e != nil {
+			return invalid(e)
+		}
+		if s.Brain.Backup == nil {
+			return failure("not_configured", "no backup policy in config.json", "Ask the owner to add a backup block with dir and recipients (crm backup-keygen).")
+		}
+		v, e := crm.Backup(s.Store, s.Brain, time.Now().UTC())
+		if e != nil {
+			return storage(e)
+		}
+		data = v
 	case "crm_directory":
 		var a Empty
 		if e := decode(raw, &a); e != nil {
