@@ -77,7 +77,8 @@ Organizations that require a separate process/agent to grant approvals can set
 ## Discover the installed capabilities
 
 Call `crm_status` and inspect MCP `tools/list` after connecting. With all modules
-enabled, this release provides 18 tools, including `crm_contacts` and `crm_learning`.
+enabled, this release provides 20 tools, including `crm_contacts`, `crm_learning`, `crm_revenue` and
+`crm_marketing`.
 Disabled modules reduce the advertised surface. Load the [skill kit](skills/README.md)
 and use the [generated reference](docs/REFERENCE.md) for current operation schemas.
 External approval authorities are revalidated at dispatch; a prior approval cannot
