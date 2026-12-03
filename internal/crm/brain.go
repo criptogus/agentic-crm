@@ -24,12 +24,15 @@ type Mapping struct {
 }
 
 type Config struct {
-	Automation  Limits          `json:"automation,omitempty"`
-	Execution   ExecutionPolicy `json:"execution,omitempty"`
-	Schema      *Schema         `json:"schema,omitempty"`
-	Webhooks    []Webhook       `json:"webhooks,omitempty"`
-	Wake        *WakePolicy     `json:"wake,omitempty"`
-	Backup      *BackupPolicy   `json:"backup,omitempty"`
+	Automation Limits          `json:"automation,omitempty"`
+	Execution  ExecutionPolicy `json:"execution,omitempty"`
+	Schema     *Schema         `json:"schema,omitempty"`
+	Webhooks   []Webhook       `json:"webhooks,omitempty"`
+	Wake       *WakePolicy     `json:"wake,omitempty"`
+	Backup     *BackupPolicy   `json:"backup,omitempty"`
+	Access     AccessPolicy    `json:"access,omitempty"`
+	// View is set per caller by the agent layer: it hides or projects entities.
+	View        func(Entity) (Entity, bool) `json:"-"`
 	dir         string
 	Tasks       TaskProvider `json:"tasks,omitempty"`
 	RequireType bool         `json:"require_type"`
@@ -151,6 +154,9 @@ func LoadConfig(path string) (Config, error) {
 		return c, e
 	}
 	if e = validateWake(c.Wake); e != nil {
+		return c, e
+	}
+	if e = validateAccess(c.Access); e != nil {
 		return c, e
 	}
 	c.dir = filepath.Dir(path)
@@ -302,13 +308,14 @@ func ScanBrain(c Config) (Scan, error) {
 				return nil
 			}
 			meta := parsed.meta
-			if status, _ := meta["status"].(string); status == "archived" || status == "superseded" {
+			if status, _ := meta["status"].(string); c.Access.hidden(status) {
 				return nil
 			}
-			if class, _ := meta["confidentiality"].(string); class == "restricted" || class == "secret" {
+			if class, _ := meta["confidentiality"].(string); c.Access.blocked(class) {
 				return nil
 			}
 			typ, _ := meta["type"].(string)
+			typ = strings.Trim(strings.TrimSpace(typ), `"'`)
 			validType := typ == m.Kind || (m.Kind == "organization" && typ == "company") || (m.Kind == "playbook" && (typ == "guardrails" || typ == "voice"))
 			if (typ != "" || c.RequireType) && !validType {
 				return nil
@@ -341,6 +348,15 @@ func ScanBrain(c Config) (Scan, error) {
 		}
 	}
 	sort.Slice(out.Entities, func(i, j int) bool { return out.Entities[i].Name < out.Entities[j].Name })
+	if c.View != nil {
+		kept := out.Entities[:0]
+		for _, x := range out.Entities {
+			if v, ok := c.View(x); ok {
+				kept = append(kept, v)
+			}
+		}
+		out.Entities = kept
+	}
 	return out, nil
 }
 

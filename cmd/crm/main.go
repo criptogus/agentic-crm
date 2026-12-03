@@ -62,6 +62,9 @@ func run() error {
 	if cmd == "backup-keygen" || cmd == "backup" || cmd == "verify-backup" || cmd == "restore" {
 		return ownerBackup(cmd, os.Args[2:])
 	}
+	if cmd == "subject-export" || cmd == "subject-erase" {
+		return ownerSubject(cmd, os.Args[2:])
+	}
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	dir := f.String("workspace", "data", "private CRM workspace")
 	cfg := f.String("config", "", "brain config; defaults to workspace/config.json")
@@ -74,8 +77,12 @@ func run() error {
 	maxActions := f.Int("max-actions", 5, "maximum scheduled actions per worker cycle (1..10)")
 	maxJobsAlias := f.Int("max-jobs", 0, "alias for --max-actions")
 	port := f.Int("port", 7331, "loopback port")
+	remote := f.String("remote", "", "mcp/call: forward tools to a crm serve URL (isolated mode; needs --token-file, never opens the workspace)")
 	if e := f.Parse(os.Args[2:]); e != nil {
 		return e
+	}
+	if *remote != "" {
+		return runRemote(cmd, *remote, *tokenFile, *tool)
 	}
 	if *maxJobsAlias != 0 {
 		*maxActions = *maxJobsAlias

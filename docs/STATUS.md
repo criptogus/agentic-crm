@@ -1,7 +1,21 @@
-# Implementation status — alpha 0.10
+# Implementation status — alpha 0.11
 
 Primary client: AI agents (GrokBot). Product language: English. Optional browser
 console: local inspection/debugging, never required for operation.
+
+## Implemented in alpha 0.11 (privacy, LGPD, isolation)
+
+- Configurable `access` levels: blocked, confidential (scope `brain:read_confidential`)
+  and hidden statuses; quoted `type` values accepted.
+- Per-agent brain projections in `policy.json` (`allow_folders`, `deny_tags`,
+  `fields`) applied at every brain read, with no data copies.
+- Read audit of record reads and refusals, `crm_reports kind=access_audit`.
+- Event metadata filtered by the opportunity of each record and entity visibility.
+- `crm subject-export` / `crm subject-erase` for LGPD/GDPR requests.
+- Isolated mode: `crm mcp|call --remote URL --token-file` forwards to `crm serve`
+  without touching workspace files.
+- Scope × tool matrix test over every tool and operation. Schema v10.
+- Guide: [PRIVACY-AND-ISOLATION.md](PRIVACY-AND-ISOLATION.md).
 
 ## Implemented in alpha 0.10 (GrokBot streamline)
 

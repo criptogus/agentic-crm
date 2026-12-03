@@ -11,12 +11,13 @@ import (
 // Policy files are owner-controlled. Tokens identify a principal; tool arguments
 // cannot choose an identity. This is not isolation from the host OS owner.
 type Principal struct {
-	ID          string `json:"id"`
-	TokenSHA256 string `json:"token_sha256"`
-	Role        string `json:"role,omitempty"`
-	Person      string `json:"person,omitempty"`
-	Team        string `json:"team,omitempty"`
-	Visibility  string `json:"visibility,omitempty"`
+	ID          string           `json:"id"`
+	TokenSHA256 string           `json:"token_sha256"`
+	Role        string           `json:"role,omitempty"`
+	Person      string           `json:"person,omitempty"`
+	Team        string           `json:"team,omitempty"`
+	Visibility  string           `json:"visibility,omitempty"`
+	Brain       *BrainProjection `json:"brain,omitempty"`
 	directory   map[string]Member
 	Scopes      map[string]string `json:"scopes"`
 }
@@ -26,7 +27,7 @@ type Policy struct {
 }
 
 var scopeNames = map[string]bool{
-	"brain:read": true, "brain:write": true,
+	"brain:read": true, "brain:write": true, "brain:read_confidential": true,
 	"opportunities:read": true, "opportunities:write": true, "opportunities:manage": true,
 	"audit:read": true, "events:read": true,
 	"tasks:read": true, "tasks:write": true,
@@ -56,6 +57,9 @@ func LoadPolicy(path string) (*Policy, error) {
 	ids := map[string]bool{}
 	hashes := map[string]bool{}
 	for i := range p.Principals {
+		if e := validateProjection(p.Principals[i].Brain); e != nil {
+			return nil, errors.New(p.Principals[i].ID + ": " + e.Error())
+		}
 		if !expandRole(&p.Principals[i]) {
 			return nil, errors.New("unknown role: " + p.Principals[i].Role)
 		}
