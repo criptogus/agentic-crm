@@ -1,6 +1,6 @@
 ---
 name: grokbot-crm
-description: Operate Agentic CRM headlessly using the streamlined 16-tool MCP contract, event-driven wake-ups, direct human approval in GrokBot and verified receipts.
+description: Operate Agentic CRM headlessly using the capability-discovered MCP contract, event-driven wake-ups, direct human approval in GrokBot and verified receipts.
 ---
 # GrokBot CRM operating contract
 

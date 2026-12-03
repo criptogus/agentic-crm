@@ -57,9 +57,11 @@ attention items exist**.
 By default (`approval_policy.mode = "grokbot_human_in_the_loop"`):
 
 1. GrokBot plans an outbound message with `crm_actions` (`op: "plan"`).
-2. If the channel is not listed in `execution.auto_approve` (use `["*"]` to
-   auto-approve all channels), the action enters `awaiting_approval` with an exact
-   `payload_hash`.
+2. Read the current approval policy from `crm_status`. Channels outside
+   `execution.auto_approve` require approval. When `require_external_authority` is
+   enabled, approval is required even for auto-approved channels; include the
+   configured `authority` and its non-secret `authority_ref`. Follow the returned
+   action state and exact `payload_hash`.
 3. GrokBot shows the recipient, channel and exact message directly to the human in
    chat and waits for confirmation.
 4. Once the human approves or rejects, GrokBot calls `crm_actions` (`op: "approve"`)
@@ -71,6 +73,15 @@ By default (`approval_policy.mode = "grokbot_human_in_the_loop"`):
 Organizations that require a separate process/agent to grant approvals can set
 `"execution": {"require_separate_approver": true}` in `config.json` and provision an
 `approver` role principal.
+
+## Discover the installed capabilities
+
+Call `crm_status` and inspect MCP `tools/list` after connecting. With all modules
+enabled, this release provides 18 tools, including `crm_contacts` and `crm_learning`.
+Disabled modules reduce the advertised surface. Load the [skill kit](skills/README.md)
+and use the [generated reference](docs/REFERENCE.md) for current operation schemas.
+External approval authorities are revalidated at dispatch; a prior approval cannot
+bypass a revoked authority.
 
 ## Validate
 
