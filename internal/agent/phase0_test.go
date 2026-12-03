@@ -207,6 +207,7 @@ func TestModulesAndSearchFields(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
 func TestEventsApplyBrainProjectionWithoutOpportunityRestrictions(t *testing.T) {
 	base := phase0Fixture(t)
 	for _, id := range []string{"native:ana", "native:secret", "native:board", "native:acme", "native:deleted"} {
