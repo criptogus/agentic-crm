@@ -7,6 +7,13 @@ No browser, manual form entry or human-operated pipeline is required.
 Connect an existing second brain through a configurable adapter, or use the native
 Markdown brain. Go + SQLite. Self-hosted. Apache-2.0. Early alpha.
 
+## Ready for GrokBot
+
+Follow [GROKBOT.md](GROKBOT.md) for one-command bootstrap, automatic worker startup,
+private credentials and generated MCP configuration. Intelligence briefs, evidence-
+backed assessments, proactive playbooks, persistent budgets and analytics are active.
+GrokBot supplies the reasoning model. [Operating skill](skills/grokbot/SKILL.md).
+
 ## Start an agent workspace
 
 Requires Go 1.27+ for development builds.
@@ -50,6 +57,14 @@ installation still require validation; MCP protocol tests are not proof of that.
 | `crm_list_events` | Cursor-based audit of successful SQLite mutations |
 | `crm_list_tasks` | Read canonical native or external task references |
 | `crm_list_jobs` | Inspect durable draft jobs and outcomes |
+| `crm_analytics` | Pipeline, currency-separated values, job health and budgets |
+| `crm_get_brief` | Current evidence and revisions for host-model reasoning |
+| `crm_next_actions` | Transparent priority-ranked recommendations |
+| `crm_list_insights` | Saved agent assessments and provenance |
+| `crm_list_signals` | Durable proactive work queue |
+| `crm_playbooks` | Active rules, versions and stop conditions |
+| `crm_run_cycle` | Bounded proactive monitor and draft-worker cycle |
+| `crm_readiness` | Provider availability, features and worker heartbeat |
 
 The same contract works without MCP:
 
@@ -112,8 +127,8 @@ is an escalation mechanism, not the default workflow for every CRM operation.
 Changing the product direction does not grant new permissions over connected data.
 
 A durable agent-pull scheduler prepares local drafts with leases and bounded retries.
-Native tasks and a read-only external JSON task bridge are available. No sender,
-background worker, direct ops_store connector or public remote service is implemented.
+Native tasks and a read-only external JSON task bridge are available. The background worker is implemented and started by bootstrap. No sender,
+direct ops_store connector or public remote service is implemented.
 [Tasks and scheduler](docs/TASKS-AND-SCHEDULER.md).
 No claim of a completed PRD MVP. [Implementation status](docs/STATUS.md).
 
@@ -134,3 +149,5 @@ fixtures. [Verification skill](skills/verify-crm/SKILL.md).
 
 Export via `crm export --workspace data` includes CRM records, not brain files.
 For a backup, stop all writers and copy the entire workspace; restore is manual.
+
+[Intelligence, proactivity and analytics](docs/INTELLIGENCE-AND-ANALYTICS.md) · [GrokBot handoff](GROKBOT.md)

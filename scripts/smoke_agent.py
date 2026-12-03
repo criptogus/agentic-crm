@@ -43,7 +43,7 @@ def request(i,method,params):
 try:
  request(1,'initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'agent-smoke','version':'1'}})
  send({'jsonrpc':'2.0','method':'notifications/initialized'})
- tools=request(2,'tools/list',{})['tools'];assert len(tools)==12
+ tools=request(2,'tools/list',{})['tools'];assert len(tools)==20
  result=request(3,'tools/call',{'name':'crm_search','arguments':{'query':'Alex','limit':1}})
  assert result['structuredContent']['ok'] and result['structuredContent']['data']['total']==1
  result=request(4,'tools/call',{'name':'crm_search','arguments':{'limit':101}})

@@ -2,7 +2,8 @@
 
 Alpha 0.4 adds a pull scheduler operated by agents through MCP, CLI or HTTP.
 It prepares local drafts; it does not send messages, invoke models, complete tasks,
-or run a background worker. An agent runtime must poll and drive the workflow.
+or invoke a model. Alpha 0.5 supplies `crm work` and `crm_run_cycle` to drive local
+monitoring and draft jobs; an agent runtime can also poll the primitive tools.
 
 ## Task authority
 

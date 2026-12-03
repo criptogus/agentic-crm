@@ -1,5 +1,8 @@
 # GrokBot integration
 
+Start with the current [deployment and activation guide](../GROKBOT.md).
+
+
 Use the CRM as a tool service for the bot, not as a web application the bot must
 operate through browser automation.
 

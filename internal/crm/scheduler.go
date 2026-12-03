@@ -154,6 +154,9 @@ func claimJob(tx *sql.Tx, c Config, actor string, in ClaimInput, now time.Time) 
 			} else if e != nil {
 				return result, e
 			} else {
+				if e = spend(tx, now.Format("2006-01-02"), "job_attempts", 1, c.Limits().DailyJobs); e != nil {
+					return result, e
+				}
 				j.State = "leased"
 				j.Attempts++
 				j.LeaseOwner = actor

@@ -13,7 +13,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 )
 
@@ -25,7 +27,7 @@ func main() {
 }
 func run() error {
 	if len(os.Args) < 2 {
-		return fmt.Errorf("usage: crm init|mcp|call|serve|doctor|search|export --workspace DIR [--config FILE] [--query TEXT] [--port 7331]")
+		return fmt.Errorf("usage: crm init|mcp|call|work|serve|doctor|search|export --workspace DIR [--config FILE] [--query TEXT] [--port 7331]")
 	}
 	cmd := os.Args[1]
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
@@ -34,6 +36,9 @@ func run() error {
 	query := f.String("query", "", "search text")
 	tool := f.String("tool", "", "tool name for call; JSON arguments are read from stdin")
 	policyPath := f.String("policy", "", "owner-controlled policy file; token from CRM_AGENT_TOKEN")
+	once := f.Bool("once", false, "run one worker cycle and exit")
+	interval := f.Duration("interval", 60*time.Second, "worker polling interval (1s to 1h)")
+	maxJobs := f.Int("max-jobs", 5, "maximum local draft jobs per worker cycle (1..10)")
 	port := f.Int("port", 7331, "loopback port")
 	if e := f.Parse(os.Args[2:]); e != nil {
 		return e
@@ -60,8 +65,8 @@ func run() error {
 				return err
 			}
 		}
-		if cmd != "serve" && cmd != "mcp" && cmd != "call" {
-			return fmt.Errorf("policy mode supports only serve, mcp and call; use scoped tools")
+		if cmd != "serve" && cmd != "mcp" && cmd != "call" && cmd != "work" {
+			return fmt.Errorf("policy mode supports only serve, mcp, call and work; use scoped tools")
 		}
 	}
 	if cmd == "init" {
@@ -104,6 +109,35 @@ func run() error {
 	}
 	defer s.DB.Close()
 	switch cmd {
+	case "work":
+		if *interval < time.Second || *interval > time.Hour || *maxJobs < 1 || *maxJobs > 10 {
+			return fmt.Errorf("interval must be 1s..1h and max-jobs 1..10")
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		svc := agent.Service{Store: s, Brain: c, Principal: principal}
+		for {
+			result := svc.Cycle(agent.CycleInput{MaxJobs: *maxJobs})
+			if e := encode(result); e != nil {
+				return e
+			}
+			if *once {
+				if !result.OK {
+					return fmt.Errorf("worker cycle failed: %s", result.Error.Code)
+				}
+				return nil
+			}
+			if !result.OK && (result.Error.Code == "forbidden" || result.Error.Code == "approval_required") {
+				return fmt.Errorf("worker authority denied: %s", result.Error.Code)
+			}
+			timer := time.NewTimer(*interval)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil
+			case <-timer.C:
+			}
+		}
 	case "mcp":
 		return agent.NewMCP(agent.Service{Store: s, Brain: c, Principal: principal}).Run(context.Background(), &mcp.StdioTransport{})
 	case "call":

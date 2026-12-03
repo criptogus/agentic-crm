@@ -26,3 +26,8 @@ scheduler changes, run the HTTP/CLI suite in both native and external task modes
 and the real stdio MCP journey. Preserve hard-restart lease recovery, worker races,
 stale-token rejection, task completion, snapshot regression, scope revocation and
 one-draft checks. Record the nonempty aggregate report.
+
+Deployment/intelligence changes must exercise bootstrap and its generated MCP config,
+a genuinely running worker, automatic signal/draft creation, citation rejection,
+usage reservations, authorization and restart persistence. Synthetic assessments
+validate the contract; never report them as a live GrokBot model evaluation.

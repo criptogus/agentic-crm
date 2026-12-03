@@ -60,6 +60,12 @@ opportunities and drafts only. Scoped agents must use it for SQLite mutations.
 ## Alpha 0.4 tasks and scheduler
 
 `crm_list_tasks`, `crm_list_jobs` and six new command operations support canonical
-task references and durable local-draft scheduling. Agents poll; no background
-worker or external sender is provided. See [Tasks and scheduler](TASKS-AND-SCHEDULER.md)
+task references and durable local-draft scheduling. Alpha 0.5 also adds a
+background worker; no external sender is provided. See [Tasks and scheduler](TASKS-AND-SCHEDULER.md)
 for scope combinations, lease replay semantics and snapshot consistency limits.
+
+## Alpha 0.5 intelligent and proactive operation
+
+See [Intelligence and analytics](INTELLIGENCE-AND-ANALYTICS.md) for briefs, host-model
+reservations, validated provenance, saved assessments, active playbooks, signals,
+analytics and worker scopes. [GROKBOT.md](../GROKBOT.md) is the deployment entry point.

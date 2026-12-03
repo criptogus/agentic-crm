@@ -12,6 +12,10 @@ import (
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
+	Reserve     *ReserveInput  `json:"reserve,omitempty"`
+	Insight     *InsightInput  `json:"insight,omitempty"`
+	Monitor     *MonitorInput  `json:"monitor,omitempty"`
+	Ack         *AckInput      `json:"ack,omitempty"`
 	Key         string         `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
 	Operation   string         `json:"operation" jsonschema:"Mutation name from crm_capabilities"`
 	Opportunity *Deal          `json:"opportunity,omitempty"`
@@ -50,12 +54,12 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 		return result, errors.New("actor and key required; key max 200 bytes")
 	}
 	count := 0
-	for _, present := range []bool{in.Opportunity != nil, in.Draft != nil, in.Task != nil, in.Schedule != nil, in.Claim != nil, in.Finish != nil, in.Retry != nil, in.Cancel != nil} {
+	for _, present := range []bool{in.Opportunity != nil, in.Draft != nil, in.Task != nil, in.Schedule != nil, in.Claim != nil, in.Finish != nil, in.Retry != nil, in.Cancel != nil, in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil} {
 		if present {
 			count++
 		}
 	}
-	valid := map[string]bool{"save_opportunity": in.Opportunity != nil, "create_draft": in.Draft != nil, "save_task": in.Task != nil, "schedule_job": in.Schedule != nil, "claim_job": in.Claim != nil, "finish_job": in.Finish != nil, "retry_job": in.Retry != nil, "cancel_job": in.Cancel != nil}
+	valid := map[string]bool{"save_opportunity": in.Opportunity != nil, "create_draft": in.Draft != nil, "save_task": in.Task != nil, "schedule_job": in.Schedule != nil, "claim_job": in.Claim != nil, "finish_job": in.Finish != nil, "retry_job": in.Retry != nil, "cancel_job": in.Cancel != nil, "reserve_reasoning": in.Reserve != nil, "save_insight": in.Insight != nil, "monitor": in.Monitor != nil, "ack_signal": in.Ack != nil}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
 	}
@@ -94,6 +98,25 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 		}
 		var out Deal
 		out, e = saveDeal(tx, *in.Opportunity)
+		value = out
+		id = out.ID
+	case "reserve_reasoning":
+		var out ReasoningRun
+		out, e = reserveReasoning(tx, c, actor, *in.Reserve, time.Now().UTC())
+		value = out
+		id = out.ID
+	case "save_insight":
+		var out Insight
+		out, e = saveInsight(tx, c, actor, *in.Insight, time.Now().UTC())
+		value = out
+		id = out.ID
+	case "monitor":
+		var out MonitorResult
+		out, e = monitor(tx, c, actor, *in.Monitor, time.Now().UTC())
+		value = out
+	case "ack_signal":
+		var out Signal
+		out, e = ackSignal(tx, *in.Ack, time.Now().UTC())
 		value = out
 		id = out.ID
 	case "save_task":

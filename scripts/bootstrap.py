@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Build an isolated GrokBot workspace, activate its worker, and verify readiness."""
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import secrets
+import subprocess
+import sys
+import time
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--workspace', required=True)
+parser.add_argument('--brain-config', help='Existing approved brain configuration; source remains read-only')
+parser.add_argument('--native-tasks', action='store_true', help='Explicitly own tasks here when the connected brain has no task system')
+parser.add_argument('--binary', help='Use an already-built CRM binary, otherwise build from this checkout')
+parser.add_argument('--worker-interval', default='60s', help='Background polling interval, 1s..1h')
+parser.add_argument('--no-worker', action='store_true', help='Install without starting the worker (diagnostics only)')
+args = parser.parse_args()
+repo = pathlib.Path(__file__).resolve().parents[1]
+root = pathlib.Path(args.workspace).expanduser().resolve()
+if root.exists() and any(root.iterdir()):
+    raise SystemExit('Workspace must be new or empty; existing state is never overwritten.')
+connected_config = None
+if args.brain_config:
+    config_path = pathlib.Path(args.brain_config).expanduser().resolve()
+    config = json.loads(config_path.read_text())
+    if config.get('mode') != 'markdown':
+        raise SystemExit('Connected configuration must use markdown mode. Omit --brain-config for native mode.')
+    config['root'] = str((config_path.parent/config['root']).resolve())
+    if config.get('tasks', {}).get('mode') == 'json':
+        config['tasks']['path'] = str((config_path.parent/config['tasks']['path']).resolve())
+    if args.native_tasks:
+        if config.get('tasks', {}).get('mode') == 'json':
+            raise SystemExit('Cannot replace an external task provider with native tasks.')
+        config['tasks'] = {'mode': 'native'}
+    if config.get('tasks', {}).get('mode') not in ('native','json'):
+        raise SystemExit('Full activation requires the canonical task provider. Configure tasks.mode=json, or explicitly use --native-tasks only if no external task system exists.')
+
+    connected_config = config
+root.mkdir(parents=True, exist_ok=True, mode=0o700);root.chmod(0o700)
+(root/'bin').mkdir(mode=0o700)
+binary = root/'bin/crm'
+if args.binary:
+    import shutil
+    shutil.copy2(pathlib.Path(args.binary).resolve(), binary)
+else:
+    subprocess.run(['go', 'build', '-trimpath', '-o', str(binary), './cmd/crm'], cwd=repo, check=True)
+binary.chmod(0o700)
+subprocess.run([str(binary), 'init', '--workspace', str(root)], check=True)
+if connected_config is not None:
+    (root/'config.json').write_text(json.dumps(connected_config, indent=2))
+token = secrets.token_urlsafe(32)
+token_path = root/'grokbot.token';token_path.write_text(token);token_path.chmod(0o600)
+scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read']
+policy = {'principals':[{'id':'grokbot','token_sha256':hashlib.sha256(token.encode()).hexdigest(),'scopes':{scope:'allow' for scope in scopes}}]}
+(root/'policy.json').write_text(json.dumps(policy, indent=2));(root/'policy.json').chmod(0o600)
+launcher = repo/'scripts/launch.py'
+launch = [sys.executable,str(launcher),'--workspace',str(root)]
+mcp = {'mcpServers':{'agentic-crm':{'command':sys.executable,'args':[str(launcher),'--workspace',str(root),'mcp']}}}
+(root/'mcp.json').write_text(json.dumps(mcp, indent=2));(root/'mcp.json').chmod(0o600)
+def call(name):
+    process = subprocess.run(launch+['call','--tool',name],input='{}',capture_output=True,text=True,timeout=30)
+    if process.returncode:
+        raise RuntimeError('Readiness tool failed: '+process.stderr)
+    return json.loads(process.stdout)['data']
+ready = call('crm_readiness')
+if not (ready['core_ready'] and ready['brain_available'] and ready['tasks_available']):
+    raise SystemExit('Provider readiness failed. Review private config; no fallback brain or task store was selected.')
+worker = None
+if not args.no_worker:
+    log = open(root/'worker.log', 'a');os.chmod(root/'worker.log',0o600)
+    worker = subprocess.Popen(launch+['work','--interval',args.worker_interval,'--max-jobs','5'],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
+    log.close()
+    try:
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            if worker.poll() is not None: raise RuntimeError('Worker exited; inspect private worker.log')
+            ready=call('crm_readiness')
+            if ready['background_worker_last_cycle']:
+                if not (ready['core_ready'] and ready['brain_available'] and ready['tasks_available']):
+                    raise RuntimeError('Provider became unavailable during activation')
+                break
+            time.sleep(.1)
+        else: raise RuntimeError('No worker heartbeat received')
+    except BaseException:
+        if worker.poll() is None:worker.terminate();worker.wait(timeout=10)
+        raise
+    (root/'worker.pid').write_text(str(worker.pid)+'\n')
+report={'repository':'https://github.com/criptogus/agentic-crm','workspace':str(root),'mcp_config':str(root/'mcp.json'),'worker_started':worker is not None,'readiness':ready,'host_next_step':'Register mcp.json and follow skills/grokbot/SKILL.md; the host supplies reasoning and its own model credentials.'}
+(root/'setup-report.json').write_text(json.dumps(report,indent=2));(root/'setup-report.json').chmod(0o600)
+print(json.dumps(report,indent=2))

@@ -1,0 +1,15 @@
+[Unit]
+Description=Agentic CRM proactive monitor and local draft worker
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/agentic-crm
+ExecStart=/usr/bin/python3 %h/agentic-crm/scripts/launch.py --workspace %h/.local/share/agentic-crm work --interval 60s --max-jobs 5
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -21,6 +21,7 @@ type Mapping struct {
 	IDField   string `json:"id_field"`
 }
 type Config struct {
+	Automation  Limits       `json:"automation,omitempty"`
 	Tasks       TaskProvider `json:"tasks,omitempty"`
 	RequireType bool         `json:"require_type"`
 	Mode        string       `json:"mode"`
@@ -85,6 +86,11 @@ func LoadConfig(path string) (Config, error) {
 		}
 		if !filepath.IsAbs(c.Tasks.Path) {
 			c.Tasks.Path = filepath.Join(filepath.Dir(path), c.Tasks.Path)
+		}
+	}
+	for _, n := range []int64{c.Automation.DailyRuns, c.Automation.DailyTokens, c.Automation.DailyCostMicros, c.Automation.DailyJobs, c.Automation.DailySignals} {
+		if n < 0 || n > 1000000000 {
+			return c, errors.New("automation limits must be 0 (default) or 1..1000000000")
 		}
 	}
 	return c, nil

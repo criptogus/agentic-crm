@@ -67,3 +67,20 @@ local artifacts. This review is advisory; no private task or vault content was s
 
 No outbound delivery, live ops_store adapter, hosted GrokBot polling loop or
 external task write was exercised. All mutable E2E data was synthetic and isolated.
+
+## GrokBot handoff, intelligence and activation revision
+
+Actual local result: all 11 aggregate checks passed. The scheduler suite reports
+26 E2E scenarios; the bootstrap/worker/intelligence suite reports 15 more, including
+a real running worker and the exact generated MCP configuration. Separate real
+stdio smoke tests and race-enabled unit/contract tests also pass. The suites cover
+private-token setup, native and connected activation, active playbooks, automatic
+drafts, restarts, persistent budgets, exact citation validation, source-scope
+rechecks, currency-separated analytics and denied calls. Intelligence assessments
+in tests are synthetic host outputs; no live GrokBot inference is claimed.
+
+Jev 1.14.0 reviewed minimal implementation/documentation evidence. It supported
+worker activation, clear host-model boundaries and absence of a false live-host
+claim with 1.00 probability each (6,495 input / 123 output tokens). Advisory
+results, evidence and complete distributions remain in local artifacts. No
+private vault or customer content was supplied to that review.

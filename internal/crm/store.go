@@ -222,7 +222,15 @@ func (s *Store) Export() (map[string]any, error) {
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"native_tasks": tasks, "jobs": jobs, "schema": "agentic-crm/v1", "deals": ds, "drafts": dr, "exported_at": time.Now().UTC(), "note": fmt.Sprint("Record export only: excludes command ledger, audit, lease tokens, external tasks and brain files. Back up the full workspace separately.")}, nil
+	insights, e := s.Insights()
+	if e != nil {
+		return nil, e
+	}
+	signals, e := s.Signals()
+	if e != nil {
+		return nil, e
+	}
+	return map[string]any{"insights": insights, "signals": signals, "native_tasks": tasks, "jobs": jobs, "schema": "agentic-crm/v1", "deals": ds, "drafts": dr, "exported_at": time.Now().UTC(), "note": fmt.Sprint("Record export only: excludes command ledger, audit, reasoning reservations, budgets, lease tokens, external tasks and brain files. Back up the full workspace separately.")}, nil
 }
 
 func migrate(db *sql.DB) error {
@@ -242,7 +250,7 @@ func migrate(db *sql.DB) error {
 	if e = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); e != nil {
 		return e
 	}
-	if version > 3 {
+	if version > 4 {
 		return fmt.Errorf("unsupported database schema %d", version)
 	}
 	_, e = conn.ExecContext(context.Background(), `
@@ -256,7 +264,12 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL,due INTEGER NOT NULL,lease_until INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS jobs_due ON jobs(state,due);
  CREATE INDEX IF NOT EXISTS jobs_lease ON jobs(state,lease_until);
- PRAGMA user_version=3;`)
+ CREATE TABLE IF NOT EXISTS budgets(day TEXT NOT NULL,metric TEXT NOT NULL,used INTEGER NOT NULL,PRIMARY KEY(day,metric));
+ CREATE TABLE IF NOT EXISTS reasoning_runs(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
+ CREATE TABLE IF NOT EXISTS insights(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
+ CREATE TABLE IF NOT EXISTS signals(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS worker_status(actor TEXT PRIMARY KEY,at TEXT NOT NULL,payload BLOB NOT NULL);
+ PRAGMA user_version=4;`)
 	if e != nil {
 		return e
 	}

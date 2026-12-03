@@ -19,7 +19,7 @@ type Policy struct {
 	Principals []Principal `json:"principals"`
 }
 
-var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true, "tasks:read": true, "tasks:write": true, "jobs:read": true, "jobs:write": true, "jobs:work": true}
+var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true, "tasks:read": true, "tasks:write": true, "jobs:read": true, "jobs:write": true, "jobs:work": true, "intelligence:read": true, "intelligence:write": true, "analytics:read": true, "automation:write": true, "signals:read": true, "health:read": true}
 
 func LoadPolicy(path string) (*Policy, error) {
 	raw, e := os.ReadFile(path)
@@ -100,6 +100,16 @@ func toolScope(name string) string {
 			return "drafts:write"
 		}
 		return "drafts:read"
+	case "crm_analytics":
+		return "analytics:read"
+	case "crm_get_brief", "crm_next_actions", "crm_list_insights":
+		return "intelligence:read"
+	case "crm_list_signals":
+		return "signals:read"
+	case "crm_run_cycle":
+		return "automation:write"
+	case "crm_readiness":
+		return "health:read"
 	case "crm_list_tasks":
 		return "tasks:read"
 	case "crm_list_jobs":
@@ -120,8 +130,11 @@ func (s Service) scopes() map[string]string {
 // All required scopes are evaluated on every call, including ledger replay.
 var CommandScopes = map[string][]string{
 	"save_opportunity": {"opportunities:write"}, "create_draft": {"drafts:write"},
+	"reserve_reasoning": {"intelligence:write", "opportunities:read"},
+	"save_insight":      {"intelligence:write", "brain:read", "opportunities:read"},
+	"monitor":           {"automation:write", "opportunities:read"}, "ack_signal": {"automation:write", "signals:read"},
 	"save_task": {"tasks:write"}, "schedule_job": {"jobs:write", "tasks:read", "drafts:write"},
 	"claim_job": {"jobs:work", "tasks:read"}, "finish_job": {"jobs:work", "tasks:read", "drafts:write"},
 	"retry_job": {"jobs:work"}, "cancel_job": {"jobs:write", "jobs:read"},
 }
-var CommandNames = []string{"save_opportunity", "create_draft", "save_task", "schedule_job", "claim_job", "finish_job", "retry_job", "cancel_job"}
+var CommandNames = []string{"save_opportunity", "create_draft", "save_task", "schedule_job", "claim_job", "finish_job", "retry_job", "cancel_job", "reserve_reasoning", "save_insight", "monitor", "ack_signal"}

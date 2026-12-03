@@ -59,7 +59,9 @@ use a human password or the synthetic test credentials in production.
 
 Supported scopes: `brain:read`, `brain:write`, `opportunities:read`,
 `opportunities:write`, `drafts:read`, `drafts:write`, `audit:read`,
-`tasks:read`, `tasks:write`, `jobs:read`, `jobs:write`, `jobs:work`.
+`tasks:read`, `tasks:write`, `jobs:read`, `jobs:write`, `jobs:work`,
+`intelligence:read`, `intelligence:write`, `analytics:read`, `automation:write`,
+`signals:read`, `health:read`. See the intelligence contract for combinations.
 Values: `allow`, `deny`, `require_approval`. Missing scopes deny. Approval-required
 operations return `approval_required` without writing; no approval grant tool
 exists yet. Capabilities are available to every authenticated principal and
@@ -94,7 +96,7 @@ owner. Events exclude source text, draft bodies and tokens; the command ledger
 contains original mutation results and therefore must be protected like CRM data.
 Keys should be opaque identifiers, not secrets or personal data.
 
-Opening an older database transactionally upgrades it through v3, preserving
-existing records and adding command, event, task, job and source watermark tables. Future schema versions are rejected. JSON export remains a
+Opening an older database transactionally upgrades it through v4, preserving
+existing records and adding command, event, task, job, source watermark, insight, budget, signal and worker-status tables. Future schema versions are rejected. JSON export remains a
 record export and omits the ledger/audit; preserve the complete SQLite database
 and brain files for a backup, stopping all writers first.

@@ -32,3 +32,12 @@
   cancellation, task revalidation and atomic draft receipts.
 - Reject stale/regressed snapshots; connected brains have no implicit task fallback.
 - Transactional SQLite v3 migration, task/job scopes and real-process E2E coverage.
+
+## 0.5.0-alpha
+
+- GrokBot bootstrap: private credentials, generated MCP configuration, worker startup and readiness.
+- Evidence-backed briefs and assessments with model/actor attribution and exact source validation.
+- Workspace-wide persistent reasoning reservations, job attempts and signal budgets.
+- Pipeline analytics, transparent next-action ranking and four proactive playbooks.
+- Durable signal queue, acknowledgments, condition resolution and background worker.
+- Real-process bootstrap/worker/intelligence/MCP E2E coverage; transactional schema v4.
