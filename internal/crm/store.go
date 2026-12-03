@@ -1,0 +1,186 @@
+package crm
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	_ "modernc.org/sqlite"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+var ErrConflict = errors.New("conflict: record changed; reload before retrying")
+
+type Store struct{ DB *sql.DB }
+type Deal struct {
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	EntityID   string `json:"entity_id"`
+	Stage      string `json:"stage"`
+	Amount     int64  `json:"amount_minor"`
+	Currency   string `json:"currency"`
+	NextAction string `json:"next_action"`
+	Due        string `json:"due"`
+	Version    int    `json:"version"`
+	Updated    string `json:"updated_at"`
+}
+type Draft struct {
+	ID        string `json:"id"`
+	DealID    string `json:"deal_id"`
+	Recipient string `json:"recipient"`
+	Body      string `json:"body"`
+	Status    string `json:"status"`
+	Hash      string `json:"payload_hash"`
+	Created   string `json:"created_at"`
+}
+
+func newID() string {
+	b := make([]byte, 16)
+	if _, e := rand.Read(b); e != nil {
+		panic(e)
+	}
+	return hex.EncodeToString(b)
+}
+func Open(path string) (*Store, error) {
+	if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
+		return nil, e
+	}
+	db, e := sql.Open("sqlite", path)
+	if e != nil {
+		return nil, e
+	}
+	db.SetMaxOpenConns(1)
+	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS deals(id TEXT PRIMARY KEY, payload TEXT NOT NULL,version INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,record_id TEXT NOT NULL,at TEXT NOT NULL); PRAGMA user_version=1;`)
+	if e != nil {
+		db.Close()
+		return nil, e
+	}
+	return &Store{db}, nil
+}
+func (s *Store) Deals() ([]Deal, error) {
+	out := []Deal{}
+	r, e := s.DB.Query("SELECT payload FROM deals ORDER BY rowid DESC")
+	if e != nil {
+		return out, e
+	}
+	defer r.Close()
+	for r.Next() {
+		var raw string
+		var d Deal
+		if e = r.Scan(&raw); e != nil {
+			return out, e
+		}
+		if e = json.Unmarshal([]byte(raw), &d); e != nil {
+			return out, e
+		}
+		out = append(out, d)
+	}
+	return out, r.Err()
+}
+func (s *Store) Save(d Deal) (Deal, error) {
+	if strings.TrimSpace(d.Title) == "" || len(d.Title) > 300 {
+		return d, errors.New("title required, max 300 characters")
+	}
+	switch d.Stage {
+	case "lead", "qualified", "proposal", "won", "lost":
+	default:
+		return d, errors.New("invalid stage")
+	}
+	if d.Amount < 0 {
+		return d, errors.New("amount must not be negative")
+	}
+	if len(d.Currency) != 3 || strings.ToUpper(d.Currency) != d.Currency {
+		return d, errors.New("currency must be 3 uppercase letters")
+	}
+	if d.Due != "" {
+		if _, e := time.Parse("2006-01-02", d.Due); e != nil {
+			return d, errors.New("due must be YYYY-MM-DD")
+		}
+	}
+	old := d.Version
+	fresh := d.ID == ""
+	if fresh {
+		d.ID = newID()
+		old = 0
+	}
+	d.Version = old + 1
+	d.Updated = time.Now().UTC().Format(time.RFC3339Nano)
+	b, _ := json.Marshal(d)
+	tx, e := s.DB.Begin()
+	if e != nil {
+		return d, e
+	}
+	defer tx.Rollback()
+	if fresh {
+		_, e = tx.Exec("INSERT INTO deals VALUES(?,?,?)", d.ID, string(b), d.Version)
+	} else {
+		var r sql.Result
+		r, e = tx.Exec("UPDATE deals SET payload=?,version=? WHERE id=? AND version=?", string(b), d.Version, d.ID, old)
+		if e == nil {
+			n, _ := r.RowsAffected()
+			if n != 1 {
+				return d, ErrConflict
+			}
+		}
+	}
+	if e != nil {
+		return d, e
+	}
+	_, e = tx.Exec("INSERT INTO events(kind,record_id,at) VALUES('deal.saved',?,?)", d.ID, d.Updated)
+	if e != nil {
+		return d, e
+	}
+	return d, tx.Commit()
+}
+func (s *Store) Drafts() ([]Draft, error) {
+	out := []Draft{}
+	rows, e := s.DB.Query("SELECT payload FROM drafts ORDER BY rowid DESC")
+	if e != nil {
+		return out, e
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		var d Draft
+		if e = rows.Scan(&raw); e != nil {
+			return out, e
+		}
+		if e = json.Unmarshal([]byte(raw), &d); e != nil {
+			return out, e
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+func (s *Store) CreateDraft(d Draft) (Draft, error) {
+	if strings.TrimSpace(d.Body) == "" || len(d.Body) > 20000 || strings.TrimSpace(d.Recipient) == "" {
+		return d, errors.New("recipient and body required (max 20,000 characters)")
+	}
+	var n int
+	if e := s.DB.QueryRow("SELECT count(*) FROM deals WHERE id=?", d.DealID).Scan(&n); e != nil || n != 1 {
+		return d, errors.New("opportunity not found")
+	}
+	d.ID = newID()
+	d.Status = "draft"
+	d.Created = time.Now().UTC().Format(time.RFC3339Nano)
+	d.Hash = digest(d.DealID + "\x00" + d.Recipient + "\x00" + d.Body)
+	b, _ := json.Marshal(d)
+	_, e := s.DB.Exec("INSERT INTO drafts VALUES(?,?)", d.ID, string(b))
+	return d, e
+}
+func (s *Store) Export() (map[string]any, error) {
+	ds, e := s.Deals()
+	if e != nil {
+		return nil, e
+	}
+	dr, e := s.Drafts()
+	if e != nil {
+		return nil, e
+	}
+	return map[string]any{"schema": "agentic-crm/v1", "deals": ds, "drafts": dr, "exported_at": time.Now().UTC(), "note": fmt.Sprint("Brain files are not included. Copy native brain separately; external brain remains authoritative.")}, nil
+}

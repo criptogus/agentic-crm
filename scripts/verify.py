@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""One-command verification. Temporary workspaces only; no real brain writes."""
+import argparse,json,subprocess,tempfile,time,pathlib,sys,os
+p=argparse.ArgumentParser();p.add_argument('--output',default='artifacts/verify.json');a=p.parse_args()
+root=pathlib.Path(__file__).resolve().parents[1];results=[]
+def run(name,args,expected_failure=False):
+ start=time.monotonic();r=subprocess.run(args,cwd=root,text=True,capture_output=True)
+ code=(0 if r.returncode!=0 and 'no entities found' in r.stderr else 1) if expected_failure else r.returncode
+ results.append(dict(name=name,exit_code=code,seconds=round(time.monotonic()-start,3),output=(r.stdout+r.stderr)[-12000:]))
+ print(f'{name}: {"PASS" if code==0 else "FAIL"}',flush=True)
+ return r
+run('unit-and-contract-tests',['go','test','-race','-count=1','./...'])
+run('static-analysis',['go','vet','./...'])
+with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
+ binary=str(pathlib.Path(tmp)/'crm')
+ build=run('build',['go','build','-o',binary,'./cmd/crm'])
+ if build.returncode==0:
+  run('second-brain-mapping',[binary,'doctor','--config','examples/second-brain/config.json'])
+  run('alternate-mapping',[binary,'doctor','--config','examples/alternate/config.json'])
+  run('native-initialization',[binary,'init','--workspace',tmp+'/native'])
+  run('native-empty-is-not-success',[binary,'doctor','--workspace',tmp+'/native'],expected_failure=True)
+  if sys.platform=='darwin':
+   env=os.environ.copy();env.update(GOOS='linux',GOARCH='amd64',CGO_ENABLED='0')
+   start=time.monotonic();r=subprocess.run(['go','build','-o',tmp+'/crm-linux','./cmd/crm'],cwd=root,env=env,capture_output=True,text=True)
+   results.append(dict(name='linux-amd64-build',exit_code=r.returncode,seconds=round(time.monotonic()-start,3),output=r.stderr[-4000:]))
+report={'passed':sum(x['exit_code']==0 for x in results),'failed':sum(x['exit_code']!=0 for x in results),'checks':results}
+out=pathlib.Path(a.output);out.parent.mkdir(parents=True,exist_ok=True);out.write_text(json.dumps(report,indent=2))
+print(json.dumps({k:v for k,v in report.items() if k!='checks'}))
+sys.exit(1 if not results or report['failed'] else 0)
