@@ -30,7 +30,11 @@ func runRemote(cmd, remote, tokenFile, tool string) error {
 	case "mcp":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return agent.NewRemoteMCP(call).Run(ctx, &mcp.StdioTransport{})
+		server, err := agent.NewRemoteMCP(call)
+		if err != nil {
+			return err
+		}
+		return server.Run(ctx, &mcp.StdioTransport{})
 	case "call":
 		raw, err := io.ReadAll(io.LimitReader(os.Stdin, 32<<20))
 		if err != nil {

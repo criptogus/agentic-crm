@@ -217,7 +217,7 @@ func saveQuote(tx *sql.Tx, c Config, actor string, in QuoteInput, now time.Time)
 	if categoryOf(d) != "open" {
 		return Quote{}, errors.New("only open opportunities can be quoted")
 	}
-	if takenOver(tx, d.ID) {
+	if blockedOpportunity(tx, d.ID) {
 		return Quote{}, ErrTakeover
 	}
 	var n int
@@ -296,7 +296,7 @@ func updateQuote(tx *sql.Tx, in QuoteUpdateInput, now time.Time) (Quote, error) 
 		if expired {
 			return q, errors.New("quote expired; create a new version")
 		}
-		if takenOver(tx, q.OpportunityID) {
+		if blockedOpportunity(tx, q.OpportunityID) {
 			return q, ErrTakeover
 		}
 	case "accepted", "declined":

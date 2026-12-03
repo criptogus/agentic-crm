@@ -140,7 +140,7 @@ type OffersReport struct {
 // Offers mines "customers who bought A also bought B" from won deals and
 // suggests products each customer does not have yet. minSupport is the minimum
 // number of customers who bought both (default 5).
-func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSupport int) (OffersReport, error) {
+func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSupport int, views ...func(string) bool) (OffersReport, error) {
 	r := OffersReport{Rules: []OfferRule{}, Offers: []Offer{}}
 	if len(c.Products) == 0 {
 		r.Note = "Configure a product catalog (config.json products) and list products on won opportunities."
@@ -216,7 +216,7 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 		}
 		return a.From+a.To < b.From+b.To
 	})
-	latestNPS, e := s.latestNPS()
+	latestNPS, e := s.latestNPS(allow, views...)
 	if e != nil {
 		return r, e
 	}

@@ -179,12 +179,29 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if _, e = tx.Exec("UPDATE commands SET key=key WHERE 0"); e != nil {
 		return result, e
 	}
+	if in.NPS != nil {
+		if e = validateNPSTarget(tx, c, *in.NPS, access, time.Now().UTC()); e != nil {
+			return result, e
+		}
+	}
+	// Replays must not disclose review evidence or preserve cross-team authority
+	// after a handoff. Keep this check inside the same write transaction.
+	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil {
+		if e = checkCommandVisibility(tx, in, access); e != nil {
+			return result, e
+		}
+	}
 	var oldHash string
 	var cached []byte
 	e = tx.QueryRow("SELECT request_hash,result FROM commands WHERE actor=? AND key=?", actor, in.Key).Scan(&oldHash, &cached)
 	if e == nil {
 		if oldHash != hash {
 			return result, ErrKeyReuse
+		}
+		if in.NPS != nil {
+			if e = validateNPSReplay(tx, cached, access); e != nil {
+				return result, e
+			}
 		}
 		if in.Operation == "begin_dispatch" {
 			var prior DispatchResult
@@ -305,7 +322,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		value, id = out, out.ID
 	case "record_nps":
 		value, e = recordNPS(tx, c, actor, *in.NPS, time.Now().UTC())
-		id = "nps"
+		if e == nil {
+			id, _ = value.(map[string]any)["id"].(string)
+		}
 	case "capture_lead":
 		var out map[string]any
 		out, e = captureLead(tx, c, actor, *in.Capture, time.Now().UTC())

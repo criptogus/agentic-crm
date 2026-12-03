@@ -249,3 +249,126 @@ func TestSubjectNativeDeletionFailureIsReported(t *testing.T) {
 		t.Fatal("fixture note unexpectedly removed", e)
 	}
 }
+
+func TestSubjectLearningExportEraseAndSuppressionRetention(t *testing.T) {
+	ws := t.TempDir()
+	if err := Init(ws); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadConfig(filepath.Join(ws, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(filepath.Join(ws, "crm.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.DB.Close()
+	email := "maria@example.test"
+	if err = os.WriteFile(filepath.Join(c.Root, "people", "maria.md"), []byte("---\ntype: person\nid: maria\ntitle: Maria\nemail: "+email+"\n---\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.SaveWith(c.Effective(), Deal{Title: "Synthetic", Stage: "lead", Currency: "USD", EntityID: "native:maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := exec[Source](t, s, "sales", c, Command{Key: "source", Operation: "record_source", Source: &SourceInput{Kind: "message", ExternalRef: "subject-learning", OccurredAt: "2026-12-01T10:00:00Z", Text: "Customer: my confidential requirements", EntityIDs: []string{"native:maria"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	action := planSend(t, s, c, "sales", "action", d.ID, email, &MessageTags{Hook: email})
+	review := Review{ID: "subject-review", SourceID: src.ID, OpportunityID: d.ID, Summary: "confidential requirements", Scores: []CriterionScore{{Criterion: "pain_identified", Score: 2, Evidence: []Evidence{{Kind: "source", ID: src.ID, Quote: "my confidential requirements"}}}}}
+	raw, _ := json.Marshal(review)
+	insert := func(query string, args ...any) {
+		t.Helper()
+		if _, err := s.DB.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("INSERT INTO conversation_reviews(id,source_id,opportunity_id,payload) VALUES(?,?,?,?)", review.ID, src.ID, d.ID, raw)
+	insert("INSERT INTO responses(id,action_id,recipient_key,kind,source_id,actor,at) VALUES(?,?,?,?,?,?,?)", "subject-response", action.ID, recipientKey(email), "reply", src.ID, "sales", "2026-12-01T10:00:00Z")
+	insert("INSERT INTO responses(id,action_id,recipient_key,kind,source_id,actor,at) VALUES(?,?,?,?,?,?,?)", "unrelated-response", "unrelated-action", recipientKey("other@example.test"), "reply", "", "sales", "2026-12-01T10:00:00Z")
+	insert("INSERT INTO experiment_assignments(experiment_id,contact_key,variant) VALUES(?,?,?)", "experiment", recipientKey(email), "a")
+	insert("INSERT INTO nps(id,entity_id,opportunity_id,recipient_key,product,score,source_id,actor,at) VALUES(?,?,?,?,?,?,?,?,?)", "nps-subject", "native:maria", d.ID, recipientKey(email), "", 4, src.ID, "sales", "2026-12-01T10:00:00Z")
+	insert("INSERT INTO contact_optouts(recipient_key,kind,reason,source_id,actor,at) VALUES(?,?,?,?,?,?)", recipientKey(email), "e", "my confidential reason", src.ID, "sales", "2026-12-01T10:00:00Z")
+	insert("INSERT INTO takeovers(opportunity_id,person,reason,actor,at) VALUES(?,?,?,?,?)", d.ID, "Maria", "private reason", "sales", "2026-12-01T10:00:00Z")
+	exp := Experiment{ID: "subject-experiment", State: "running", Input: ExperimentInput{Name: "Discuss " + email, Variants: []string{"a", "b"}, Metric: "reply"}}
+	expRaw, _ := json.Marshal(exp)
+	insert("INSERT INTO experiments(id,payload,state) VALUES(?,?,?)", exp.ID, expRaw, exp.State)
+	insert("INSERT INTO commands(actor,key,request_hash,result) VALUES(?,?,?,?)", "sales", "cached-review", "hash", raw)
+	report, err := SubjectExport(s, c, SubjectSelector{Email: email})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"nps", "conversation_reviews", "responses", "experiment_assignments", "contact_optouts", "takeovers", "experiments"} {
+		if len(report.RelatedRecords[table]) != 1 {
+			t.Fatalf("%s export: %s", table, report.RelatedRecords[table])
+		}
+	}
+	result, err := SubjectErase(s, c, SubjectSelector{Email: email})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Coverage, "suppression hashes are intentionally retained") {
+		t.Fatal("retention not disclosed")
+	}
+	for _, table := range []string{"conversation_reviews", "experiment_assignments"} {
+		var n int
+		if err = s.DB.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("%s retained: %d %v", table, n, err)
+		}
+	}
+	var id string
+	if err = s.DB.QueryRow("SELECT id FROM responses").Scan(&id); err != nil || id != "unrelated-response" {
+		t.Fatalf("response cleanup: %s %v", id, err)
+	}
+	var npsCount int
+	if err = s.DB.QueryRow("SELECT count(*) FROM nps WHERE id='nps-subject'").Scan(&npsCount); err != nil || npsCount != 0 {
+		t.Fatal("subject NPS survived erasure", npsCount, err)
+	}
+	var reason, source, actor string
+	if err = s.DB.QueryRow("SELECT reason,source_id,actor FROM contact_optouts WHERE recipient_key=?", recipientKey(email)).Scan(&reason, &source, &actor); err != nil || reason != "" || source != "" || actor != "" {
+		t.Fatalf("suppression metadata survived: %q %q %q %v", reason, source, actor, err)
+	}
+	var person string
+	if err = s.DB.QueryRow("SELECT person,reason,actor FROM takeovers WHERE opportunity_id=?", d.ID).Scan(&person, &reason, &actor); err != nil || person != "" || reason != "" || actor != "" {
+		t.Fatal("takeover metadata survived", err)
+	}
+	var cached string
+	if err = s.DB.QueryRow("SELECT payload FROM actions WHERE id=?", action.ID).Scan(&cached); err != nil || strings.Contains(cached, email) {
+		t.Fatal("action tags retained subject", cached, err)
+	}
+	if err = s.DB.QueryRow("SELECT result FROM commands WHERE key='cached-review'").Scan(&cached); err != nil || cached != `{"erased":true}` {
+		t.Fatal("review cache survived", cached, err)
+	}
+	if err = s.DB.QueryRow("SELECT payload FROM experiments WHERE id=?", exp.ID).Scan(&cached); err != nil || strings.Contains(cached, email) {
+		t.Fatal("experiment personal data survived", cached, err)
+	}
+	tx, _ := s.DB.Begin()
+	defer tx.Rollback()
+	if blocked, err := optedOut(tx, email); err != nil || !blocked {
+		t.Fatal("erasure lost suppression", blocked, err)
+	}
+}
+
+func TestSubjectLearningCorruptionRollsBack(t *testing.T) {
+	ws := t.TempDir()
+	Init(ws)
+	c, _ := LoadConfig(filepath.Join(ws, "config.json"))
+	s, _ := Open(filepath.Join(ws, "crm.db"))
+	defer s.DB.Close()
+	if _, err := s.DB.Exec("INSERT INTO conversation_reviews(id,source_id,opportunity_id,payload) VALUES('bad','bad','bad','invalid-json')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SubjectExport(s, c, SubjectSelector{Email: "maria@example.test"}); err == nil {
+		t.Fatal("export accepted corrupt review")
+	}
+	if _, err := SubjectErase(s, c, SubjectSelector{Email: "maria@example.test"}); err == nil {
+		t.Fatal("erasure accepted corrupt review")
+	}
+	var n int
+	s.DB.QueryRow("SELECT count(*) FROM subject_requests").Scan(&n)
+	if n != 0 {
+		t.Fatal("partial erasure recorded")
+	}
+}

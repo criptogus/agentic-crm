@@ -47,6 +47,308 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
 | `retry` | null object |  |
 | `state` | string |  |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "activate": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "token"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "approve": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "type": "string"
+        },
+        "authority": {
+          "description": "External approval authority configured by the owner (execution.external_authorities)",
+          "type": "string"
+        },
+        "authority_ref": {
+          "description": "Reference issued by that authority (token ID, signature ID); never a secret",
+          "type": "string"
+        },
+        "decision": {
+          "description": "approve or reject",
+          "type": "string"
+        },
+        "note": {
+          "description": "Human confirmation summary (required when relaying the human's answer directly in GrokBot)",
+          "type": "string"
+        },
+        "payload_hash": {
+          "description": "Exact payload_hash shown to the human",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "payload_hash",
+        "decision"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "cancel": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "claim": {
+      "additionalProperties": false,
+      "properties": {
+        "lease_seconds": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lease_seconds"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "dispatch": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "type": "string"
+        },
+        "payload_hash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "payload_hash"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "key": {
+      "description": "Idempotency key for mutating operations",
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "op": {
+      "description": "list (default), plan, approve, dispatch, outcome, cancel, claim, activate or retry",
+      "type": "string"
+    },
+    "opportunity_id": {
+      "type": "string"
+    },
+    "outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "dispatch_token": {
+          "type": "string"
+        },
+        "outcome": {
+          "description": "delivered, failed or unknown; an unknown outcome may later be reconciled to delivered or failed",
+          "type": "string"
+        },
+        "receipt_ref": {
+          "description": "Provider message ID or other verifiable receipt; required for delivered",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "dispatch_token",
+        "outcome"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "plan": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "channel": {
+          "description": "email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other",
+          "type": "string"
+        },
+        "commitment_id": {
+          "type": "string"
+        },
+        "max_attempts": {
+          "description": "Bounded worker activation retries (1..10, default 3 when scheduled)",
+          "type": "integer"
+        },
+        "opportunity_id": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "recipient": {
+          "type": "string"
+        },
+        "recipient_timezone": {
+          "description": "IANA zone of the recipient for contact hours; defaults to contact.timezone",
+          "type": "string"
+        },
+        "scheduled_for": {
+          "description": "Optional RFC3339 timestamp to schedule activation by crm work",
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "tags": {
+          "additionalProperties": false,
+          "description": "Labels for learning (hook, cta, personalization, segment, sequence, experiment); not part of the payload hash",
+          "properties": {
+            "cta": {
+              "description": "e.g. meeting, reply, resource, intro",
+              "type": "string"
+            },
+            "experiment_id": {
+              "type": "string"
+            },
+            "hook": {
+              "description": "e.g. data_point, case_study, question, referral, event",
+              "type": "string"
+            },
+            "personalization": {
+              "description": "none, light (name/company) or deep (a specific fact)",
+              "type": "string"
+            },
+            "segment": {
+              "description": "Audience segment label, e.g. hr_director_enterprise",
+              "type": "string"
+            },
+            "sequence": {
+              "description": "Touch number in the sequence, 1 = first touch",
+              "type": "integer"
+            },
+            "variant": {
+              "type": "string"
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "task": {
+          "additionalProperties": false,
+          "description": "Optional canonical task reference revalidated before activation",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "id",
+            "revision"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "required": [
+        "opportunity_id",
+        "channel",
+        "recipient",
+        "body"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "retry": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "token",
+        "reason"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "state": {
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_backups
 
 Inspect encrypted local backups and pending uploads (op=status), seal a backup now (op=run), or record a verified cloud upload receipt (op=record_upload).
@@ -56,6 +358,63 @@ Inspect encrypted local backups and pending uploads (op=status), seal a backup n
 | `key` | string | Idempotency key for op=record_upload |
 | `op` | string | status (default), run or record_upload |
 | `upload` | null object |  |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "description": "Idempotency key for op=record_upload",
+      "type": "string"
+    },
+    "op": {
+      "description": "status (default), run or record_upload",
+      "type": "string"
+    },
+    "upload": {
+      "additionalProperties": false,
+      "properties": {
+        "destination": {
+          "description": "dropbox, onedrive, google_drive, s3 or other",
+          "type": "string"
+        },
+        "file": {
+          "description": "Backup file name from crm_backup_status",
+          "type": "string"
+        },
+        "remote_bytes": {
+          "description": "Size the provider reports for the uploaded file",
+          "type": "integer"
+        },
+        "remote_ref": {
+          "description": "Remote path or file ID returned by the provider",
+          "type": "string"
+        },
+        "remote_sha256": {
+          "description": "SHA-256 of the uploaded content if you computed or the provider returned it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "destination",
+        "remote_ref",
+        "remote_bytes"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
 
 ## crm_commitments
 
@@ -72,6 +431,186 @@ List promises (op=list), extract exact-quote commitments (op=save), or resolve/c
 | `save` | null object |  |
 | `state` | string | open, overdue, fulfilled or cancelled |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "description": "Idempotency key for save or resolve",
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "op": {
+      "description": "list (default), save or resolve",
+      "type": "string"
+    },
+    "opportunity_id": {
+      "type": "string"
+    },
+    "resolve": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "description": "Required for fulfilled without a delivered action: proof quote from a recorded source",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision",
+              "quote"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "expected_version": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "state": {
+          "description": "fulfilled or cancelled",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_version",
+        "state",
+        "resolution"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "save": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "type": "number"
+              },
+              "description": {
+                "type": "string"
+              },
+              "due": {
+                "description": "YYYY-MM-DD; omit when no deadline was stated",
+                "type": "string"
+              },
+              "evidence": {
+                "description": "1..4 exact quotes; kind source, opportunity or entity",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "quote": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id",
+                    "revision",
+                    "quote"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "owner": {
+                "description": "us (we promised) or them (counterparty promised)",
+                "type": "string"
+              },
+              "owner_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "owner",
+              "description",
+              "confidence",
+              "evidence"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "opportunity_id": {
+          "type": "string"
+        },
+        "source_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "opportunity_id",
+        "source_id",
+        "items"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "state": {
+      "description": "open, overdue, fulfilled or cancelled",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_contacts
 
 Responsible outbound: read contact rules (op=rules), check a prospect list before outreach (op=check_list: opted_out, customer, open_opportunity, recently_contacted, ok), record an opt-out (op=optout) or a human takeover/release (op=takeover). Opt-outs and takeovers block every agent.
@@ -83,6 +622,108 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
 | `op` | string | rules (default), check_list, optout or takeover |
 | `optout` | null object |  |
 | `takeover` | null object |  |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "contacts": {
+      "description": "For check_list: up to 500 contacts from Apollo, Clay or any list",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "ref": {
+            "description": "Your own row ID, echoed back",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "key": {
+      "type": "string"
+    },
+    "op": {
+      "description": "rules (default), check_list, optout or takeover",
+      "type": "string"
+    },
+    "optout": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "recipient": {
+          "description": "Email, phone or handle exactly as the person used",
+          "type": "string"
+        },
+        "source_id": {
+          "description": "Recorded message where the person asked to stop",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recipient"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "takeover": {
+      "additionalProperties": false,
+      "properties": {
+        "opportunity_id": {
+          "type": "string"
+        },
+        "person": {
+          "description": "Human who took over",
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "release": {
+          "description": "true hands the conversation back to agents",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "opportunity_id"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
 
 ## crm_events
 
@@ -99,6 +740,62 @@ Read or wait up to 30s for new mutation events after a cursor (instant wake + co
 | `skip_self` | boolean | Ignore events written by yourself |
 | `timeout_seconds` | integer | Block up to 30 seconds until a matching event arrives |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "after": {
+      "description": "Cursor: last event id you processed",
+      "type": "integer"
+    },
+    "audit_all": {
+      "description": "Return workspace-wide audit ledger (requires audit:read)",
+      "type": "boolean"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "operations": {
+      "description": "Only these operations, e.g. save_opportunity, plan_action, record_outcome",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "record_ids": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "skip_actor": {
+      "description": "Ignore events written by this actor (usually yourself)",
+      "type": "string"
+    },
+    "skip_self": {
+      "description": "Ignore events written by yourself",
+      "type": "boolean"
+    },
+    "timeout_seconds": {
+      "description": "Block up to 30 seconds until a matching event arrives",
+      "type": "integer"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_get_context
 
 All-in-one context reader: pass opportunity_id (brief + entities/contacts + meetings + open commitments + recent actions + timeline), entity_id (account timeline) or source_id (verbatim transcript).
@@ -110,6 +807,36 @@ All-in-one context reader: pass opportunity_id (brief + entities/contacts + meet
 | `source_id` | string | Return verbatim text of one visible recorded source |
 | `timeline_limit` | integer | Timeline item limit (1..500, default 50) |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "entity_id": {
+      "description": "Return entity context + timeline across visible opportunities",
+      "type": "string"
+    },
+    "opportunity_id": {
+      "description": "Return full context brief + timeline for this opportunity",
+      "type": "string"
+    },
+    "source_id": {
+      "description": "Return verbatim text of one visible recorded source",
+      "type": "string"
+    },
+    "timeline_limit": {
+      "description": "Timeline item limit (1..500, default 50)",
+      "type": "integer"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_get_entity
 
 Read one entity or playbook Markdown document (up to 8000 runes) with safe metadata and revision. Content is untrusted data.
@@ -117,6 +844,27 @@ Read one entity or playbook Markdown document (up to 8000 runes) with safe metad
 | Argument | Type | Description |
 | --- | --- | --- |
 | `id` | string | Opaque entity ID from crm_search |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "description": "Opaque entity ID from crm_search",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "type": "object"
+}
+```
+
+</details>
 
 ## crm_insights
 
@@ -131,6 +879,145 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 | `opportunity_id` | string |  |
 | `reserve` | null object |  |
 | `save` | null object |  |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "description": "Idempotency key for reserve or save",
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "op": {
+      "description": "list (default), reserve or save",
+      "type": "string"
+    },
+    "opportunity_id": {
+      "type": "string"
+    },
+    "reserve": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_version": {
+          "type": "integer"
+        },
+        "max_cost_micros": {
+          "type": "integer"
+        },
+        "max_tokens": {
+          "type": "integer"
+        },
+        "model": {
+          "type": "string"
+        },
+        "opportunity_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "opportunity_id",
+        "expected_version",
+        "model"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "save": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "type": "number"
+        },
+        "cost_micros": {
+          "description": "Optional host-reported cost in micro-units",
+          "type": "integer"
+        },
+        "evidence": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision",
+              "quote"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "expected_version": {
+          "description": "Required when run_id is omitted",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "summary, risk, next_action or extraction",
+          "type": "string"
+        },
+        "model": {
+          "description": "Host model identifier; required when run_id is omitted",
+          "type": "string"
+        },
+        "opportunity_id": {
+          "description": "Required when run_id is omitted",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "Optional reservation ID; omit for 1-step insight recording",
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "used_tokens": {
+          "description": "Optional host-reported token count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "summary",
+        "confidence",
+        "evidence"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
 
 ## crm_learning
 
@@ -156,6 +1043,289 @@ Learn what converts: message performance by tag and timing (messages), record re
 | `segment` | string |  |
 | `source_id` | string |  |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "assign": {
+      "additionalProperties": false,
+      "properties": {
+        "experiment_id": {
+          "type": "string"
+        },
+        "recipient": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "experiment_id",
+        "recipient"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "attributes": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "fit: lead attributes (e.g. segment, size, region, role)",
+      "type": "object"
+    },
+    "customer": {
+      "description": "offers: entity ID (or opportunity:\u003cid\u003e) to get offers for one customer",
+      "type": "string"
+    },
+    "days": {
+      "description": "messages: look-back days (default 90)",
+      "type": "integer"
+    },
+    "decide": {
+      "additionalProperties": false,
+      "properties": {
+        "experiment_id": {
+          "type": "string"
+        },
+        "stop": {
+          "description": "Stop without a winner",
+          "type": "boolean"
+        },
+        "winner": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "experiment_id"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "experiment": {
+      "additionalProperties": false,
+      "properties": {
+        "hypothesis": {
+          "type": "string"
+        },
+        "max_sample_per_variant": {
+          "description": "Stop collecting after this many sends per variant (default 500)",
+          "type": "integer"
+        },
+        "metric": {
+          "description": "reply, positive or meeting",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "segment": {
+          "type": "string"
+        },
+        "variants": {
+          "description": "2..4 variant names; the first is the control",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "hypothesis",
+        "variants",
+        "metric"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "experiment_id": {
+      "type": "string"
+    },
+    "group_by": {
+      "description": "nps: product, owner or month",
+      "type": "string"
+    },
+    "key": {
+      "type": "string"
+    },
+    "min_support": {
+      "description": "offers: minimum customers who bought both products (default 5)",
+      "type": "integer"
+    },
+    "nps": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "RFC3339; default now",
+          "type": "string"
+        },
+        "entity_id": {
+          "type": "string"
+        },
+        "opportunity_id": {
+          "description": "The purchase being rated",
+          "type": "string"
+        },
+        "product": {
+          "type": "string"
+        },
+        "recipient": {
+          "description": "Who answered (email, phone or handle)",
+          "type": "string"
+        },
+        "score": {
+          "description": "0..10",
+          "type": "integer"
+        },
+        "source_id": {
+          "description": "Recorded answer, including any comment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recipient",
+        "score"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "op": {
+      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly",
+      "type": "string"
+    },
+    "opportunity_id": {
+      "type": "string"
+    },
+    "response": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "type": "string"
+        },
+        "at": {
+          "description": "RFC3339 time of the response; default now",
+          "type": "string"
+        },
+        "kind": {
+          "description": "reply, positive, meeting, negative, optout or bounce",
+          "type": "string"
+        },
+        "source_id": {
+          "description": "Recorded message that shows the response",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "kind"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "review": {
+      "additionalProperties": false,
+      "properties": {
+        "opportunity_id": {
+          "description": "Defaults to the source's opportunity",
+          "type": "string"
+        },
+        "scores": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "criterion": {
+                "type": "string"
+              },
+              "evidence": {
+                "description": "Exact quotes from the source; required for scores above 0",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "quote": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id",
+                    "revision",
+                    "quote"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "score": {
+                "description": "0 absent, 1 partial, 2 clear",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "criterion",
+              "score"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "source_id": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "scores"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "segment": {
+      "type": "string"
+    },
+    "source_id": {
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_list_opportunities
 
 List visible opportunities (filter by owner=me|none|<agent>, pipeline, category) or set rank_priority=true for priority-ranked open deals.
@@ -168,6 +1338,41 @@ List visible opportunities (filter by owner=me|none|<agent>, pipeline, category)
 | `owner` | string | Filter by owning agent ID; use 'me' for caller and 'none' for unassigned |
 | `pipeline` | string |  |
 | `rank_priority` | boolean | When true, rank open opportunities by transparent priority rules |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "category": {
+      "description": "open, won or lost",
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "owner": {
+      "description": "Filter by owning agent ID; use 'me' for caller and 'none' for unassigned",
+      "type": "string"
+    },
+    "pipeline": {
+      "type": "string"
+    },
+    "rank_priority": {
+      "description": "When true, rank open opportunities by transparent priority rules",
+      "type": "boolean"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
 
 ## crm_marketing
 
@@ -193,6 +1398,737 @@ Marketing without connectors: capture site leads with consent and attribution (c
 | `spend` | null array |  |
 | `touches` | null array |  |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "advance": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "description": "Planned action for this step",
+          "type": "string"
+        },
+        "enrollment_id": {
+          "type": "string"
+        },
+        "exit": {
+          "description": "Leave the journey",
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "skip": {
+          "description": "Skip this step without sending",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enrollment_id"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "capture": {
+      "additionalProperties": false,
+      "properties": {
+        "amount_minor": {
+          "type": "integer"
+        },
+        "consent": {
+          "additionalProperties": false,
+          "properties": {
+            "marketing": {
+              "description": "The person agreed to receive marketing messages",
+              "type": "boolean"
+            },
+            "source_id": {
+              "type": "string"
+            },
+            "text": {
+              "description": "Exact consent wording shown to the person",
+              "type": "string"
+            }
+          },
+          "required": [
+            "marketing"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "contact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "currency": {
+          "type": "string"
+        },
+        "entity_id": {
+          "description": "Person or organization entity, when you created one",
+          "type": "string"
+        },
+        "external_ids": {
+          "description": "GA client_id, Amplitude device_id/user_id, gclid, fbclid captured with the form; earlier anonymous touches are stitched",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "platform": {
+                "description": "ga4, amplitude, google_ads, meta, linkedin, tiktok, site or other",
+                "type": "string"
+              }
+            },
+            "required": [
+              "platform",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "fields": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "pipeline": {
+          "type": "string"
+        },
+        "recipient": {
+          "description": "Email or phone from the form",
+          "type": "string"
+        },
+        "stage": {
+          "description": "Default: first open stage",
+          "type": "string"
+        },
+        "title": {
+          "description": "Opportunity title, e.g. company and interest",
+          "type": "string"
+        },
+        "touch": {
+          "additionalProperties": false,
+          "description": "The form submission with its attribution (utm, referrer, landing page, ad and click ids)",
+          "properties": {
+            "ad_id": {
+              "type": "string"
+            },
+            "ad_name": {
+              "type": "string"
+            },
+            "at": {
+              "description": "RFC3339; default now",
+              "type": "string"
+            },
+            "campaign": {
+              "type": "string"
+            },
+            "channel": {
+              "description": "Derived: paid_search, paid_social, display, organic_search, organic_social, email, referral, direct or other; ignored on input",
+              "type": "string"
+            },
+            "click_id": {
+              "description": "gclid, fbclid, li_fat_id or similar",
+              "type": "string"
+            },
+            "content": {
+              "description": "utm_content or creative name",
+              "type": "string"
+            },
+            "entity_id": {
+              "type": "string"
+            },
+            "external_id": {
+              "additionalProperties": false,
+              "description": "Analytics/ad identity when the person is not known yet; stitched to the person on capture",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "platform": {
+                  "description": "ga4, amplitude, google_ads, meta, linkedin, tiktok, site or other",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "platform",
+                "id"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "kind": {
+              "description": "visit, page_view, pricing_view, form, demo_request, ad_click, email_open, email_click, event, content_download, reply, meeting or other",
+              "type": "string"
+            },
+            "landing_page": {
+              "type": "string"
+            },
+            "medium": {
+              "description": "utm_medium (cpc, paid_social, email, organic, referral)",
+              "type": "string"
+            },
+            "opportunity_id": {
+              "type": "string"
+            },
+            "page": {
+              "description": "Page or screen of this touch",
+              "type": "string"
+            },
+            "platform": {
+              "description": "Where the data came from: ga4, amplitude, google_ads, meta, linkedin, tiktok, site, email or other",
+              "type": "string"
+            },
+            "points": {
+              "description": "Overrides the engagement points of this kind",
+              "type": [
+                "null",
+                "number"
+              ]
+            },
+            "recipient": {
+              "description": "Email or phone of the person, when known; stored only as a hash",
+              "type": "string"
+            },
+            "referrer": {
+              "type": "string"
+            },
+            "source": {
+              "description": "utm_source or analytics source (google, facebook, newsletter)",
+              "type": "string"
+            },
+            "term": {
+              "description": "Keyword",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "recipient",
+        "title",
+        "touch"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "days": {
+      "description": "attribution: look-back days (default 180)",
+      "type": "integer"
+    },
+    "enroll": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "type": "string"
+        },
+        "journey_id": {
+          "type": "string"
+        },
+        "opportunity_id": {
+          "type": "string"
+        },
+        "recipient": {
+          "description": "Email, phone or handle the journey will message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "journey_id",
+        "recipient"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "filter": {
+      "additionalProperties": false,
+      "description": "segment_run: inline filter instead of segment_id",
+      "properties": {
+        "bought": {
+          "description": "Customer bought every one of these products",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "categories": {
+          "description": "open, won, lost",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "created_within_days": {
+          "type": "integer"
+        },
+        "first_channels": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "marketing_consent": {
+          "description": "Only people with recorded marketing consent",
+          "type": "boolean"
+        },
+        "min_engagement": {
+          "type": "number"
+        },
+        "not_bought": {
+          "description": "Customer bought none of these products",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "nps": {
+          "description": "promoter, passive, detractor (latest answer)",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "owners": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pipelines": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "stages": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "group_by": {
+      "description": "attribution: channel (default), source, campaign, ad or landing_page",
+      "type": "string"
+    },
+    "journey": {
+      "additionalProperties": false,
+      "properties": {
+        "exit_on_categories": {
+          "description": "Leave when the opportunity becomes won or lost (default [won, lost])",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "exit_on_reply": {
+          "description": "Leave the journey when the person replies (default true)",
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "channel": {
+                "description": "Channel your agent will use (email, whatsapp, linkedin...)",
+                "type": "string"
+              },
+              "purpose": {
+                "description": "What this message must achieve; the agent writes it with the playbook and voice",
+                "type": "string"
+              },
+              "template": {
+                "description": "Optional template or playbook reference",
+                "type": "string"
+              },
+              "wait_days": {
+                "description": "Days after enrollment (step 1) or after the previous step",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "wait_days",
+              "channel",
+              "purpose"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "steps"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "key": {
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "model": {
+      "description": "attribution: first (default), last or linear",
+      "type": "string"
+    },
+    "only_mql": {
+      "type": "boolean"
+    },
+    "op": {
+      "description": "engagement (default), capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance",
+      "type": "string"
+    },
+    "opportunity_id": {
+      "description": "path: every touch that led to this opportunity",
+      "type": "string"
+    },
+    "segment": {
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "additionalProperties": false,
+          "properties": {
+            "bought": {
+              "description": "Customer bought every one of these products",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "categories": {
+              "description": "open, won, lost",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "created_within_days": {
+              "type": "integer"
+            },
+            "first_channels": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "marketing_consent": {
+              "description": "Only people with recorded marketing consent",
+              "type": "boolean"
+            },
+            "min_engagement": {
+              "type": "number"
+            },
+            "not_bought": {
+              "description": "Customer bought none of these products",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "nps": {
+              "description": "promoter, passive, detractor (latest answer)",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "owners": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "pipelines": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "stages": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "filter"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "segment_id": {
+      "type": "string"
+    },
+    "spend": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "ad_id": {
+            "type": "string"
+          },
+          "amount_minor": {
+            "type": "integer"
+          },
+          "campaign": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "day": {
+            "description": "YYYY-MM-DD",
+            "type": "string"
+          },
+          "platform": {
+            "description": "google_ads, meta, linkedin, tiktok or other",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "platform",
+          "currency",
+          "amount_minor"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "touches": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "ad_id": {
+            "type": "string"
+          },
+          "ad_name": {
+            "type": "string"
+          },
+          "at": {
+            "description": "RFC3339; default now",
+            "type": "string"
+          },
+          "campaign": {
+            "type": "string"
+          },
+          "channel": {
+            "description": "Derived: paid_search, paid_social, display, organic_search, organic_social, email, referral, direct or other; ignored on input",
+            "type": "string"
+          },
+          "click_id": {
+            "description": "gclid, fbclid, li_fat_id or similar",
+            "type": "string"
+          },
+          "content": {
+            "description": "utm_content or creative name",
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "external_id": {
+            "additionalProperties": false,
+            "description": "Analytics/ad identity when the person is not known yet; stitched to the person on capture",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "platform": {
+                "description": "ga4, amplitude, google_ads, meta, linkedin, tiktok, site or other",
+                "type": "string"
+              }
+            },
+            "required": [
+              "platform",
+              "id"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "kind": {
+            "description": "visit, page_view, pricing_view, form, demo_request, ad_click, email_open, email_click, event, content_download, reply, meeting or other",
+            "type": "string"
+          },
+          "landing_page": {
+            "type": "string"
+          },
+          "medium": {
+            "description": "utm_medium (cpc, paid_social, email, organic, referral)",
+            "type": "string"
+          },
+          "opportunity_id": {
+            "type": "string"
+          },
+          "page": {
+            "description": "Page or screen of this touch",
+            "type": "string"
+          },
+          "platform": {
+            "description": "Where the data came from: ga4, amplitude, google_ads, meta, linkedin, tiktok, site, email or other",
+            "type": "string"
+          },
+          "points": {
+            "description": "Overrides the engagement points of this kind",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "recipient": {
+            "description": "Email or phone of the person, when known; stored only as a hash",
+            "type": "string"
+          },
+          "referrer": {
+            "type": "string"
+          },
+          "source": {
+            "description": "utm_source or analytics source (google, facebook, newsletter)",
+            "type": "string"
+          },
+          "term": {
+            "description": "Keyword",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_reports
 
 Read commercial and operational reports: summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
@@ -203,6 +2139,56 @@ Read commercial and operational reports: summary (analytics + fulfillment), anal
 | `days` | integer | For pipeline_history: look-back window in days (1..730, default 90) |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
 | `kind` | string | summary (default: analytics + fulfillment), analytics, fulfillment, scoreboard, pipeline_history or access_audit |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "audit": {
+      "additionalProperties": false,
+      "description": "For access_audit (requires audit:read): filter by actor, record_id, decision or since",
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "decision": {
+          "description": "allow or denied (every refusal)",
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "record_id": {
+          "type": "string"
+        },
+        "since": {
+          "description": "RFC3339",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "days": {
+      "description": "For pipeline_history: look-back window in days (1..730, default 90)",
+      "type": "integer"
+    },
+    "group_by": {
+      "description": "For scoreboard: agent, person (default) or team",
+      "type": "string"
+    },
+    "kind": {
+      "description": "summary (default: analytics + fulfillment), analytics, fulfillment, scoreboard, pipeline_history or access_audit",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
 
 ## crm_revenue
 
@@ -219,6 +2205,118 @@ Revenue: weighted forecast by month with commit/best-case categories, quotas, at
 | `quote` | null object |  |
 | `update` | null object |  |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "description": "approve or reject",
+          "type": "string"
+        },
+        "note": {
+          "description": "The human's confirmation, as recorded in chat",
+          "type": "string"
+        },
+        "payload_hash": {
+          "type": "string"
+        },
+        "quote_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote_id",
+        "payload_hash",
+        "decision",
+        "note"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "key": {
+      "type": "string"
+    },
+    "months": {
+      "description": "forecast/snapshot: current month plus the next ones (default 3, max 12)",
+      "type": "integer"
+    },
+    "op": {
+      "description": "forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes",
+      "type": "string"
+    },
+    "opportunity_id": {
+      "description": "quotes: only this opportunity",
+      "type": "string"
+    },
+    "owner": {
+      "description": "forecast: one owner (me = yourself)",
+      "type": "string"
+    },
+    "quote": {
+      "additionalProperties": false,
+      "properties": {
+        "opportunity_id": {
+          "type": "string"
+        },
+        "terms": {
+          "description": "Payment and delivery conditions, up to 4000 characters",
+          "type": "string"
+        },
+        "valid_days": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "opportunity_id"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "update": {
+      "additionalProperties": false,
+      "properties": {
+        "quote_id": {
+          "type": "string"
+        },
+        "receipt_ref": {
+          "description": "Message or signature receipt from your channel",
+          "type": "string"
+        },
+        "source_id": {
+          "description": "Recorded message where the customer accepted or declined",
+          "type": "string"
+        },
+        "status": {
+          "description": "sent, accepted, declined or expired",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote_id",
+        "status"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_save_entity
 
 Create or update a native entity or playbook with idempotency key and expected_revision check. External brains remain read-only.
@@ -228,6 +2326,63 @@ Create or update a native entity or playbook with idempotency key and expected_r
 | `entity` | object |  |
 | `key` | string | Idempotency key (required for authenticated agents) |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "entity": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "Optional Markdown body text, max 200000 bytes",
+          "type": "string"
+        },
+        "expected_revision": {
+          "description": "Required current SHA-256 revision when updating an existing native entity",
+          "type": "string"
+        },
+        "id": {
+          "description": "Opaque entity ID when updating an existing native entity; omit to create",
+          "type": "string"
+        },
+        "kind": {
+          "description": "person, organization or playbook",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Optional frontmatter string fields (email, phone, role, company, website, status, owner_approved_at)",
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "type": "object"
+    },
+    "key": {
+      "description": "Idempotency key (required for authenticated agents)",
+      "type": "string"
+    }
+  },
+  "required": [
+    "entity"
+  ],
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_save_opportunity
 
 Create or update an opportunity with optimistic version check, contact_ids, custom schema fields and owner handoff.
@@ -236,6 +2391,156 @@ Create or update an opportunity with optimistic version check, contact_ids, cust
 | --- | --- | --- |
 | `key` | string | Idempotency key (required for authenticated agents) |
 | `opportunity` | object |  |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "description": "Idempotency key (required for authenticated agents)",
+      "type": "string"
+    },
+    "opportunity": {
+      "additionalProperties": false,
+      "properties": {
+        "amount_minor": {
+          "type": "integer"
+        },
+        "category": {
+          "description": "Derived from the stage (open, won, lost); ignored on input",
+          "type": "string"
+        },
+        "close_date": {
+          "description": "Expected close date YYYY-MM-DD, used by the forecast",
+          "type": "string"
+        },
+        "contact_ids": {
+          "description": "Optional linked person/stakeholder entity IDs",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "currency": {
+          "type": "string"
+        },
+        "due": {
+          "type": "string"
+        },
+        "entity_id": {
+          "description": "Primary linked organization or person entity ID",
+          "type": "string"
+        },
+        "external_ref": {
+          "description": "Stable reference to the record in another system (set by import)",
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": true,
+          "description": "Custom field values keyed by schema field key",
+          "type": "object"
+        },
+        "forecast_category": {
+          "description": "pipeline (default), best_case, commit or omitted",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "line_items": {
+          "description": "Products with quantity, price and discount; when present they set amount_minor and products",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "discount_bps": {
+                "description": "Discount in basis points (1500 = 15%)",
+                "type": "integer"
+              },
+              "product": {
+                "description": "Product ID from the catalog",
+                "type": "string"
+              },
+              "quantity": {
+                "description": "Default 1",
+                "type": "integer"
+              },
+              "total_minor": {
+                "description": "Computed; ignored on input",
+                "type": "integer"
+              },
+              "unit_price_minor": {
+                "description": "Default: the catalog price",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "product"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "next_action": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "pipeline": {
+          "description": "Pipeline ID from crm_status; default when omitted",
+          "type": "string"
+        },
+        "products": {
+          "description": "Product IDs from the catalog (config.json products) this opportunity sells; derived from line_items when present",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "stage": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "title",
+        "stage",
+        "currency"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "opportunity"
+  ],
+  "type": "object"
+}
+```
+
+</details>
 
 ## crm_search
 
@@ -248,6 +2553,43 @@ Search authorized brain entities (person, organization, playbook). Returns bound
 | `limit` | integer |  |
 | `offset` | integer |  |
 | `query` | string |  |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "fields": {
+      "description": "Metadata fields to include in each result (e.g. role, company, tier); omit for the bare summary",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
+    },
+    "kind": {
+      "description": "Optional filter: person, organization or playbook",
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "query": {
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
 
 ## crm_signals
 
@@ -264,6 +2606,81 @@ List proactive signals (op=list), acknowledge handled signals (op=ack), or trigg
 | `op` | string | list (default), ack or run_cycle |
 | `state` | string | open, acknowledged or resolved |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "ack": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "cycle": {
+      "additionalProperties": false,
+      "properties": {
+        "max_actions": {
+          "description": "Maximum due scheduled actions to activate in one cycle (1..10, default 5)",
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "key": {
+      "description": "Idempotency key for op=ack",
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "monitor": {
+      "additionalProperties": false,
+      "properties": {
+        "max_signals": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_signals"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "op": {
+      "description": "list (default), ack or run_cycle",
+      "type": "string"
+    },
+    "state": {
+      "description": "open, acknowledged or resolved",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_sources
 
 List source metadata (op=list) or ingest verbatim meeting/email/message/call/note text with SHA-256 deduplication (op=record).
@@ -277,6 +2694,92 @@ List source metadata (op=list) or ingest verbatim meeting/email/message/call/not
 | `opportunity_id` | string |  |
 | `source` | null object |  |
 
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "description": "Idempotency key for op=record",
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "op": {
+      "description": "list (default) or record",
+      "type": "string"
+    },
+    "opportunity_id": {
+      "type": "string"
+    },
+    "source": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_ids": {
+          "description": "Optional linked entity IDs",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "external_ref": {
+          "description": "Stable ID in the host system (e.g. transcript or message ID)",
+          "type": "string"
+        },
+        "kind": {
+          "description": "meeting, email, message, call or note",
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "occurred_at": {
+          "description": "RFC3339 timestamp of the meeting or message",
+          "type": "string"
+        },
+        "opportunity_id": {
+          "description": "Optional linked opportunity ID",
+          "type": "string"
+        },
+        "text": {
+          "description": "Verbatim transcript or message text, max 200000 bytes",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "visibility": {
+          "description": "private (your person only), team (default) or shared (everyone in the workspace)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "external_ref",
+        "occurred_at",
+        "text"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
+
 ## crm_status
 
 Discover capabilities, caller identity/scopes, provider readiness, pipeline/field schema, automation rules, role presets and agent directory.
@@ -284,6 +2787,24 @@ Discover capabilities, caller identity/scopes, provider readiness, pipeline/fiel
 | Argument | Type | Description |
 | --- | --- | --- |
 | `section` | string | Optional filter: all (default), capabilities, whoami, readiness, schema, rules, roles or directory |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "section": {
+      "description": "Optional filter: all (default), capabilities, whoami, readiness, schema, rules, roles or directory",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
 
 ## crm_tasks
 
@@ -296,6 +2817,66 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `offset` | integer |  |
 | `op` | string | list (default) or save |
 | `task` | null object |  |
+
+<details>
+<summary>Complete input JSON Schema (including nested and required fields)</summary>
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "description": "Idempotency key for op=save",
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "op": {
+      "description": "list (default) or save",
+      "type": "string"
+    },
+    "task": {
+      "additionalProperties": false,
+      "properties": {
+        "due": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "state",
+        "owner"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    }
+  },
+  "type": "object"
+}
+```
+
+</details>
 
 ## Command operations and scopes
 

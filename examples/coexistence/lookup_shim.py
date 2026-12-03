@@ -4,9 +4,9 @@
 Usage (same arguments as your legacy tool):
   CRM_BACKEND=agentic LEGACY_CMD="python3 legacy_lookup.py" lookup_shim.py "Maria"
 
-- CRM_BACKEND=legacy (default) runs only the legacy command: zero risk.
-- CRM_BACKEND=agentic asks the CRM (crm call ... crm_search); if it fails, times out
-  or finds nothing, it falls back to the legacy command and says so on stderr.
+- CRM_BACKEND=legacy (default) runs only the independently authorized legacy command.
+- CRM_BACKEND=agentic asks the CRM (crm call ... crm_search); authorization failures and empty results are terminal. Availability fallback
+  needs SHIM_ALLOW_UNAVAILABLE_FALLBACK=1 and equivalent legacy access controls.
 - Every call appends one line to $SHIM_LOG (default ~/.crm-shim.log): backend used,
   fallback reason, latency. `lookup_shim.py --stats` prints the fallback rate, the
   number to watch before promoting the CRM (target < 2%).
@@ -35,6 +35,13 @@ def legacy(args, reason, started):
     log('legacy', reason, started)
     return subprocess.call(LEGACY + args)
 
+def unavailable(args, reason, started):
+    if os.environ.get('SHIM_ALLOW_UNAVAILABLE_FALLBACK') == '1':
+        return legacy(args, reason, started)
+    log('agentic', None, started)
+    print('[shim] CRM unavailable; fallback disabled', file=sys.stderr)
+    return 1
+
 def stats():
     rows = [json.loads(l) for l in LOG.read_text().splitlines() if l.strip()] if LOG.exists() else []
     tried = [r for r in rows if r['backend'] == 'agentic' or r['fallback_reason']]
@@ -54,12 +61,18 @@ def main(args):
                            capture_output=True, text=True, timeout=TIMEOUT)
         result = json.loads(p.stdout or '{}')
     except (subprocess.TimeoutExpired, OSError, ValueError) as e:
-        return legacy(args, type(e).__name__, started)
+        return unavailable(args, type(e).__name__, started)
     if not result.get('ok'):
-        return legacy(args, (result.get('error') or {}).get('code', 'error'), started)
+        code = (result.get('error') or {}).get('code', 'error')
+        if code == 'unavailable':
+            return unavailable(args, code, started)
+        log('agentic', None, started)
+        print('[shim] CRM refused lookup; legacy fallback prohibited', file=sys.stderr)
+        return 1
     items = result['data']['items']
     if not items:
-        return legacy(args, 'empty', started)
+        log('agentic', None, started)
+        return 0
     for it in items:
         extra = ', '.join(f'{k}: {v}' for k, v in (it.get('fields') or {}).items())
         print(f"{it['name']} ({it['kind']}) {extra}".rstrip())

@@ -47,6 +47,9 @@ var Channels = map[string]bool{
 }
 
 func (c Config) needsApproval(channel string) bool {
+	if c.Execution.RequireExternalAuthority {
+		return true
+	}
 	for _, v := range c.Execution.AutoApprove {
 		if v == "*" || v == channel {
 			return false
@@ -432,6 +435,7 @@ type ActionInput struct {
 }
 
 type Attempt struct {
+	Actor      string `json:"actor,omitempty"`
 	Token      string `json:"-"`
 	TokenHash  string `json:"token_sha256"`
 	Started    string `json:"started_at"`
@@ -537,6 +541,16 @@ func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Tim
 	}
 	if e := checkBeforePlan(tx, in); e != nil {
 		return a, e
+	}
+	if e := checkExperimentTags(tx, in); e != nil {
+		return a, e
+	}
+	// Scheduled actions are intentionally accepted outside the current contact window;
+	// the full policy is rechecked when they are actually dispatched.
+	if in.ScheduledFor == "" {
+		if e := checkBeforeDispatch(tx, c, actor, Action{Input: in}, now); e != nil {
+			return a, e
+		}
 	}
 	if in.CommitmentID != "" {
 		cm, e := commitmentFrom(tx, in.CommitmentID)
@@ -885,10 +899,27 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 			return r, ErrApproval
 		}
 	}
+	if c.Execution.RequireExternalAuthority {
+		if a.Approval == nil || strings.TrimSpace(a.Approval.AuthorityRef) == "" {
+			return r, ErrApproval
+		}
+		allowed := false
+		for _, authority := range c.Execution.ExternalAuthorities {
+			if authority == a.Approval.Authority {
+				allowed = true
+			}
+		}
+		if !allowed {
+			return r, ErrApproval
+		}
+	}
 	if a.Input.CommitmentID != "" {
 		if cm, e := commitmentFrom(tx, a.Input.CommitmentID); e != nil || cm.State != "open" {
 			return r, errors.New("linked commitment is no longer open; do not send")
 		}
+	}
+	if e = checkExperimentTags(tx, a.Input); e != nil {
+		return r, e
 	}
 	if e = checkBeforeDispatch(tx, c, actor, a, now); e != nil {
 		return r, e
@@ -898,7 +929,7 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 		return r, e
 	}
 	token := hex.EncodeToString(b[:])
-	a.Attempts = append(a.Attempts, Attempt{TokenHash: digest(token), Started: now.Format(time.RFC3339Nano)})
+	a.Attempts = append(a.Attempts, Attempt{Actor: actor, TokenHash: digest(token), Started: now.Format(time.RFC3339Nano)})
 	a.State, a.Updated = "dispatched", now.Format(time.RFC3339Nano)
 	a.LeaseToken = ""
 	if e = putAction(tx, a, false); e != nil {

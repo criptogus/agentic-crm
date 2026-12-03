@@ -435,7 +435,7 @@ func captureLead(tx *sql.Tx, c Config, actor string, in CaptureInput, now time.T
 	out["first_touch"] = path.First
 	out["last_touch"] = path.Last
 	out["touches"] = len(path.Touches)
-	if optedOut(tx, in.Recipient) {
+	if blockedRecipient(tx, in.Recipient) {
 		out["opted_out"] = true
 		out["instruction"] = "This person opted out: do not message them; only a human may follow up if they asked for contact."
 	} else if in.Consent == nil || !in.Consent.Marketing {
@@ -1089,14 +1089,14 @@ func enrollJourney(tx *sql.Tx, c Config, in EnrollInput, now time.Time) (map[str
 	if strings.TrimSpace(in.Recipient) == "" || len(in.Recipient) > 500 {
 		return nil, errors.New("recipient required")
 	}
-	if optedOut(tx, in.Recipient) {
+	if blockedRecipient(tx, in.Recipient) {
 		return nil, ErrOptedOut
 	}
 	if in.OpportunityID != "" {
 		if _, e = dealFrom(tx, in.OpportunityID); e != nil {
 			return nil, errors.New("opportunity not found")
 		}
-		if takenOver(tx, in.OpportunityID) {
+		if blockedOpportunity(tx, in.OpportunityID) {
 			return nil, ErrTakeover
 		}
 	}
@@ -1137,7 +1137,7 @@ type enrollment struct {
 
 // exitReason checks whether an active enrollment must stop.
 func exitReason(q snapshotQuery, j Journey, en enrollment) string {
-	if optedOut(q, en.recipient) {
+	if blockedRecipient(q, en.recipient) {
 		return "opted_out"
 	}
 	if j.ExitOnReply == nil || *j.ExitOnReply {
@@ -1194,7 +1194,7 @@ func (s *Store) JourneySteps(allow func(string) bool, now time.Time) (map[string
 			stop = append(stop, map[string]string{"enrollment_id": en.id, "reason": r})
 			continue
 		}
-		if en.opp != "" && takenOver(s.DB, en.opp) {
+		if en.opp != "" && blockedOpportunity(s.DB, en.opp) {
 			continue
 		}
 		if en.step >= len(j.Steps) {
@@ -1263,4 +1263,15 @@ func (s *Store) EnrollmentOpportunity(id string) (string, error) {
 		return "", errors.New("enrollment not found")
 	}
 	return ens[0].opp, nil
+}
+
+// Fail-closed wrappers: a lookup error counts as blocked.
+func blockedRecipient(q snapshotQuery, r string) bool {
+	v, e := optedOut(q, r)
+	return v || e != nil
+}
+
+func blockedOpportunity(q snapshotQuery, id string) bool {
+	v, e := takenOver(q, id)
+	return v || e != nil
 }

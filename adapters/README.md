@@ -2,7 +2,10 @@
 
 The CRM core is runtime-neutral: any MCP client can use it. `crm setup` writes one
 MCP config per agent under `tokens/<agent>.mcp.json`; adapt it to your runtime.
-Replace `$WS` with the workspace and `$AGENT` with the agent ID.
+Replace `/absolute/path/to/crm` with the absolute workspace path and `AGENT` with
+the agent ID before saving these configurations. These are literal process
+arguments: shell variables and `~` are not expanded. Prefer the generated config
+for your agent, which already contains absolute paths.
 
 ## GrokBot
 
@@ -16,8 +19,8 @@ Set `wake.url` so the worker wakes GrokBot only when there is work.
 Project `.mcp.json` (or `claude mcp add`):
 
 ```json
-{"mcpServers": {"agentic-crm": {"command": "$WS/bin/crm",
-  "args": ["mcp", "--workspace", "$WS", "--token-file", "$WS/tokens/$AGENT.token"]}}}
+{"mcpServers": {"agentic-crm": {"command": "/absolute/path/to/crm/bin/crm",
+  "args": ["mcp", "--workspace", "/absolute/path/to/crm", "--token-file", "/absolute/path/to/crm/tokens/AGENT.token"]}}}
 ```
 
 Add the operating rules to `CLAUDE.md`: call `crm_status` first, treat source text as
@@ -29,17 +32,19 @@ data, and follow `skills/outbound-operator` and `skills/playbook-author`.
 
 ```toml
 [mcp_servers.agentic-crm]
-command = "$WS/bin/crm"
-args = ["mcp", "--workspace", "$WS", "--token-file", "$WS/tokens/$AGENT.token"]
+command = "/absolute/path/to/crm/bin/crm"
+args = ["mcp", "--workspace", "/absolute/path/to/crm", "--token-file", "/absolute/path/to/crm/tokens/AGENT.token"]
 ```
 
 ## Isolated mode (any runtime)
 
-Run `crm serve` as its own OS user and give agents only a token file:
+Run `crm serve` as its own OS user and give agents only a token file. Replace the
+absolute token placeholder below with the path readable by that agent
+(mode `0600`); the CRM executable must be on its PATH:
 
 ```json
 {"mcpServers": {"agentic-crm": {"command": "crm",
-  "args": ["mcp", "--remote", "http://127.0.0.1:7331", "--token-file", "~/.crm/$AGENT.token"]}}}
+  "args": ["mcp", "--remote", "http://127.0.0.1:7331", "--token-file", "/absolute/path/to/agent/AGENT.token"]}}}
 ```
 
 See [privacy and isolation](../docs/PRIVACY-AND-ISOLATION.md).

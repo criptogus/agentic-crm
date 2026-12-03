@@ -24,7 +24,7 @@ crm import --workspace ~/crm --plan plan.json            # dry run: create/updat
 crm import --workspace ~/crm --plan plan.json --apply    # idempotent upsert by external_ref
 ```
 
-Each opportunity keeps `external_ref` (`md:<path>` or `csv:<id>`). Re-running only
+Each opportunity keeps `external_ref` (`md:<source-hash>:<path>` or `csv:<source-hash>:<id>`). Re-running only
 touches changed records and only the fields the plan maps.
 
 ## 2. Shadow mode
@@ -41,8 +41,10 @@ divergence rate. Run it daily during the pilot; re-import to converge.
 
 [`examples/coexistence/lookup_shim.py`](../examples/coexistence/lookup_shim.py) keeps an
 existing lookup command working: `CRM_BACKEND=legacy` (default) changes nothing;
-`CRM_BACKEND=agentic` asks the CRM first and falls back to the legacy command on error,
-timeout or no result, logging every fallback. `--stats` prints the fallback rate to
+`CRM_BACKEND=agentic` asks the CRM first and fails closed on denials and empty results. Availability fallback is off by default;
+enable `SHIM_ALLOW_UNAVAILABLE_FALLBACK=1` only after the owner confirms equivalent
+identity, projection and confidentiality controls in the legacy tool. Every fallback
+is logged. `--stats` prints the fallback rate to
 decide on promotion (for example below 2% over two weeks).
 
 ## 4. Stable identity
@@ -78,3 +80,9 @@ both are stored on the action. The reference is an identifier, never a secret.
 
 Tagged releases publish binaries for Linux, macOS (Intel, Apple silicon) and Windows
 with a `SHA256SUMS` file. Download, verify, then `crm setup`.
+
+Import identity defaults to the canonical source path. Set `source.namespace` to a
+stable owner-chosen name before moving an import source. Existing unnamespaced
+references are not silently adopted: review and migrate them explicitly. Duplicate
+source IDs and invalid existing note IDs fail closed. Empty imports fail; an empty
+source in shadow-report still identifies records missing from that source.

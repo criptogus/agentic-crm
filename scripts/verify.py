@@ -25,8 +25,11 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
   run('schema-realtime-protocol-e2e',[sys.executable,'scripts/e2e_schema.py',binary])
   run('encrypted-backups-e2e',[sys.executable,'scripts/e2e_backups.py',binary])
   run('people-teams-visibility-e2e',[sys.executable,'scripts/e2e_visibility.py',binary])
+  run('adoption-import-e2e',[sys.executable,'scripts/e2e_adoption.py',binary])
   run('privacy-isolation-e2e',[sys.executable,'scripts/e2e_privacy.py',binary])
   run('multi-agent-follow-through-e2e',[sys.executable,'scripts/e2e_followthrough.py',binary])
+  run('growth-security-e2e',[sys.executable,'scripts/e2e_growth.py',binary])
+  run('outbound-learning-security-e2e',[sys.executable,'scripts/e2e_outbound.py',binary])
   if sys.platform=='darwin':
    env=os.environ.copy();env.update(GOOS='linux',GOARCH='amd64',CGO_ENABLED='0')
    start=time.monotonic();r=subprocess.run(['go','build','-o',tmp+'/crm-linux','./cmd/crm'],cwd=root,env=env,capture_output=True,text=True)

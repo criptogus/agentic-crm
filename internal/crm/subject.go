@@ -154,7 +154,7 @@ func mentions(text string, idents []string) bool {
 	return false
 }
 
-const subjectScope = "Identifier-based coverage of mapped notes and CRM records only. Name-only references, unmapped files, external systems and encrypted backups require owner review; already-dispatched messages cannot be recalled."
+const subjectScope = "Identifier-based coverage of mapped notes and CRM records only. Name-only references, unmapped files, external systems and encrypted backups require owner review; already-dispatched messages cannot be recalled. Opt-out suppression hashes are intentionally retained to prevent recontact; their reason, source and actor metadata are erased. Human-takeover blocks remain with identifying metadata removed."
 
 type SubjectReport struct {
 	RelatedRecords map[string][]json.RawMessage `json:"related_records"`
@@ -276,6 +276,13 @@ func SubjectExport(s *Store, c Config, q SubjectSelector) (SubjectReport, error)
 		return r, e
 	}
 	rows.Close()
+	learning, e := subjectLearningRows(s.DB, idents, records)
+	if e != nil {
+		return r, e
+	}
+	for _, row := range learning {
+		r.RelatedRecords[row.table] = append(r.RelatedRecords[row.table], row.raw)
+	}
 	if e = exportRelated(s, &r, idents, records); e != nil {
 		return r, e
 	}
@@ -473,6 +480,7 @@ func SubjectErase(s *Store, c Config, q SubjectSelector) (ErasureResult, error) 
 			records[id] = true
 			action.Input.Recipient, action.Input.Subject, action.Input.Body, action.Input.Rationale = erased, "", erased, ""
 			action.Input.Task = nil
+			action.Input.Tags = nil
 			action.Approval = nil
 			for i := range action.Attempts {
 				action.Attempts[i].ReceiptRef = ""
@@ -500,6 +508,36 @@ func SubjectErase(s *Store, c Config, q SubjectSelector) (ErasureResult, error) 
 			return res, e
 		}
 		res.ActionsRedacted++
+	}
+	learning, e := subjectLearningRows(tx, idents, records)
+	if e != nil {
+		return res, e
+	}
+	for _, row := range learning {
+		query := "DELETE FROM " + row.table + " WHERE rowid=?"
+		args := []any{row.rowid}
+		switch row.table {
+		case "contact_optouts":
+			query = "UPDATE contact_optouts SET reason='',source_id='',actor='' WHERE rowid=?"
+		case "takeovers":
+			query = "UPDATE takeovers SET person='',reason='',actor='' WHERE rowid=?"
+		case "experiments":
+			var obj map[string]any
+			if e = json.Unmarshal(row.raw, &obj); e != nil {
+				return res, e
+			}
+			scrubSubjectJSON(obj, idents)
+			raw, err := json.Marshal(obj)
+			if err != nil {
+				return res, err
+			}
+			query = "UPDATE experiments SET payload=? WHERE rowid=?"
+			args = []any{raw, row.rowid}
+		}
+		if _, e = tx.Exec(query, args...); e != nil {
+			return res, e
+		}
+		res.RelatedRecordsRedacted++
 	}
 	if e = eraseRelated(tx, ids, idents, records, &res, now); e != nil {
 		return res, e
@@ -831,4 +869,68 @@ func eraseMarketing(tx *sql.Tx, q SubjectSelector, ids map[string]bool, res *Era
 		res.MarketingRowsDeleted += n
 	}
 	return nil
+}
+
+// subjectLearningRows discovers both identifier text and hashed contact references.
+// Source/action IDs bridge derived quotes whose text contains no identifying token.
+// Only constant table/query fragments are used here; caller identifiers remain data.
+func subjectLearningRows(q interface {
+	Query(string, ...any) (*sql.Rows, error)
+}, idents []string, records map[string]bool) ([]subjectLearningRow, error) {
+	tables := []struct{ name, projection string }{
+		{"nps", "json_object('id',id,'entity_id',entity_id,'opportunity_id',opportunity_id,'recipient_key',recipient_key,'product',product,'score',score,'source_id',source_id,'actor',actor,'at',at)"},
+		{"conversation_reviews", "payload"},
+		{"responses", "json_object('id',id,'action_id',action_id,'recipient_key',recipient_key,'kind',kind,'source_id',source_id,'actor',actor,'at',at)"},
+		{"experiment_assignments", "json_object('experiment_id',experiment_id,'contact_key',contact_key,'variant',variant)"},
+		{"contact_optouts", "json_object('recipient_key',recipient_key,'kind',kind,'reason',reason,'source_id',source_id,'actor',actor,'at',at)"},
+		{"takeovers", "json_object('opportunity_id',opportunity_id,'person',person,'reason',reason,'actor',actor,'at',at)"},
+		{"experiments", "payload"},
+	}
+	out := []subjectLearningRow{}
+	for _, table := range tables {
+		needles := append([]string{}, idents...)
+		for _, ident := range idents {
+			needles = append(needles, recipientKey(ident))
+		}
+		for id := range records {
+			needles = append(needles, norm(id))
+		}
+		rows, err := q.Query("SELECT rowid," + table.projection + " FROM " + table.name)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var row subjectLearningRow
+			row.table = table.name
+			var raw []byte
+			if err = rows.Scan(&row.rowid, &raw); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			row.raw = json.RawMessage(raw)
+			var obj map[string]any
+			if err = json.Unmarshal(row.raw, &obj); err != nil || obj == nil {
+				rows.Close()
+				return nil, fmt.Errorf("invalid stored %s JSON", table.name)
+			}
+			if mentions(string(row.raw), needles) {
+				out = append(out, row)
+				if id, ok := obj["id"].(string); ok {
+					records[id] = true
+				}
+			}
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type subjectLearningRow struct {
+	table string
+	rowid int64
+	raw   json.RawMessage
 }
