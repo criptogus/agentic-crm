@@ -64,11 +64,13 @@ Finer control (scopes, person/team visibility, brain projections) lives in
 | Every tool, op and scope | [REFERENCE](docs/REFERENCE.md) (generated) |
 | What exists today | [STATUS](docs/STATUS.md) · [CHANGELOG](CHANGELOG.md) |
 
-Agent skills: [playbook-author](skills/playbook-author/SKILL.md) ·
-[outbound-operator](skills/outbound-operator/SKILL.md) ·
-[backup-operator](skills/backup-operator/SKILL.md) · [GrokBot](adapters/README.md).
+## Agent templates
 
-## Verify
+Use the [skill kit](skills/README.md), [company playbook templates](playbooks/README.md),
+[workflow patterns](playbooks/WORKFLOWS.md) and [guardrail scenarios](playbooks/GUARDRAIL-SCENARIOS.md)
+to tailor qualification, follow-through, analytics and handoffs to your agents.
+
+## Verify and contribute
 
 ```sh
 go test ./... && python3 scripts/verify.py
