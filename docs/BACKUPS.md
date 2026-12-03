@@ -46,8 +46,19 @@ weeks and months and deletes the rest from the local folder.
 
 | Option | How | When |
 |---|---|---|
-| A. Sync folder (recommended) | Point `backup.dir` inside the folder the Dropbox, OneDrive or Google Drive desktop app syncs | The customer already runs the desktop app; works even if no agent is running |
+| A. Sync folder (default) | Point `backup.dir` inside the folder the Dropbox, OneDrive or Google Drive desktop app syncs | The customer already runs the desktop app; works even if no agent is running |
 | B. Agent upload | The GrokBot agent uploads each pending `.age` file and manifest with its own connector and reports the receipt | No desktop app, servers, or the customer prefers one controlled upload path |
+
+Bootstrap sets option A up in one step:
+
+```sh
+python3 scripts/bootstrap.py --workspace ~/crm --backup-dir "~/Dropbox/Apps/agentic-crm" \
+  --backup-recipient age1...      # from `crm backup-keygen` on another device
+```
+
+Without `--backup-recipient`, bootstrap generates the key pair and leaves the private
+key in `MOVE-THIS-backup-private.key` inside the workspace; move it off the machine
+right away. The backup folder must be separate from the workspace.
 
 Typical sync folders (confirm on the customer's machine):
 

@@ -11,15 +11,20 @@ restore is an owner action.
 
 ## 0. Know the owner's choice
 
-Read the owner-approved setting (brain note or GrokBot configuration), not a guess:
+The default mode is **`sync_folder`** (option A): `backup.dir` sits inside the
+folder that the Dropbox, OneDrive or Google Drive desktop app syncs, and that app
+uploads. Use `agent_upload` only when the owner explicitly chose it (no desktop app,
+or a server without one).
 
-- `storage`: dropbox | onedrive | google_drive
-- `mode`: `sync_folder` (the desktop app syncs `backup.dir`) or `agent_upload`
-- `remote_folder`: e.g. `/Apps/agentic-crm/<workspace-name>/`
+Read the owner-approved setting (brain note or GrokBot configuration):
 
-If nothing is configured, ask the owner once which storage and mode to use, and
-recommend `sync_folder` when the desktop app is installed. Never choose a provider
-on your own.
+- `storage`: dropbox | onedrive | google_drive — infer it from `backup.dir` when the
+  path is clearly a sync folder (e.g. `.../Dropbox/...`, `.../OneDrive...`,
+  `.../GoogleDrive-.../My Drive/...`); otherwise ask the owner once.
+- `remote_folder`: the same folder as seen inside the provider (the part of
+  `backup.dir` below the sync root).
+
+Never choose a provider on your own.
 
 ## 1. Daily loop
 
