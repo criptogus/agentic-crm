@@ -128,7 +128,9 @@ func TestScopeMatrixNoScopesNoData(t *testing.T) {
 		"crm_actions": {"list", "plan", "approve", "dispatch", "outcome", "cancel", "claim", "activate", "retry"},
 		"crm_tasks":   {"list", "save"}, "crm_signals": {"list", "ack", "run_cycle"},
 		"crm_insights": {"list", "reserve", "save"}, "crm_backups": {"status", "run", "record_upload"},
-		"crm_reports": {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "access_audit"},
+		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "access_audit"},
+		"crm_contacts": {"rules", "check_list", "optout", "takeover"},
+		"crm_learning": {"messages", "record_response", "experiment", "assign", "experiments", "decide", "icp", "fit", "review", "benchmark", "coach", "weekly"},
 	}
 	for _, tool := range Names {
 		variants := []string{`{}`}
@@ -205,5 +207,36 @@ func TestModulesAndSearchFields(t *testing.T) {
 	out := dump(r)
 	if !strings.Contains(out, `"role":"CFO"`) || strings.Contains(out, "Private body") {
 		t.Fatal(out)
+	}
+}
+
+func TestOutboundAndLearningTools(t *testing.T) {
+	s := setup(t)
+	s.Principal = &Principal{ID: "sdr", Role: "sdr"}
+	expandRole(s.Principal)
+	s.Principal.Visibility = "all"
+	r := s.Call("crm_contacts", []byte(`{"op":"check_list","contacts":[{"ref":"1","email":"new@x.test"}]}`))
+	if !r.OK || !strings.Contains(dump(r), `"status":"ok"`) {
+		t.Fatal(dump(r))
+	}
+	if r = s.Call("crm_contacts", []byte(`{"op":"optout","key":"o","optout":{"recipient":"new@x.test"}}`)); !r.OK {
+		t.Fatal(r.Error)
+	}
+	if r = s.Call("crm_contacts", []byte(`{"op":"check_list","contacts":[{"ref":"1","email":"NEW@x.test"}]}`)); !strings.Contains(dump(r), "opted_out") {
+		t.Fatal(dump(r))
+	}
+	if r = s.Call("crm_learning", []byte(`{"op":"experiment","key":"x","experiment":{"name":"t","hypothesis":"h","variants":["a","b"],"metric":"reply"}}`)); !r.OK {
+		t.Fatal(r.Error)
+	}
+	for _, op := range []string{"messages", "experiments", "icp", "benchmark", "weekly"} {
+		if r = s.Call("crm_learning", []byte(`{"op":"`+op+`"}`)); !r.OK {
+			t.Fatal(op, r.Error)
+		}
+	}
+	lead := s
+	lead.Principal = &Principal{ID: "leads", Role: "lead_gen"}
+	expandRole(lead.Principal)
+	if r = lead.Call("crm_learning", []byte(`{"op":"experiment","key":"y","experiment":{"name":"t","hypothesis":"h","variants":["a","b"],"metric":"reply"}}`)); r.OK {
+		t.Fatal("lead_gen created an experiment")
 	}
 }

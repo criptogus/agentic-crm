@@ -417,16 +417,18 @@ func (s *Store) Commitments() ([]Commitment, error) {
 // ---------- Unified Actions (immediate, scheduled, approval, single dispatch, receipts) ----------
 
 type ActionInput struct {
-	OpportunityID string   `json:"opportunity_id"`
-	CommitmentID  string   `json:"commitment_id,omitempty"`
-	Channel       string   `json:"channel" jsonschema:"email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other"`
-	Recipient     string   `json:"recipient"`
-	Subject       string   `json:"subject,omitempty"`
-	Body          string   `json:"body"`
-	Rationale     string   `json:"rationale,omitempty"`
-	ScheduledFor  string   `json:"scheduled_for,omitempty" jsonschema:"Optional RFC3339 timestamp to schedule activation by crm work"`
-	Task          *TaskRef `json:"task,omitempty" jsonschema:"Optional canonical task reference revalidated before activation"`
-	MaxAttempts   int      `json:"max_attempts,omitempty" jsonschema:"Bounded worker activation retries (1..10, default 3 when scheduled)"`
+	OpportunityID     string       `json:"opportunity_id"`
+	CommitmentID      string       `json:"commitment_id,omitempty"`
+	Channel           string       `json:"channel" jsonschema:"email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other"`
+	Recipient         string       `json:"recipient"`
+	Subject           string       `json:"subject,omitempty"`
+	Body              string       `json:"body"`
+	Rationale         string       `json:"rationale,omitempty"`
+	ScheduledFor      string       `json:"scheduled_for,omitempty" jsonschema:"Optional RFC3339 timestamp to schedule activation by crm work"`
+	Task              *TaskRef     `json:"task,omitempty" jsonschema:"Optional canonical task reference revalidated before activation"`
+	MaxAttempts       int          `json:"max_attempts,omitempty" jsonschema:"Bounded worker activation retries (1..10, default 3 when scheduled)"`
+	RecipientTimezone string       `json:"recipient_timezone,omitempty" jsonschema:"IANA zone of the recipient for contact hours; defaults to contact.timezone"`
+	Tags              *MessageTags `json:"tags,omitempty" jsonschema:"Labels for learning (hook, cta, personalization, segment, sequence, experiment); not part of the payload hash"`
 }
 
 type Attempt struct {
@@ -524,6 +526,17 @@ func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Tim
 	}
 	if _, e := dealFrom(tx, in.OpportunityID); e != nil {
 		return a, errors.New("opportunity not found")
+	}
+	if e := validateTags(in.Tags); e != nil {
+		return a, e
+	}
+	if in.RecipientTimezone != "" {
+		if _, e := time.LoadLocation(in.RecipientTimezone); e != nil || len(in.RecipientTimezone) > 64 {
+			return a, errors.New("recipient_timezone must be an IANA zone")
+		}
+	}
+	if e := checkBeforePlan(tx, in); e != nil {
+		return a, e
 	}
 	if in.CommitmentID != "" {
 		cm, e := commitmentFrom(tx, in.CommitmentID)
@@ -876,6 +889,9 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 		if cm, e := commitmentFrom(tx, a.Input.CommitmentID); e != nil || cm.State != "open" {
 			return r, errors.New("linked commitment is no longer open; do not send")
 		}
+	}
+	if e = checkBeforeDispatch(tx, c, actor, a, now); e != nil {
+		return r, e
 	}
 	var b [24]byte
 	if _, e = rand.Read(b[:]); e != nil {

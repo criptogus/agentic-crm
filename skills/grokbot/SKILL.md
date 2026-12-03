@@ -66,3 +66,10 @@ for every new intent.
   (`own`, `team`, `all`). Hand off opportunities by updating `owner` to another agent
   listed in `directory`.
 - If granted `backups:read`, run `skills/backup-operator/SKILL.md` daily via `crm_backups`.
+
+## Outbound and learning
+
+For prospecting and outbound, follow skills/outbound-operator/SKILL.md: check lists
+with crm_contacts before contacting anyone, tag every planned message, record every
+response, let the CRM assign experiment variants, and read crm_learning op=weekly
+before proposing playbook changes. Contact-rule refusals mean schedule, not retry.

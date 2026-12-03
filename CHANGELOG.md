@@ -112,3 +112,11 @@
 - External approval authorities with `authority` and `authority_ref` on approvals.
 - Optional `modules`; `crm_search fields`; `doctor` identity/policy health in policy mode.
 - Coexistence shim example; release workflow publishing binaries and checksums.
+
+## 0.13.0-alpha
+
+- Contact rules enforced at plan and dispatch; opt-outs and human takeovers.
+- `crm_contacts` (rules, check_list, optout, takeover) and `crm_learning` (messages,
+  record_response, experiments, icp, fit, review, benchmark, coach, weekly).
+- Message tags on actions; `learning` config; protected attributes refused for ICP.
+- `skills/outbound-operator`. Schema v11; 18 tools.

@@ -40,6 +40,7 @@ var scopeNames = map[string]bool{
 	"actions:read": true, "actions:plan": true, "actions:work": true, "actions:dispatch": true,
 	"approvals:grant": true,
 	"backups:read":    true, "backups:write": true, "backups:run": true,
+	"contacts:read": true, "contacts:write": true, "learning:read": true, "learning:write": true,
 }
 
 func LoadPolicy(path string) (*Policy, error) {

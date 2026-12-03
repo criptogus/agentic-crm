@@ -1,7 +1,22 @@
-# Implementation status — alpha 0.12
+# Implementation status — alpha 0.13
 
 Primary client: AI agents (GrokBot). Product language: English. Optional browser
 console: local inspection/debugging, never required for operation.
+
+## Implemented in alpha 0.13 (outbound and learning)
+
+- Contact rules (`contact`): recipient-time-zone hours and weekdays, daily cap per
+  agent, spacing and weekly cap per recipient, reply exemption; checked at plan and
+  dispatch. Opt-outs (hashed, any format, cancel pending) and human takeovers always on.
+- `crm_contacts`: rules, list check (opted_out, customer, open_opportunity,
+  recently_contacted, ok), opt-out, takeover.
+- `crm_learning`: message tags and responses, performance by dimension with Wilson
+  intervals, CRM-assigned sticky A/B variants with Bonferroni-corrected decisions,
+  ICP/anti-ICP and fit score (protected attributes refused), conversation reviews with
+  quote-checked rubric plus deterministic metrics, won-vs-lost benchmark, coaching and
+  weekly learning report. 18 tools. Schema v11.
+- Guide: [OUTBOUND-AND-LEARNING.md](OUTBOUND-AND-LEARNING.md); agent skill
+  `skills/outbound-operator`.
 
 ## Implemented in alpha 0.12 (adoption)
 
