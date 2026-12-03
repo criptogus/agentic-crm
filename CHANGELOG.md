@@ -151,3 +151,12 @@
   attribution with ad spend and ROAS, engagement/MQL scoring, segments and journeys.
 - Subject export and erase cover marketing data. Schema v13; 20 tools.
 - `skills/marketing-revenue-operator`, docs/REVENUE-AND-MARKETING.md.
+
+### PR11 review hardening
+
+- Checked exact revenue arithmetic and visibility-safe forecasts, quotas and historical aggregates.
+- Transactional quote/marketing authorization, evidence scope checks and replay checks after handoffs.
+- Hash click identities, sanitize relative URLs and reject conflicting analytics bindings.
+- Include resolved entity identifiers and analytics identities in subject export/erase.
+- Recheck consent, suppression and action association for journeys; filter segment evidence.
+- Add real-binary revenue/marketing regression journeys across CLI, MCP and HTTP.

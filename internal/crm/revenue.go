@@ -10,10 +10,29 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 	"time"
 )
+
+// revenueArithmetic computes exact minor units and rejects unrepresentable results.
+type revenueArithmetic struct{ err error }
+
+func (a *revenueArithmetic) value(n *big.Int) int64 {
+	if !n.IsInt64() {
+		a.err = errors.New("revenue amount exceeds int64 range")
+		return 0
+	}
+	return n.Int64()
+}
+func (a *revenueArithmetic) add(x, y int64) int64 {
+	return a.value(new(big.Int).Add(big.NewInt(x), big.NewInt(y)))
+}
+func (a *revenueArithmetic) ratio(x, multiplier, divisor int64) int64 {
+	n := new(big.Int).Mul(big.NewInt(x), big.NewInt(multiplier))
+	return a.value(n.Quo(n, big.NewInt(divisor)))
+}
 
 type LineItem struct {
 	Product     string `json:"product" jsonschema:"Product ID from the catalog"`
@@ -67,6 +86,7 @@ func (c Config) priceLineItems(d *Deal) error {
 		return errors.New("at most 50 line items")
 	}
 	var sum int64
+	var arithmetic revenueArithmetic
 	ids, seen := []string{}, map[string]bool{}
 	for i := range d.LineItems {
 		it := &d.LineItems[i]
@@ -92,11 +112,16 @@ func (c Config) priceLineItems(d *Deal) error {
 		} else {
 			it.UnitPrice = &unit
 		}
-		if unit > 0 && it.Quantity > (1<<62)/unit {
-			return errors.New("line total too large")
+		if unit < 0 {
+			return errors.New("unit_price_minor must not be negative")
 		}
-		it.Total = it.Quantity * unit * (10000 - it.DiscountBps) / 10000
-		sum += it.Total
+		gross := new(big.Int).Mul(big.NewInt(it.Quantity), big.NewInt(unit))
+		gross.Mul(gross, big.NewInt(10000-it.DiscountBps))
+		it.Total = arithmetic.value(gross.Quo(gross, big.NewInt(10000)))
+		sum = arithmetic.add(sum, it.Total)
+		if arithmetic.err != nil {
+			return arithmetic.err
+		}
 		if !seen[it.Product] {
 			seen[it.Product] = true
 			ids = append(ids, it.Product)
@@ -107,18 +132,19 @@ func (c Config) priceLineItems(d *Deal) error {
 }
 
 // monthlyRecurring returns the monthly recurring value of a deal's subscription items.
-func (c Config) monthlyRecurring(d Deal) int64 {
+func (c Config) monthlyRecurring(d Deal) (int64, error) {
+	var arithmetic revenueArithmetic
 	var m int64
 	for _, it := range d.LineItems {
 		if p, ok := c.product(it.Product); ok && p.Recurring {
 			if p.Interval == "year" {
-				m += it.Total / 12
+				m = arithmetic.add(m, it.Total/12)
 			} else {
-				m += it.Total
+				m = arithmetic.add(m, it.Total)
 			}
 		}
 	}
-	return m
+	return m, arithmetic.err
 }
 
 func maxDiscountOf(items []LineItem) int64 {
@@ -229,8 +255,12 @@ func saveQuote(tx *sql.Tx, c Config, actor string, in QuoteInput, now time.Time)
 	if days <= 0 {
 		days = 30
 	}
+	monthly, err := c.monthlyRecurring(d)
+	if err != nil {
+		return Quote{}, err
+	}
 	q := Quote{ID: newID(), OpportunityID: d.ID, Version: n + 1, Currency: d.Currency, Items: d.LineItems, Total: d.Amount,
-		Monthly: c.monthlyRecurring(d), MaxDiscount: maxDiscountOf(d.LineItems), Terms: in.Terms,
+		Monthly: monthly, MaxDiscount: maxDiscountOf(d.LineItems), Terms: in.Terms,
 		ValidUntil: now.AddDate(0, 0, days).Format("2006-01-02"), CreatedBy: actor,
 		CreatedAt: now.Format(time.RFC3339Nano), UpdatedAt: now.Format(time.RFC3339Nano)}
 	q.State = "approved"
@@ -394,20 +424,21 @@ type Forecast struct {
 func month(t time.Time) string { return t.Format("2006-01") }
 
 // Forecast covers the current month and the next months-1 months.
-func (s *Store) Forecast(c Config, allow func(string) bool, months int, owner string, now time.Time) (Forecast, error) {
+func (s *Store) Forecast(c Config, allow func(string) bool, months int, owner string, now time.Time, visibility ...func(string) bool) (Forecast, error) {
 	if months <= 0 {
 		months = 3
 	}
 	if months > 12 {
 		return Forecast{}, errors.New("months 1..12")
 	}
+	var arithmetic revenueArithmetic
 	f := Forecast{ByOwner: map[string][]ForecastBucket{}, Unscheduled: []ForecastLine{}, Risks: []ForecastRisk{}, Recurring: map[string]int64{}, Opportunities: []ForecastLine{},
 		Basis: "Weighted uses crm_learning win_score chances. Overdue close dates count in the current month. Amounts are never summed across currencies."}
 	deals, e := s.Deals()
 	if e != nil {
 		return f, e
 	}
-	scores, e := s.WinScores(c, allow, "", now)
+	scores, e := s.WinScores(c, allow, "", now, visibility...)
 	if e != nil {
 		return f, e
 	}
@@ -458,13 +489,18 @@ func (s *Store) Forecast(c Config, allow func(string) bool, months int, owner st
 		}
 		cat := categoryOf(d)
 		if cat == "won" {
-			if m := c.monthlyRecurring(d); m > 0 {
-				f.Recurring[d.Currency] += m
+			m, err := c.monthlyRecurring(d)
+			if err != nil {
+				return Forecast{}, err
+			}
+			if m > 0 {
+				f.Recurring[d.Currency] = arithmetic.add(f.Recurring[d.Currency], m)
 			}
 			wm := month(s.wonAt(d))
 			if window[wm] {
 				for _, o := range ownersOf(d.Owner) {
-					get(o, wm, d.Currency).Won += d.Amount
+					b := get(o, wm, d.Currency)
+					b.Won = arithmetic.add(b.Won, d.Amount)
 				}
 			}
 			continue
@@ -505,19 +541,33 @@ func (s *Store) Forecast(c Config, allow func(string) bool, months int, owner st
 		for _, o := range ownersOf(d.Owner) {
 			b := get(o, m, d.Currency)
 			b.Open++
-			b.Pipeline += d.Amount
-			b.Weighted += d.Amount * int64(p) / 100
+			b.Pipeline = arithmetic.add(b.Pipeline, d.Amount)
+			b.Weighted = arithmetic.add(b.Weighted, arithmetic.ratio(d.Amount, int64(p), 100))
 			if fc == "commit" {
-				b.Commit += d.Amount
-				b.BestCase += d.Amount
+				b.Commit = arithmetic.add(b.Commit, d.Amount)
+				b.BestCase = arithmetic.add(b.BestCase, d.Amount)
 			} else if fc == "best_case" {
-				b.BestCase += d.Amount
+				b.BestCase = arithmetic.add(b.BestCase, d.Amount)
+			}
+		}
+	}
+	visibleOwners := map[string]bool{}
+	if allow != nil {
+		for _, d := range deals {
+			if allow(d.ID) {
+				visibleOwners[d.Owner] = true
 			}
 		}
 	}
 	for _, q := range c.Revenue.Quotas {
+		// Workspace targets are not comparable to a partial pipeline, and another
+		// owner's quota must not create a row outside the caller's visibility.
+		if allow != nil && (q.Owner == "" || !visibleOwners[q.Owner]) {
+			continue
+		}
 		if window[q.Month] && (owner == "" || q.Owner == owner || q.Owner == "") {
-			get(q.Owner, q.Month, q.Currency).Quota += q.Amount
+			b := get(q.Owner, q.Month, q.Currency)
+			b.Quota = arithmetic.add(b.Quota, q.Amount)
 		}
 	}
 	finish := func(o string) []ForecastBucket {
@@ -527,10 +577,10 @@ func (s *Store) Forecast(c Config, allow func(string) bool, months int, owner st
 				continue
 			}
 			if b.Quota > 0 {
-				pct := int(b.Won * 100 / b.Quota)
+				pct := int(arithmetic.ratio(b.Won, 100, b.Quota))
 				b.Attainment = &pct
 				if b.Gap = b.Quota - b.Won; b.Gap > 0 {
-					cov := int(b.Pipeline * 10 / b.Gap)
+					cov := int(arithmetic.ratio(b.Pipeline, 10, b.Gap))
 					b.CoverageX10 = &cov
 				} else {
 					b.Gap = 0
@@ -558,9 +608,14 @@ func (s *Store) Forecast(c Config, allow func(string) bool, months int, owner st
 	}
 	_ = order
 	sort.Slice(f.Opportunities, func(i, j int) bool {
-		return f.Opportunities[i].Amount*int64(f.Opportunities[i].Chance) > f.Opportunities[j].Amount*int64(f.Opportunities[j].Chance)
+		left := new(big.Int).Mul(big.NewInt(f.Opportunities[i].Amount), big.NewInt(int64(f.Opportunities[i].Chance)))
+		right := new(big.Int).Mul(big.NewInt(f.Opportunities[j].Amount), big.NewInt(int64(f.Opportunities[j].Chance)))
+		return left.Cmp(right) > 0
 	})
 	sort.Slice(f.Risks, func(i, j int) bool { return f.Risks[i].Amount > f.Risks[j].Amount })
+	if arithmetic.err != nil {
+		return Forecast{}, arithmetic.err
+	}
 	return f, nil
 }
 
@@ -619,6 +674,11 @@ type AccuracyRow struct {
 
 // ForecastAccuracy compares the first snapshot of each finished month with what was won.
 func (s *Store) ForecastAccuracy(allow func(string) bool, now time.Time) ([]AccuracyRow, error) {
+	// Historical aggregates lack membership and cannot be projected after handoffs.
+	if allow != nil {
+		return nil, errors.New("forecast accuracy requires all-opportunity visibility")
+	}
+	var arithmetic revenueArithmetic
 	rows, e := s.DB.Query("SELECT week,month,owner,currency,weighted,commit_amount FROM forecast_snapshots WHERE month<? ORDER BY week", month(now))
 	if e != nil {
 		return nil, e
@@ -645,28 +705,20 @@ func (s *Store) ForecastAccuracy(allow func(string) bool, now time.Time) ([]Accu
 			continue
 		}
 		m := month(s.wonAt(d))
-		won[k{m, "", d.Currency}] += d.Amount
-		won[k{m, d.Owner, d.Currency}] += d.Amount
+		teamKey := k{m, "", d.Currency}
+		won[teamKey] = arithmetic.add(won[teamKey], d.Amount)
+		if d.Owner != "" {
+			ownerKey := k{m, d.Owner, d.Currency}
+			won[ownerKey] = arithmetic.add(won[ownerKey], d.Amount)
+		}
 	}
 	out := []AccuracyRow{}
 	for key, r := range firstSnap {
-		if key.o != "" && allow != nil {
-			// Per-owner rows are shown only when the caller sees that owner's deals; team rows are aggregates.
-			visible := false
-			for _, d := range deals {
-				if d.Owner == key.o && allow(d.ID) {
-					visible = true
-					break
-				}
-			}
-			if !visible {
-				continue
-			}
-		}
+
 		r.Won = won[key]
 		if r.Won > 0 {
-			c := int((r.Commit - r.Won) * 100 / r.Won)
-			w := int((r.Weighted - r.Won) * 100 / r.Won)
+			c := int(arithmetic.ratio(arithmetic.add(r.Commit, -r.Won), 100, r.Won))
+			w := int(arithmetic.ratio(arithmetic.add(r.Weighted, -r.Won), 100, r.Won))
 			r.CommitErrPct, r.WeightedErrPct = &c, &w
 		}
 		out = append(out, r)
@@ -677,6 +729,9 @@ func (s *Store) ForecastAccuracy(allow func(string) bool, now time.Time) ([]Accu
 		}
 		return out[i].Owner < out[j].Owner
 	})
+	if arithmetic.err != nil {
+		return nil, arithmetic.err
+	}
 	return out, nil
 }
 

@@ -173,14 +173,20 @@ func validTouch(t Touch) error {
 // stripPII removes query strings that may carry emails or tokens from URLs.
 func stripQuery(v string) string {
 	u, e := url.Parse(v)
-	if e != nil || u.Host == "" {
-		return v
+	if e != nil {
+		return ""
 	}
 	q := u.Query()
 	keep := url.Values{}
 	for k := range q {
 		if strings.HasPrefix(k, "utm_") || k == "gclid" || k == "fbclid" || k == "li_fat_id" || k == "ttclid" || k == "msclkid" {
-			keep[k] = q[k]
+			if strings.HasPrefix(k, "utm_") {
+				keep[k] = q[k]
+			} else {
+				for _, value := range q[k] {
+					keep.Add(k, digest("click\x00"+value))
+				}
+			}
 		}
 	}
 	u.RawQuery, u.Fragment, u.User = keep.Encode(), "", nil
@@ -217,6 +223,12 @@ func leadKeyFor(tx *sql.Tx, t Touch) (string, error) {
 
 func linkIdentity(tx *sql.Tx, x ExternalID, lead string, now time.Time) error {
 	k := externalKey(x)
+	var existing string
+	if e := tx.QueryRow("SELECT lead_key FROM identities WHERE external_key=?", k).Scan(&existing); e == nil && existing != lead {
+		return errors.New("analytics identity already belongs to another person")
+	} else if e != nil && !errors.Is(e, sql.ErrNoRows) {
+		return e
+	}
 	if _, e := tx.Exec("INSERT INTO identities(external_key,lead_key,at) VALUES(?,?,?) ON CONFLICT(external_key) DO UPDATE SET lead_key=excluded.lead_key", k, lead, now.Format(time.RFC3339Nano)); e != nil {
 		return e
 	}
@@ -263,6 +275,9 @@ func insertTouch(tx *sql.Tx, c Config, t Touch, now time.Time) (string, bool, er
 	t.LandingPage, t.Referrer, t.Page = stripQuery(t.LandingPage), stripQuery(t.Referrer), stripQuery(t.Page)
 	stored := t
 	stored.Recipient, stored.ExternalID = "", nil
+	if stored.ClickID != "" {
+		stored.ClickID = digest("click\x00" + stored.ClickID)
+	}
 	if t.ExternalID != nil {
 		stored.Platform = firstNonEmptyString(stored.Platform, t.ExternalID.Platform)
 	}
@@ -779,7 +794,7 @@ func decayed(pts float64, at string, now time.Time, half float64) float64 {
 	return pts * math.Pow(0.5, age/half)
 }
 
-func (s *Store) leadScores(c Config, allow func(string) bool, now time.Time) ([]LeadScore, error) {
+func (s *Store) leadScores(c Config, allow func(string) bool, now time.Time, entityViews ...func(string) bool) ([]LeadScore, error) {
 	rows, e := s.DB.Query("SELECT lead_key,opportunity_id,entity_id,channel,points,at FROM touches ORDER BY at,id")
 	if e != nil {
 		return nil, e
@@ -790,6 +805,12 @@ func (s *Store) leadScores(c Config, allow func(string) bool, now time.Time) ([]
 		var lead, opp, ent, ch, at string
 		var pts float64
 		if rows.Scan(&lead, &opp, &ent, &ch, &pts, &at) != nil || strings.HasPrefix(lead, "ext:") {
+			continue
+		}
+		if opp != "" && allow != nil && !allow(opp) {
+			continue
+		}
+		if ent != "" && len(entityViews) > 0 && entityViews[0] != nil && !entityViews[0](ent) {
 			continue
 		}
 		x := acc[lead]
@@ -825,6 +846,9 @@ func (s *Store) leadScores(c Config, allow func(string) bool, now time.Time) ([]
 		} else if allow != nil {
 			// Leads without an opportunity are shared marketing data.
 		}
+		if x.EntityID != "" && len(entityViews) > 0 && entityViews[0] != nil && !entityViews[0](x.EntityID) {
+			continue
+		}
 		var m int
 		x.Consent = s.DB.QueryRow("SELECT marketing FROM consents WHERE lead_key=?", lead).Scan(&m) == nil && m == 1
 		x.Score = math.Round(x.Score*10) / 10
@@ -836,8 +860,8 @@ func (s *Store) leadScores(c Config, allow func(string) bool, now time.Time) ([]
 }
 
 // Engagement lists leads by decayed engagement score.
-func (s *Store) Engagement(c Config, allow func(string) bool, onlyMQL bool, limit int, now time.Time) (map[string]any, error) {
-	all, e := s.leadScores(c, allow, now)
+func (s *Store) Engagement(c Config, allow func(string) bool, onlyMQL bool, limit int, now time.Time, entityViews ...func(string) bool) (map[string]any, error) {
+	all, e := s.leadScores(c, allow, now, entityViews...)
 	if e != nil {
 		return nil, e
 	}
@@ -924,12 +948,12 @@ func inList(list []string, v string) bool {
 }
 
 // RunSegment lists opportunities (and the customers behind them) matching a filter.
-func (s *Store) RunSegment(c Config, allow func(string) bool, f SegmentFilter, now time.Time) ([]SegmentMember, error) {
+func (s *Store) RunSegment(c Config, allow func(string) bool, f SegmentFilter, now time.Time, views ...func(string) bool) ([]SegmentMember, error) {
 	deals, e := s.Deals()
 	if e != nil {
 		return nil, e
 	}
-	scores, e := s.leadScores(c, allow, now)
+	scores, e := s.leadScores(c, allow, now, views...)
 	if e != nil {
 		return nil, e
 	}
@@ -941,7 +965,7 @@ func (s *Store) RunSegment(c Config, allow func(string) bool, f SegmentFilter, n
 	}
 	bought := map[string]map[string]bool{}
 	if len(f.Bought) > 0 || len(f.NotBought) > 0 {
-		ps, e := s.purchases(nil)
+		ps, e := s.purchases(allow)
 		if e != nil {
 			return nil, e
 		}
@@ -954,18 +978,13 @@ func (s *Store) RunSegment(c Config, allow func(string) bool, f SegmentFilter, n
 	}
 	npsOf := map[string]string{}
 	if len(f.NPS) > 0 {
-		rows, e := s.DB.Query("SELECT entity_id,score FROM nps ORDER BY at")
+		latest, e := s.latestNPS(allow, views...)
 		if e != nil {
 			return nil, e
 		}
-		for rows.Next() {
-			var ent string
-			var sc int
-			if rows.Scan(&ent, &sc) == nil {
-				npsOf[ent] = npsCategory(sc)
-			}
+		for ent, score := range latest {
+			npsOf[ent] = npsCategory(score)
 		}
-		rows.Close()
 	}
 	out := []SegmentMember{}
 	for _, d := range deals {
@@ -978,6 +997,9 @@ func (s *Store) RunSegment(c Config, allow func(string) bool, f SegmentFilter, n
 			continue
 		}
 		cust := customerOf(d)
+		if len(views) > 0 && views[0] != nil && d.EntityID != "" && !views[0](d.EntityID) {
+			continue
+		}
 		ok := true
 		for _, p := range f.Bought {
 			ok = ok && bought[cust][p]
@@ -1177,18 +1199,32 @@ func loadEnrollments(q interface {
 // JourneySteps lists the steps due now; enrollments that must stop are reported
 // (and closed by op=advance with exit).
 func (s *Store) JourneySteps(allow func(string) bool, now time.Time) (map[string]any, error) {
+	return s.JourneyStepsWithPolicy(Config{}, allow, now)
+}
+
+func (s *Store) JourneyStepsWithPolicy(c Config, allow func(string) bool, now time.Time, entityViews ...func(string) bool) (map[string]any, error) {
 	ens, e := loadEnrollments(s.DB, "state='active' AND next_due<=? ORDER BY next_due", now.Unix())
 	if e != nil {
 		return nil, e
 	}
 	due, stop := []DueStep{}, []map[string]string{}
 	for _, en := range ens {
+		if en.ent != "" && len(entityViews) > 0 && entityViews[0] != nil && !entityViews[0](en.ent) {
+			continue
+		}
 		if en.opp != "" && allow != nil && !allow(en.opp) {
 			continue
 		}
 		j, e := journeyFrom(s.DB, en.journey)
 		if e != nil {
 			continue
+		}
+		if c.Marketing.consentRequired() {
+			var consent int
+			if s.DB.QueryRow("SELECT marketing FROM consents WHERE lead_key=?", en.lead).Scan(&consent) != nil || consent != 1 {
+				stop = append(stop, map[string]string{"enrollment_id": en.id, "reason": "no_consent"})
+				continue
+			}
 		}
 		if r := exitReason(s.DB, j, en); r != "" {
 			stop = append(stop, map[string]string{"enrollment_id": en.id, "reason": r})
@@ -1214,7 +1250,7 @@ type AdvanceInput struct {
 	Reason       string `json:"reason,omitempty"`
 }
 
-func advanceJourney(tx *sql.Tx, in AdvanceInput, now time.Time) (map[string]any, error) {
+func advanceJourney(tx *sql.Tx, in AdvanceInput, now time.Time, configs ...Config) (map[string]any, error) {
 	ens, e := loadEnrollments(tx, "id=?", in.EnrollmentID)
 	if e != nil || len(ens) == 0 {
 		return nil, errors.New("enrollment not found")
@@ -1236,14 +1272,34 @@ func advanceJourney(tx *sql.Tx, in AdvanceInput, now time.Time) (map[string]any,
 		_, e = tx.Exec("UPDATE enrollments SET state='exited',reason=? WHERE id=?", firstNonEmptyString(in.Reason, "exited"), en.id)
 		return map[string]any{"state": "exited"}, e
 	}
+	if !in.Skip {
+		c := Config{}
+		if len(configs) > 0 {
+			c = configs[0]
+		}
+		if c.Marketing.consentRequired() {
+			var consent int
+			if tx.QueryRow("SELECT marketing FROM consents WHERE lead_key=?", en.lead).Scan(&consent) != nil || consent != 1 {
+				return nil, ErrNoConsent
+			}
+		}
+		if reason := exitReason(tx, j, en); reason != "" {
+			return nil, errors.New("journey must exit: " + reason)
+		}
+		if en.opp != "" && blockedOpportunity(tx, en.opp) {
+			return nil, ErrTakeover
+		}
+	}
 	if in.ActionID == "" && !in.Skip {
 		return nil, errors.New("action_id of the planned message, or skip=true")
 	}
 	if in.ActionID != "" {
-		var n int
-		tx.QueryRow("SELECT count(*) FROM actions WHERE id=?", in.ActionID).Scan(&n)
-		if n == 0 {
+		action, err := actionFrom(tx, in.ActionID)
+		if err != nil {
 			return nil, errors.New("action not found")
+		}
+		if en.step >= len(j.Steps) || recipientKey(action.Input.Recipient) != en.lead || (en.opp != "" && action.Input.OpportunityID != en.opp) || action.Input.Channel != j.Steps[en.step].Channel {
+			return nil, errors.New("action must match the journey recipient, opportunity and step channel")
 		}
 	}
 	next := en.step + 1

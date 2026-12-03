@@ -104,7 +104,7 @@ func (s *Store) EventOpportunity(ev Event) (string, error) {
 	var query string
 	required := true
 	switch ev.Operation {
-	case "save_opportunity", "save_commitments":
+	case "save_opportunity", "save_commitments", "capture_lead", "save_quote", "decide_quote", "update_quote":
 		if err := s.eventDealExists(ev.RecordID); err != nil {
 			return "", err
 		}

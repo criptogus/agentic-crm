@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Synthetic real-binary revenue and marketing authorization through CLI, stdio MCP and loopback HTTP."""
+import hashlib
+import json
+import os
+import pathlib
+import selectors
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+binary = str(pathlib.Path(sys.argv[1]).resolve())
+checks = []
+with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
+    ws = pathlib.Path(tmp) / 'workspace'
+    subprocess.run([binary, 'init', '--workspace', str(ws)], check=True, capture_output=True)
+    config_path = ws / 'config.json'
+    config = json.loads(config_path.read_text())
+    config.setdefault('execution', {})['auto_approve'] = ['*']
+    config['execution']['require_separate_approver'] = True
+    config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD', 'recurring': True, 'interval': 'month'}]
+    config_path.write_text(json.dumps(config))
+    tokens = {name: 'synthetic-growth-' + name for name in ('north', 'south', 'manager')}
+    policy = {'principals': [{'id': name, 'role': 'crm_manager' if name == 'manager' else 'sales', 'person': name,
+        'team': name, 'visibility': 'all' if name == 'manager' else 'own', 'scopes': {'brain:write': 'allow'},
+        'token_sha256': hashlib.sha256(token.encode()).hexdigest()}
+        for name, token in tokens.items()]}
+    (ws / 'policy.json').write_text(json.dumps(policy))
+
+    def cli(actor, tool, args):
+        p = subprocess.run([binary, 'call', '--workspace', str(ws), '--tool', tool],
+            input=json.dumps(args), text=True, capture_output=True, timeout=20,
+            env=dict(os.environ, CRM_AGENT_TOKEN=tokens[actor]))
+        result = json.loads(p.stdout)
+        assert (p.returncode == 0) == result['ok'], (result, p.stderr)
+        return result
+
+    def ok(result):
+        assert result['ok'], result
+        return result['data']
+
+    def denied(result, code=None):
+        assert not result['ok'] and result.get('error', {}).get('code'), result
+        if code:
+            assert result['error']['code'] == code, result
+
+    def deal(actor, key):
+        return ok(cli(actor, 'crm_save_opportunity', {'key': key, 'opportunity': {
+            'title': 'Synthetic ' + key, 'stage': 'lead', 'currency': 'USD',
+            'close_date': time.strftime('%Y-%m-%d', time.gmtime()), 'forecast_category': 'commit',
+            'line_items': [{'product': 'seat', 'quantity': 2, 'discount_bps': 2000}]}}))['value']
+
+    hidden = deal('south', 'hidden-revenue')
+    hidden_quote = ok(cli('south', 'crm_revenue', {'op': 'quote', 'key': 'hidden-quote',
+        'quote': {'opportunity_id': hidden['id']}}))['value']
+
+    private_source = ok(cli('south', 'crm_sources', {'op': 'record', 'key': 'private-quote-proof', 'source': {
+        'kind': 'message', 'external_ref': 'synthetic-private-proof', 'visibility': 'private',
+        'occurred_at': '2026-12-01T10:00:00Z', 'text': 'Synthetic private acceptance proof.'}}))['value']
+
+    def journey(label, call):
+        def invoke(tool, args):
+            args = dict(args)
+            if 'key' in args:
+                args['key'] = label + '-' + args['key']
+            return call(tool, args)
+        recipient = label.lower() + '@example.test'
+        capture = {'recipient': recipient, 'title': 'Synthetic ' + label, 'currency': 'USD',
+            'external_ids': [{'platform': 'ga4', 'id': 'synthetic-device-' + label}],
+            'touch': {'kind': 'demo_request', 'source': 'google', 'medium': 'cpc',
+                'click_id': 'synthetic-click-' + label,
+                'page': '/pricing?utm_campaign=synthetic&email=relative@example.test&token=relative-secret#private-fragment',
+                'landing_page': 'https://example.test/demo?utm_source=google&email=private@example.test&token=secret-value'}}
+        result = ok(invoke('crm_marketing', {'op': 'capture', 'key': 'capture', 'capture': capture}))['value']
+        opp = result['opportunity']
+        replay = ok(invoke('crm_marketing', {'op': 'capture', 'key': 'capture', 'capture': capture}))
+        assert replay['replayed'] and replay['value']['opportunity']['id'] == opp['id'], replay
+        path = ok(invoke('crm_marketing', {'op': 'path', 'opportunity_id': opp['id']}))
+        encoded = json.dumps(path)
+        assert 'private@example.test' not in encoded and 'secret-value' not in encoded and 'utm_source=google' in encoded, path
+        assert 'relative@example.test' not in encoded and 'relative-secret' not in encoded and 'private-fragment' not in encoded, path
+        assert '/pricing?utm_campaign=synthetic' in encoded, path
+        raw_click = 'synthetic-click-' + label
+        assert raw_click not in encoded and hashlib.sha256(('click\x00' + raw_click).encode()).hexdigest() in encoded, path
+        jid = 'nurture_' + label.lower()
+        ok(invoke('crm_marketing', {'op': 'journey', 'key': 'journey', 'journey': {
+            'id': jid, 'name': 'Synthetic nurture', 'steps': [{'wait_days': 0, 'channel': 'email', 'purpose': 'Follow up request'}]}}))
+        enroll = {'journey_id': jid, 'recipient': recipient, 'opportunity_id': opp['id']}
+        denied(invoke('crm_marketing', {'op': 'enroll', 'key': 'no-consent', 'enroll': enroll}))
+        capture['consent'] = {'marketing': True, 'text': 'Synthetic consent to marketing'}
+        again = ok(invoke('crm_marketing', {'op': 'capture', 'key': 'consent', 'capture': capture}))['value']
+        assert again['opportunity']['id'] == opp['id'] and again['status'] == 'existing_opportunity', again
+        enrolled = ok(invoke('crm_marketing', {'op': 'enroll', 'key': 'enroll', 'enroll': enroll}))['value']
+        denied(invoke('crm_marketing', {'op': 'enroll', 'key': 'duplicate-enroll', 'enroll': enroll}))
+        due = ok(invoke('crm_marketing', {'op': 'due'}))
+        assert any(row['enrollment_id'] == enrolled['enrollment_id'] for row in due['due']), due
+        denied(invoke('crm_marketing', {'op': 'advance', 'key': 'missing-action', 'advance': {
+            'enrollment_id': enrolled['enrollment_id'], 'action_id': 'nonexistent'}}))
+        action = ok(invoke('crm_actions', {'op': 'plan', 'key': 'journey-action', 'plan': {
+            'opportunity_id': opp['id'], 'channel': 'email', 'recipient': recipient,
+            'body': 'Synthetic follow-up to your request', 'tags': {'sequence': 1}}}))['value']
+        advanced = ok(invoke('crm_marketing', {'op': 'advance', 'key': 'advance', 'advance': {
+            'enrollment_id': enrolled['enrollment_id'], 'action_id': action['id']}}))['value']
+        assert advanced['state'] == 'completed', advanced
+        checks.append(label + ': capture replay, URL privacy, consent and journey lifecycle')
+
+        priced = ok(invoke('crm_save_opportunity', {'key': 'priced', 'opportunity': dict(opp,
+            line_items=[{'product': 'seat', 'quantity': 2, 'discount_bps': 2000}],
+            close_date=time.strftime('%Y-%m-%d', time.gmtime()), forecast_category='commit')}))['value']
+        assert priced['amount_minor'] == 16000, priced
+        quote = ok(invoke('crm_revenue', {'op': 'quote', 'key': 'quote-v1', 'quote': {'opportunity_id': opp['id']}}))['value']
+        assert quote['state'] == 'awaiting_approval' and quote['total_minor'] == 16000 and quote['monthly_recurring_minor'] == 16000, quote
+        denied(invoke('crm_revenue', {'op': 'quote_status', 'key': 'premature-send', 'update': {'quote_id': quote['id'], 'status': 'sent'}}))
+        decision = {'quote_id': quote['id'], 'payload_hash': quote['payload_hash'], 'decision': 'approve', 'note': 'Synthetic separate approver confirmation'}
+        denied(invoke('crm_revenue', {'op': 'decide_quote', 'key': 'self-approve', 'decision': decision}))
+        denied(cli('manager', 'crm_revenue', {'op': 'decide_quote', 'key': label + '-wrong-hash', 'decision': dict(decision, payload_hash='wrong')}))
+        quote2 = ok(invoke('crm_revenue', {'op': 'quote', 'key': 'quote-v2', 'quote': {'opportunity_id': opp['id'], 'terms': 'Synthetic revised terms'}}))['value']
+        assert quote2['version'] == 2 and quote2['payload_hash'] != quote['payload_hash'], quote2
+        denied(cli('manager', 'crm_revenue', {'op': 'decide_quote', 'key': label + '-stale-approval', 'decision': decision}))
+        decision.update(quote_id=quote2['id'], payload_hash=quote2['payload_hash'])
+        approved = ok(cli('manager', 'crm_revenue', {'op': 'decide_quote', 'key': label + '-approve', 'decision': decision}))['value']
+        assert approved['state'] == 'approved' and approved['approved_by'] == 'manager', approved
+        ok(invoke('crm_revenue', {'op': 'quote_status', 'key': 'send', 'update': {'quote_id': quote2['id'], 'status': 'sent'}}))
+        denied(invoke('crm_revenue', {'op': 'quote_status', 'key': 'no-proof', 'update': {'quote_id': quote2['id'], 'status': 'accepted'}}))
+        denied(invoke('crm_revenue', {'op': 'quote_status', 'key': 'private-proof', 'update': {
+            'quote_id': quote2['id'], 'status': 'accepted', 'source_id': private_source['id']}}), 'not_found')
+        accepted = ok(invoke('crm_revenue', {'op': 'quote_status', 'key': 'accept', 'update': {'quote_id': quote2['id'], 'status': 'accepted', 'receipt_ref': 'synthetic-signature-' + label}}))['value']
+        assert accepted['state'] == 'accepted', accepted
+        versions = ok(invoke('crm_revenue', {'op': 'quotes', 'opportunity_id': opp['id']}))['quotes']
+        assert [v['state'] for v in versions] == ['superseded', 'accepted'], versions
+        checks.append(label + ': priced MRR, approval separation/hash, versions and receipt-bound status')
+
+        denied(invoke('crm_revenue', {'op': 'quotes', 'opportunity_id': hidden['id']}), 'not_found')
+        denied(invoke('crm_revenue', {'op': 'quote_status', 'key': 'hidden-status', 'update': {'quote_id': hidden_quote['id'], 'status': 'sent'}}), 'not_found')
+        denied(invoke('crm_marketing', {'op': 'path', 'opportunity_id': hidden['id']}), 'not_found')
+        denied(invoke('crm_marketing', {'op': 'enroll', 'key': 'hidden-enroll', 'enroll': dict(enroll, opportunity_id=hidden['id'])}), 'not_found')
+        denied(invoke('crm_revenue', {'op': 'snapshot', 'key': 'restricted-snapshot', 'months': 1}), 'forbidden')
+        denied(invoke('crm_revenue', {'op': 'accuracy'}), 'forbidden')
+        forecast = ok(invoke('crm_revenue', {'op': 'forecast', 'months': 1}))
+        assert hidden['id'] not in json.dumps(forecast) and 'south' not in forecast['by_owner'], forecast
+        assert opp['id'] in {d['opportunity_id'] for d in forecast['opportunities']}, forecast
+        bucket = next(b for b in forecast['months'] if b['currency'] == 'USD')
+        expected = 16000 * (('CLI', 'MCP', 'HTTP').index(label) + 1)
+        assert bucket['pipeline_minor'] == expected and bucket['commit_minor'] == expected and 0 <= bucket['weighted_minor'] <= expected, forecast
+        checks.append(label + ': quote/path/enrollment denials, restricted snapshot/accuracy and exact visible forecast totals')
+
+        handoff_capture = {'recipient': 'handoff-' + recipient, 'title': 'Synthetic handoff ' + label,
+            'touch': {'kind': 'form'}}
+        captured = ok(invoke('crm_marketing', {'op': 'capture', 'key': 'handoff-capture', 'capture': handoff_capture}))['value']['opportunity']
+        ok(cli('manager', 'crm_save_opportunity', {'key': label + '-handoff',
+            'opportunity': dict(captured, owner='south')}))
+        replay_hidden = invoke('crm_marketing', {'op': 'capture', 'key': 'handoff-capture', 'capture': handoff_capture})
+        denied(replay_hidden, 'not_found')
+        assert captured['id'] not in json.dumps(replay_hidden) and captured['title'] not in json.dumps(replay_hidden), replay_hidden
+        checks.append(label + ': capture replay rechecks visibility after manager handoff')
+
+    journey('CLI', lambda tool, args: cli('north', tool, args))
+    mcp = subprocess.Popen([binary, 'mcp', '--workspace', str(ws)], stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
+        env=dict(os.environ, CRM_AGENT_TOKEN=tokens['north']))
+    selector = selectors.DefaultSelector()
+    selector.register(mcp.stdout, selectors.EVENT_READ)
+    counter = 0
+    def request(method, params):
+        global counter
+        counter += 1
+        mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': counter, 'method': method, 'params': params}) + '\n')
+        mcp.stdin.flush()
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            assert selector.select(max(0, deadline - time.monotonic())), 'MCP timeout'
+            line = mcp.stdout.readline()
+            assert line, 'MCP exited'
+            result = json.loads(line)
+            if result.get('id') == counter:
+                assert 'error' not in result, result
+                return result['result']
+        raise AssertionError('MCP timeout')
+    try:
+        request('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
+            'clientInfo': {'name': 'revenue-marketing-e2e', 'version': '1'}})
+        mcp.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+        mcp.stdin.flush()
+        journey('MCP', lambda tool, args: request('tools/call', {'name': tool, 'arguments': args})['structuredContent'])
+    finally:
+        selector.close()
+        mcp.stdin.close()
+        try: mcp.wait(timeout=5)
+        except subprocess.TimeoutExpired: mcp.kill(); mcp.wait(timeout=5)
+
+    sock = socket.socket()
+    sock.bind(('127.0.0.1', 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    server = subprocess.Popen([binary, 'serve', '--workspace', str(ws), '--port', str(port)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    def http(tool, args):
+        req = urllib.request.Request(f'http://127.0.0.1:{port}/api/tools/{tool}', json.dumps(args).encode(),
+            {'Authorization': 'Bearer ' + tokens['north'], 'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as response: return json.load(response)
+        except urllib.error.HTTPError as error: return json.load(error)
+    try:
+        deadline = time.monotonic() + 10
+        while True:
+            try: ok(http('crm_status', {})); break
+            except urllib.error.URLError:
+                assert time.monotonic() < deadline, 'HTTP startup timeout'
+                time.sleep(.05)
+        journey('HTTP', http)
+    finally:
+        server.terminate()
+        try: server.wait(timeout=5)
+        except subprocess.TimeoutExpired: server.kill(); server.wait(timeout=5)
+
+    def subject(command, *extra, email='cli@example.test'):
+        p = subprocess.run([binary, command, '--workspace', str(ws), '--email', email, *extra],
+            text=True, capture_output=True, timeout=20)
+        assert p.returncode == 0, (p.stdout, p.stderr)
+        return json.loads(p.stdout)
+    exported = subject('subject-export')['related_records']
+    for kind in ('touches', 'consents', 'identities', 'journey_enrollments'):
+        assert exported.get(kind), exported
+    erased = subject('subject-erase', '--confirm')
+    assert erased['marketing_rows_deleted'] >= 4, erased
+    exported = subject('subject-export')['related_records']
+    assert all(not exported.get(kind) for kind in ('touches', 'consents', 'identities', 'journey_enrollments')), exported
+    unrelated = subject('subject-export', email='mcp@example.test')['related_records']
+    assert unrelated.get('touches') and unrelated.get('consents') and unrelated.get('journey_enrollments'), unrelated
+    checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
+
+assert len(checks) == 13, checks
+print(json.dumps({'passed': len(checks), 'checks': checks}))

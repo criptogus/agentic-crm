@@ -19,8 +19,8 @@ The CRM has no connectors. You read the outside world with your own tools and re
 - Ad spend per platform, campaign and ad for yesterday: `op=spend`.
 - Email opens and clicks: `op=touches`.
 - `op=engagement only_mql=true`: hand MQLs to the SDR.
-- `op=due`: plan each due journey step with `crm_actions op=plan` (tags.sequence = journey
-  id), then `op=advance` with the action_id. Close `must_exit` rows with `exit=true`.
+- `op=due`: plan each due journey step with `crm_actions op=plan` (tags.sequence = the 1-based
+  step number), then `op=advance` with the action_id. Close `must_exit` rows with `exit=true`.
 
 ## Quotes
 1. Put `line_items` on the opportunity (`crm_save_opportunity`).

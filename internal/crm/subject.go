@@ -286,7 +286,7 @@ func SubjectExport(s *Store, c Config, q SubjectSelector) (SubjectReport, error)
 	if e = exportRelated(s, &r, idents, records); e != nil {
 		return r, e
 	}
-	if e = exportMarketing(s, &r, q, ids); e != nil {
+	if e = exportMarketing(s, &r, q, ids, idents); e != nil {
 		return r, e
 	}
 	rows, e = s.DB.Query("SELECT id,actor,tool,record_id,decision,detail,at FROM read_audit ORDER BY id")
@@ -542,7 +542,7 @@ func SubjectErase(s *Store, c Config, q SubjectSelector) (ErasureResult, error) 
 	if e = eraseRelated(tx, ids, idents, records, &res, now); e != nil {
 		return res, e
 	}
-	if e = eraseMarketing(tx, q, ids, &res); e != nil {
+	if e = eraseMarketing(tx, q, ids, idents, &res); e != nil {
 		return res, e
 	}
 	for id := range records {
@@ -804,8 +804,18 @@ func exportRelated(s *Store, r *SubjectReport, idents []string, records map[stri
 }
 
 // Marketing rows are keyed by a hash of the email or phone, or by entity.
-func subjectLeadKeys(q SubjectSelector, ids map[string]bool) []string {
+func subjectLeadKeys(q SubjectSelector, ids map[string]bool, idents []string) []string {
 	keys := []string{}
+	seen := map[string]bool{}
+	for _, ident := range idents {
+		if !ids[ident] {
+			key := recipientKey(ident)
+			if !seen[key] {
+				keys = append(keys, key)
+				seen[key] = true
+			}
+		}
+	}
 	if q.Email != "" {
 		keys = append(keys, recipientKey(q.Email))
 	}
@@ -815,14 +825,22 @@ func subjectLeadKeys(q SubjectSelector, ids map[string]bool) []string {
 	for id := range ids {
 		keys = append(keys, "ent:"+id)
 	}
-	return keys
+	unique := []string{}
+	seen = map[string]bool{}
+	for _, k := range keys {
+		if !seen[k] {
+			unique = append(unique, k)
+			seen[k] = true
+		}
+	}
+	return unique
 }
 
-func exportMarketing(s *Store, r *SubjectReport, q SubjectSelector, ids map[string]bool) error {
+func exportMarketing(s *Store, r *SubjectReport, q SubjectSelector, ids map[string]bool, idents []string) error {
 	if r.RelatedRecords == nil {
 		r.RelatedRecords = map[string][]json.RawMessage{}
 	}
-	for _, k := range subjectLeadKeys(q, ids) {
+	for _, k := range subjectLeadKeys(q, ids, idents) {
 		p, e := leadPath(s.DB, k)
 		if e != nil {
 			return e
@@ -837,6 +855,24 @@ func exportMarketing(s *Store, r *SubjectReport, q SubjectSelector, ids map[stri
 			b, _ := json.Marshal(map[string]any{"marketing": m == 1, "text": text, "at": at})
 			r.RelatedRecords["consents"] = append(r.RelatedRecords["consents"], b)
 		}
+		rows, err := s.DB.Query("SELECT external_key,at FROM identities WHERE lead_key=?", k)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var key, at string
+			if err = rows.Scan(&key, &at); err != nil {
+				rows.Close()
+				return err
+			}
+			b, _ := json.Marshal(map[string]string{"external_key": key, "lead_key": k, "at": at})
+			r.RelatedRecords["identities"] = append(r.RelatedRecords["identities"], b)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
 		ens, e := loadEnrollments(s.DB, "lead_key=?", k)
 		if e != nil {
 			return e
@@ -849,8 +885,8 @@ func exportMarketing(s *Store, r *SubjectReport, q SubjectSelector, ids map[stri
 	return nil
 }
 
-func eraseMarketing(tx *sql.Tx, q SubjectSelector, ids map[string]bool, res *ErasureResult) error {
-	for _, k := range subjectLeadKeys(q, ids) {
+func eraseMarketing(tx *sql.Tx, q SubjectSelector, ids map[string]bool, idents []string, res *ErasureResult) error {
+	for _, k := range subjectLeadKeys(q, ids, idents) {
 		for _, stmt := range []string{"DELETE FROM touches WHERE lead_key=?", "DELETE FROM consents WHERE lead_key=?", "DELETE FROM identities WHERE lead_key=?", "DELETE FROM enrollments WHERE lead_key=?"} {
 			r, e := tx.Exec(stmt, k)
 			if e != nil {

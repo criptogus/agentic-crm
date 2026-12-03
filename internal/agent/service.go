@@ -462,6 +462,15 @@ func (s Service) executeCommand(cmd crm.Command) (crm.CommandResult, *Failure) {
 	if denied := s.authorizeAll(scopes...); denied != nil {
 		return crm.CommandResult{}, denied.Error
 	}
+	if (cmd.QuoteUpdate != nil && cmd.QuoteUpdate.SourceID != "") || (cmd.Capture != nil && cmd.Capture.Consent != nil && cmd.Capture.Consent.SourceID != "") {
+		if denied := s.authorize("sources:read"); denied != nil {
+			return crm.CommandResult{}, denied.Error
+		}
+	}
+	// Snapshots are workspace-wide historical aggregates, not per-agent drafts.
+	if cmd.Snapshot != nil && s.Principal != nil && s.Principal.Visibility != "all" && s.Principal.Visibility != "" {
+		return crm.CommandResult{}, &Failure{Code: "forbidden", Message: "workspace forecast snapshots require all opportunity visibility", Recovery: "Ask an authorized workspace manager to take the snapshot."}
+	}
 	key, keyErr := s.ensureKey(cmd.Key)
 	if keyErr != nil {
 		return crm.CommandResult{}, keyErr
@@ -492,7 +501,7 @@ func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessa
 }
 
 // Tools whose successful calls disclose records; every refusal is audited too.
-var auditedReads = map[string]bool{"crm_learning": true, "crm_contacts": true, "crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true, "crm_actions": true, "crm_tasks": true, "crm_signals": true}
+var auditedReads = map[string]bool{"crm_revenue": true, "crm_marketing": true, "crm_learning": true, "crm_contacts": true, "crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true, "crm_actions": true, "crm_tasks": true, "crm_signals": true}
 
 func (s Service) audit(name string, raw json.RawMessage, r Result) {
 	if s.Store == nil || s.Store.DB == nil {
@@ -1496,6 +1505,10 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			return Result{OK: true, Data: res}
 		}
+		sourceAllowed := func(id string) bool {
+			src, err := s.Store.Source(id)
+			return err == nil && s.canSeeSource(src) && (src.OpportunityID == "" || allow == nil || allow(src.OpportunityID))
+		}
 		quoteVisible := func(id string) bool {
 			q, e := s.Store.Quote(id)
 			return e == nil && (allow == nil || allow(q.OpportunityID))
@@ -1509,7 +1522,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if owner == "me" {
 				owner = s.actor()
 			}
-			v, e := s.Store.Forecast(s.Brain, allow, a.Months, owner, now())
+			v, e := s.Store.Forecast(s.Brain, allow, a.Months, owner, now(), sourceAllowed, s.entityVisible)
 			if e != nil {
 				return invalid(e)
 			}
@@ -1517,6 +1530,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		case "accuracy":
 			if denied := s.authorizeAll("revenue:read", "analytics:read"); denied != nil {
 				return *denied
+			}
+			if allow != nil {
+				return failure("forbidden", "historical forecast accuracy requires all opportunity visibility", "Ask an authorized workspace manager; historical aggregates cannot be filtered by current ownership.")
 			}
 			v, e := s.Store.ForecastAccuracy(allow, now())
 			if e != nil {
@@ -1631,7 +1647,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		}
 		switch firstNonEmpty(a.Op, "engagement") {
 		case "engagement":
-			v, e := s.Store.Engagement(s.Brain, allow, a.OnlyMQL, a.Limit, now())
+			v, e := s.Store.Engagement(s.Brain, allow, a.OnlyMQL, a.Limit, now(), s.entityVisible)
 			if e != nil {
 				return storage(e)
 			}
@@ -1669,7 +1685,10 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if f == nil {
 				return invalid(errors.New("segment_id of a saved segment or an inline filter required"))
 			}
-			v, e := s.Store.RunSegment(s.Brain, allow, *f, now())
+			v, e := s.Store.RunSegment(s.Brain, allow, *f, now(), s.entityVisible, func(id string) bool {
+				src, err := s.Store.Source(id)
+				return err == nil && s.canSeeSource(src) && (src.OpportunityID == "" || allow == nil || allow(src.OpportunityID))
+			})
 			if e != nil {
 				return storage(e)
 			}
@@ -1681,7 +1700,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = map[string]any{"journeys": v}
 		case "due":
-			v, e := s.Store.JourneySteps(allow, now())
+			v, e := s.Store.JourneyStepsWithPolicy(s.Brain, allow, now(), s.entityVisible)
 			if e != nil {
 				return storage(e)
 			}

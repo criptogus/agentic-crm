@@ -55,7 +55,7 @@ Quotas live in `config.json`:
 ```
 
 `op=snapshot` freezes the forecast once per ISO week (run it weekly, for example from
-the crm_manager agent). `op=accuracy` compares the first snapshot of each finished
+the crm_manager agent with all opportunity visibility). `op=accuracy` compares the first snapshot of each finished
 month with what was actually won, so declared commits can be checked.
 
 ## Where each lead came from (attribution)
@@ -70,8 +70,9 @@ month with what was actually won, so declared commits can be checked.
   paid_social, display, organic_search, organic_social, email, referral, direct, other.
 - People are keyed by a hash of the email or phone. Analytics identities (GA client_id,
   Amplitude device_id or user_id, gclid, fbclid) are stored only as hashes.
-- URL query strings are stripped except `utm_*` and click IDs, so emails or tokens in
-  links are never stored.
+- URL query strings are stripped except `utm_*` and hashed click IDs, including in
+  relative URLs. URL credentials and fragments are removed; malformed URLs are dropped.
+  Never place personal data or secrets in URL paths, UTM values or other free-text fields.
 
 ### Capturing a lead from the site
 
@@ -140,10 +141,22 @@ list with `crm_contacts op=check_list` before outreach.
 recorded marketing consent (unless `marketing.require_consent=false`), no opt-out and no
 human takeover. `op=due` lists steps due now and enrollments that must exit (opt-out,
 reply, opportunity won or lost). For each due step the agent plans the message with
-`crm_actions op=plan` (tag `sequence` = journey id) — the normal approval, contact rules
+`crm_actions op=plan` (tag `sequence` = the 1-based step number) — the normal approval, contact rules
 and single dispatch apply — then calls `op=advance` with the `action_id`.
 
 ## Privacy
 
 `crm subject-export` includes touches, consents and journey enrollments;
 `crm subject-erase` deletes them.
+
+### Historical aggregate access
+
+Snapshots and accuracy require all opportunity visibility. Historical aggregates cannot
+be safely filtered using current ownership after handoffs. Snapshot weights exclude
+source-derived and NPS signals, so private evidence cannot enter shared historical
+aggregates; live forecasts use the evidence visible to their caller. Monetary overflow
+is rejected rather than wrapping or silently truncating.
+
+Journey due steps and advancement recheck consent and suppression. Advancing with an
+action requires the same recipient, opportunity and channel. A conflicting analytics
+identity binding is rejected; the CRM does not silently merge people.

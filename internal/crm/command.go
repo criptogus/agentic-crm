@@ -158,6 +158,24 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
 	}
+	// Resolve marketing references through the caller's brain view even on deduplication.
+	var links []Deal
+	if in.Capture != nil {
+		links = append(links, Deal{EntityID: in.Capture.EntityID, ContactIDs: in.Capture.ContactIDs}, Deal{EntityID: in.Capture.Touch.EntityID})
+	}
+	if in.Enroll != nil {
+		links = append(links, Deal{EntityID: in.Enroll.EntityID})
+	}
+	if in.Touches != nil {
+		for _, touch := range in.Touches.Touches {
+			links = append(links, Deal{EntityID: touch.EntityID})
+		}
+	}
+	for _, link := range links {
+		if err := ValidateLink(c, link); err != nil {
+			return result, err
+		}
+	}
 	b, e := json.Marshal(in)
 	if e != nil {
 		return result, e
@@ -166,7 +184,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	// Reads that use the whole store run before the write transaction (single connection).
 	var forecast Forecast
 	if in.Operation == "snapshot_forecast" {
-		if forecast, e = s.Forecast(c, nil, in.Snapshot.Months, "", time.Now().UTC()); e != nil {
+		if forecast, e = s.Forecast(c, nil, in.Snapshot.Months, "", time.Now().UTC(), func(string) bool { return false }, func(string) bool { return false }); e != nil {
 			return result, e
 		}
 	}
@@ -186,7 +204,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	// Replays must not disclose review evidence or preserve cross-team authority
 	// after a handoff. Keep this check inside the same write transaction.
-	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil {
+	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil ||
+		in.Capture != nil || in.Touches != nil || in.Enroll != nil || in.Advance != nil ||
+		in.Quote != nil || in.QuoteDecision != nil || in.QuoteUpdate != nil {
 		if e = checkCommandVisibility(tx, in, access); e != nil {
 			return result, e
 		}
@@ -197,6 +217,20 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if e == nil {
 		if oldHash != hash {
 			return result, ErrKeyReuse
+		}
+		if in.Capture != nil && access != nil && access.canSeeOwner != nil {
+			var prior struct {
+				Opportunity Deal `json:"opportunity"`
+			}
+			if e = json.Unmarshal(cached, &prior); e != nil {
+				return result, e
+			}
+			if prior.Opportunity.ID != "" {
+				current, err := dealFrom(tx, prior.Opportunity.ID)
+				if err != nil || !access.canSeeOwner(current.Owner) {
+					return result, ErrNotVisible
+				}
+			}
 		}
 		if in.NPS != nil {
 			if e = validateNPSReplay(tx, cached, access); e != nil {
@@ -356,7 +390,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		value, e = enrollJourney(tx, c, *in.Enroll, time.Now().UTC())
 		id = "journey:" + in.Enroll.JourneyID
 	case "advance_journey":
-		value, e = advanceJourney(tx, *in.Advance, time.Now().UTC())
+		value, e = advanceJourney(tx, *in.Advance, time.Now().UTC(), c)
 		id = in.Advance.EnrollmentID
 	case "save_quote":
 		var out Quote
