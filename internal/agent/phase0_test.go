@@ -207,3 +207,95 @@ func TestModulesAndSearchFields(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+func TestEventsApplyBrainProjectionWithoutOpportunityRestrictions(t *testing.T) {
+	base := phase0Fixture(t)
+	for _, id := range []string{"native:ana", "native:secret", "native:board", "native:acme", "native:deleted"} {
+		_, err := base.Store.DB.Exec("INSERT INTO command_events(actor,operation,command_key,request_hash,record_id,at) VALUES('owner','save_entity',?,'hash',?,'2026-12-01T00:00:00Z')", id, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader := asAgent(base, allRead(), &BrainProjection{AllowFolders: []string{"people"}, DenyTags: []string{"board"}})
+	result := reader.Call("crm_events", []byte(`{}`))
+	if !result.OK {
+		t.Fatal(result.Error)
+	}
+	events := result.Data.(crm.EventBatch).Events
+	if len(events) != 1 || events[0].RecordID != "native:ana" {
+		t.Fatalf("hidden entities leaked: %+v", events)
+	}
+}
+
+func TestEventsFailClosedForMissingCorruptAndPrivateRecords(t *testing.T) {
+	base := setup(t)
+	for _, record := range []struct{ id, payload string }{
+		{"corrupt", `{`}, {"unlinked", `{"id":"unlinked"}`},
+		{"orphan", `{"id":"orphan","payload":{"opportunity_id":"deleted"}}`},
+	} {
+		if _, err := base.Store.DB.Exec("INSERT INTO actions(id,payload,state) VALUES(?,?,'ready')", record.id, record.payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"corrupt", "unlinked", "orphan", "deleted"} {
+		if _, err := base.Store.DB.Exec("INSERT INTO command_events(actor,operation,command_key,request_hash,record_id,at) VALUES('owner','plan_action',?,'hash',?,'2026-12-01T00:00:00Z')", id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := base.Store.DB.Exec(`INSERT INTO sources(id,external_ref,revision,payload) VALUES('private','private','rev','{"id":"private","visibility":"private","actor":"other"}')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := base.Store.DB.Exec("INSERT INTO command_events(actor,operation,command_key,request_hash,record_id,at) VALUES('other','record_source','private','hash','private','2026-12-01T00:00:00Z')"); err != nil {
+		t.Fatal(err)
+	}
+	reader := asAgent(base, allRead(), nil)
+	result := reader.Call("crm_events", []byte(`{}`))
+	if !result.OK {
+		t.Fatal(result.Error)
+	}
+	if events := result.Data.(crm.EventBatch).Events; len(events) != 0 {
+		t.Fatalf("unresolvable/private records leaked: %+v", events)
+	}
+}
+
+func TestReadAuditTracksReturnedRecordsWithoutContent(t *testing.T) {
+	base := phase0Fixture(t)
+	reader := asAgent(base, allRead(), nil)
+	if r := reader.Call("crm_search", []byte(`{"query":"Ana"}`)); !r.OK {
+		t.Fatal(r.Error)
+	}
+	rows, err := base.Store.ReadAuditLog(crm.AuditFilter{RecordID: "native:ana"})
+	if err != nil || len(rows) != 1 || rows[0].Tool != "crm_search" {
+		t.Fatalf("search disclosure absent: %+v %v", rows, err)
+	}
+	for _, tc := range []struct {
+		tool  string
+		items any
+	}{
+		{"crm_actions", []crm.Action{{ID: "action-a", Input: crm.ActionInput{Body: "PRIVATE-CONTENT"}}}},
+		{"crm_tasks", []crm.Task{{ID: "task-a", Title: "PRIVATE-CONTENT"}}},
+		{"crm_signals", []crm.Signal{{ID: "signal-a"}}},
+	} {
+		reader.audit(tc.tool, []byte(`{"op":"list"}`), Result{OK: true, Data: PageResult{Items: tc.items}})
+		rows, err := base.Store.ReadAuditLog(crm.AuditFilter{Actor: "marketing"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, row := range rows {
+			if row.Tool == tc.tool && row.RecordID != "" {
+				found = true
+			}
+		}
+		encoded, _ := json.Marshal(rows)
+		if !found || strings.Contains(string(encoded), "PRIVATE-CONTENT") {
+			t.Fatalf("incorrect audit: %s", encoded)
+		}
+	}
+	// Metadata with its own ID must never be interpreted as another disclosed record.
+	ids := map[string]bool{}
+	auditRecordIDs(crm.Entity{ID: "entity", Metadata: map[string]any{"id": "PRIVATE-CONTENT"}}, ids)
+	if len(ids) != 1 || !ids["entity"] {
+		t.Fatal(ids)
+	}
+	Service{}.audit("crm_get_entity", []byte(`{}`), failure("forbidden", "denied", ""))
+}
