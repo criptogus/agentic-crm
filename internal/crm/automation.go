@@ -21,6 +21,7 @@ var Playbooks = []Playbook{
 	{"overdue_follow_up", "1", "Open opportunity due date is before today UTC", "Publish a durable signal; agent reconciles canonical tasks and plans a follow-up", "Opportunity closed, due changed, or signal acknowledged"},
 	{"missing_next_action", "1", "Open opportunity has no next action", "Publish a durable signal; agent reasons from a fresh brief", "Next action supplied, opportunity closed, or signal acknowledged"},
 	{"stale_opportunity", "1", "Open opportunity unchanged for 14 days", "Publish a durable signal; agent checks current evidence before updating", "Opportunity updated, closed, or signal acknowledged"},
+	{"date_field_alert", "1", "A schema date field with alert_days_before is within its window (or past) on an open opportunity, e.g. renewal_date, trial_end, proposal_valid_until", "Publish a durable signal named date_field_alert:<field>; agent applies the playbook for that date", "Date moved out of the window, opportunity closed or updated, or signal acknowledged"},
 	{"proposal_review", "1", "Opportunity is at proposal stage", "Publish a durable signal; agent assesses proposal risks and next steps", "Stage changed or signal acknowledged"},
 }
 
@@ -91,6 +92,11 @@ func monitor(tx *sql.Tx, c Config, actor string, in MonitorInput, now time.Time)
 		for _, reason := range r.Reasons {
 			id := digest(fmt.Sprintf("%s:1:%s:%d", reason, d.ID, d.Version))
 			active[id] = Signal{ID: id, Playbook: reason, PlaybookVersion: "1", OpportunityID: d.ID, OpportunityVersion: d.Version, Score: r.Score, State: "open", Created: now.Format(time.RFC3339Nano), Updated: now.Format(time.RFC3339Nano)}
+			ordered = append(ordered, id)
+		}
+		for _, key := range dateAlerts(c.Effective(), d, now) {
+			id := digest(fmt.Sprintf("date_field_alert:%s:1:%s:%d", key, d.ID, d.Version))
+			active[id] = Signal{ID: id, Playbook: "date_field_alert:" + key, PlaybookVersion: "1", OpportunityID: d.ID, OpportunityVersion: d.Version, Score: r.Score + 30, State: "open", Created: now.Format(time.RFC3339Nano), Updated: now.Format(time.RFC3339Nano)}
 			ordered = append(ordered, id)
 		}
 	}

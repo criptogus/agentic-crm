@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/criptogus/agentic-crm/internal/crm"
 )
@@ -146,5 +148,72 @@ func TestLegacyCreateReplaySurvivesOwnerDefaulting(t *testing.T) {
 	r := s.Call("crm_execute_command", raw)
 	if !r.OK || !r.Data.(crm.CommandResult).Replayed || string(r.Data.(crm.CommandResult).Value) != string(original.Value) {
 		t.Fatal("migration broke retry", r.Error)
+	}
+}
+
+func TestWaitEventsWakesOnAnotherAgentsHandoff(t *testing.T) {
+	base := setup(t)
+	sdr, sales := base, base
+	sdr.Principal = &Principal{ID: "sdr", Role: "sdr"}
+	sales.Principal = &Principal{ID: "closer", Role: "sales"}
+	expandRole(sdr.Principal)
+	expandRole(sales.Principal)
+	start := time.Now()
+	done := make(chan Result, 1)
+	go func() {
+		done <- sales.Call("crm_wait_events", []byte(`{"timeout_seconds":10,"operations":["save_opportunity"],"skip_self":true}`))
+	}()
+	time.Sleep(300 * time.Millisecond)
+	if r := sdr.Call("crm_execute_command", []byte(`{"key":"h","operation":"save_opportunity","opportunity":{"title":"Handoff","stage":"qualified","currency":"USD","owner":"closer"}}`)); !r.OK {
+		t.Fatal(r.Error)
+	}
+	r := <-done
+	if !r.OK || time.Since(start) > 5*time.Second {
+		t.Fatal("did not wake promptly", r.Error)
+	}
+	batch := r.Data.(crm.EventBatch)
+	if len(batch.Events) != 1 || batch.Events[0].Actor != "sdr" {
+		t.Fatal(batch)
+	}
+	quiet := sales.Call("crm_wait_events", []byte(`{"after":`+strconv.FormatInt(batch.Cursor, 10)+`,"timeout_seconds":1}`))
+	if !quiet.OK || len(quiet.Data.(crm.EventBatch).Events) != 0 {
+		t.Fatal("timeout should return an empty batch", quiet)
+	}
+	if r := sales.Call("crm_schema", []byte(`{}`)); !r.OK {
+		t.Fatal(r.Error)
+	}
+}
+
+func TestTimelineRequiresEveryContributingReadScope(t *testing.T) {
+	s := setup(t)
+	deal, err := s.Store.Save(crm.Deal{Title: "Timeline fixture", Stage: "lead", Currency: "USD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, _ := json.Marshal(map[string]string{"opportunity_id": deal.ID})
+	scopes := []string{"opportunities:read", "sources:read", "commitments:read", "actions:read"}
+	for _, missing := range scopes {
+		for _, decision := range []string{"deny", "require_approval"} {
+			grants := map[string]string{}
+			for _, scope := range scopes {
+				grants[scope] = "allow"
+			}
+			grants[missing] = decision
+			s.Principal = &Principal{ID: "reader", Scopes: grants}
+			r := s.Call("crm_timeline", args)
+			expected := "forbidden"
+			if decision == "require_approval" {
+				expected = "approval_required"
+			}
+			if r.OK || r.Error == nil || r.Error.Code != expected {
+				t.Fatalf("%s=%s: %+v", missing, decision, r)
+			}
+		}
+	}
+	for _, scope := range scopes {
+		s.Principal.Scopes[scope] = "allow"
+	}
+	if r := s.Call("crm_timeline", args); !r.OK {
+		t.Fatal(r.Error)
 	}
 }

@@ -13,7 +13,7 @@ type Role struct {
 	Description string   `json:"description"`
 }
 
-var readCore = []string{"brain:read", "opportunities:read", "tasks:read", "intelligence:read", "signals:read", "health:read", "commitments:read", "actions:read", "sources:read"}
+var readCore = []string{"brain:read", "opportunities:read", "tasks:read", "intelligence:read", "signals:read", "health:read", "commitments:read", "actions:read", "sources:read", "events:read"}
 
 func with(extra ...string) []string { return append(append([]string{}, readCore...), extra...) }
 

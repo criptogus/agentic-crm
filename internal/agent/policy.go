@@ -20,7 +20,7 @@ type Policy struct {
 	Principals []Principal `json:"principals"`
 }
 
-var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true, "tasks:read": true, "tasks:write": true, "jobs:read": true, "jobs:write": true, "jobs:work": true, "intelligence:read": true, "intelligence:write": true, "analytics:read": true, "automation:write": true, "signals:read": true, "health:read": true, "sources:read": true, "sources:write": true, "commitments:read": true, "commitments:write": true, "actions:read": true, "actions:plan": true, "actions:dispatch": true, "approvals:grant": true, "opportunities:manage": true}
+var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true, "tasks:read": true, "tasks:write": true, "jobs:read": true, "jobs:write": true, "jobs:work": true, "intelligence:read": true, "intelligence:write": true, "analytics:read": true, "automation:write": true, "signals:read": true, "health:read": true, "sources:read": true, "sources:write": true, "commitments:read": true, "commitments:write": true, "actions:read": true, "actions:plan": true, "actions:dispatch": true, "approvals:grant": true, "opportunities:manage": true, "events:read": true}
 
 func LoadPolicy(path string) (*Policy, error) {
 	raw, e := os.ReadFile(path)
@@ -123,6 +123,14 @@ func toolScope(name string) string {
 		return "actions:read"
 	case "crm_fulfillment":
 		return "commitments:read"
+	case "crm_schema":
+		return "health:read"
+	case "crm_wait_events":
+		return "events:read"
+	case "crm_timeline":
+		return "opportunities:read"
+	case "crm_pipeline_history":
+		return "analytics:read"
 	case "crm_roles", "crm_whoami":
 		return "health:read"
 	case "crm_list_tasks":

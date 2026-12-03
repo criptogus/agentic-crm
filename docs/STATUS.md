@@ -1,4 +1,4 @@
-# Implementation status — alpha 0.6
+# Implementation status — alpha 0.7
 
 Primary client: AI agents. Product language: English. Optional browser console:
 inspection/debugging, not a prerequisite for operation.
@@ -33,7 +33,14 @@ opportunity owner with self-or-manager write rule and handoff; per-agent tokens 
 MCP configs from bootstrap; schema v5. The CRM contains no connectors by design:
 ingestion and delivery are performed by the host agent.
 
-Not implemented: hosted GrokBot installation; provider-side receipt verification (receipts are host-reported); approval relay implementation (owner-side, outside the CRM); external brain writer; direct ops_store/vault_tasks
+Alpha 0.7: owner-configured pipelines with open/won/lost stage categories (default
+pipeline preserved), typed custom fields with required/enum/money validation and
+derived categories; account pipelines for post-sale; date-field alert signals;
+filtered event cursor with 30-second long-poll and loopback webhooks delivered by the
+worker; per-opportunity and per-entity timeline; recorded stage transitions with
+dwell-time history; schema v6. Not a forecast; history begins at v6.
+
+Not implemented: forecasting; custom objects beyond opportunity fields; account hierarchy; record merge workflow; import from other CRMs; hosted GrokBot installation; provider-side receipt verification (receipts are host-reported); approval relay implementation (owner-side, outside the CRM); external brain writer; direct ops_store/vault_tasks
 adapter; source indexing; outbound executor; native-file idempotency;
 per-record authorization; model-vendor invocation inside the CRM (reasoning belongs
 to the host; evidence-backed extraction assessments are supported);

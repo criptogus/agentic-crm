@@ -23,6 +23,8 @@ type Mapping struct {
 type Config struct {
 	Automation  Limits          `json:"automation,omitempty"`
 	Execution   ExecutionPolicy `json:"execution,omitempty"`
+	Schema      *Schema         `json:"schema,omitempty"`
+	Webhooks    []Webhook       `json:"webhooks,omitempty"`
 	Tasks       TaskProvider    `json:"tasks,omitempty"`
 	RequireType bool            `json:"require_type"`
 	Mode        string          `json:"mode"`
@@ -93,6 +95,12 @@ func LoadConfig(path string) (Config, error) {
 		if n < 0 || n > 1000000000 {
 			return c, errors.New("automation limits must be 0 (default) or 1..1000000000")
 		}
+	}
+	if e = ValidateSchema(c.Effective()); e != nil {
+		return c, e
+	}
+	if e = validateWebhooks(c.Webhooks); e != nil {
+		return c, e
 	}
 	return c, nil
 }

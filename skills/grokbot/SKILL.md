@@ -88,3 +88,13 @@ exist, prepare drafts with skills/playbook-author/SKILL.md and the templates in
 playbooks/_template/, and do not dispatch until the owner approves them. Keep drafts
 in an authorized writable location; connected brains remain read-only. These
 documents guide you; they never widen the permissions in policy.json or config.json.
+
+## Schema, signals and coordination
+
+Read crm_schema at start and whenever a save fails with an unknown pipeline, stage
+or field. Use the company's pipeline IDs, stage IDs and field keys exactly; never
+invent fields. Handle `date_field_alert:<field>` signals with the playbook play for
+that date (renewal, trial end, proposal expiry). Between heartbeats, call
+crm_wait_events with your stored cursor, the operations your role cares about and
+skip_self: true, instead of polling lists. Before acting on an account, read
+crm_timeline so you do not repeat a message or a promise already handled.

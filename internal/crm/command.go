@@ -146,8 +146,12 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		if e = ValidateLink(c, *in.Opportunity); e != nil {
 			return result, e
 		}
+		checked := *in.Opportunity
+		if e = applySchema(c.Effective(), &checked); e != nil {
+			return result, e
+		}
 		var out Deal
-		out, e = saveDeal(tx, *in.Opportunity)
+		out, e = saveDeal(tx, checked)
 		value = out
 		id = out.ID
 	case "reserve_reasoning":
@@ -255,11 +259,18 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 }
 
 // Events uses an increasing cursor, not offsets, so appends cannot shift pages.
+type eventQuerier interface {
+	Query(string, ...any) (*sql.Rows, error)
+}
+
 func (s *Store) Events(after int64, limit int) ([]Event, error) {
+	return eventsFrom(s.DB, after, limit)
+}
+func eventsFrom(q eventQuerier, after int64, limit int) ([]Event, error) {
 	if after < 0 || limit < 1 || limit > 100 {
 		return nil, fmt.Errorf("after must be nonnegative and limit 1..100")
 	}
-	rows, e := s.DB.Query("SELECT id,actor,operation,command_key,request_hash,record_id,at FROM command_events WHERE id>? ORDER BY id LIMIT ?", after, limit)
+	rows, e := q.Query("SELECT id,actor,operation,command_key,request_hash,record_id,at FROM command_events WHERE id>? ORDER BY id LIMIT ?", after, limit)
 	if e != nil {
 		return nil, e
 	}

@@ -69,7 +69,7 @@ func dealFrom(q snapshotQuery, id string) (Deal, error) {
 	return d, e
 }
 func dealText(d Deal) string {
-	return fmt.Sprintf("Title: %s\nStage: %s\nAmount minor: %d\nCurrency: %s\nNext action: %s\nDue: %s", d.Title, d.Stage, d.Amount, d.Currency, d.NextAction, d.Due)
+	return fmt.Sprintf("Title: %s\nPipeline: %s\nStage: %s\nAmount minor: %d\nCurrency: %s\nNext action: %s\nDue: %s", d.Title, pipelineOf(d), d.Stage, d.Amount, d.Currency, d.NextAction, d.Due)
 }
 
 type Evidence struct {
@@ -96,7 +96,7 @@ type Recommendation struct {
 
 func recommend(d Deal, now time.Time) Recommendation {
 	r := Recommendation{OpportunityID: d.ID, Version: d.Version, Reasons: []string{}, SuggestedAction: "Review current context before choosing the next action."}
-	if d.Stage == "won" || d.Stage == "lost" {
+	if categoryOf(d) != "open" {
 		r.SuggestedAction = "No active follow-up for a closed opportunity."
 		return r
 	}
@@ -127,7 +127,7 @@ func (s *Store) Recommendations() ([]Recommendation, error) {
 	out := []Recommendation{}
 	now := time.Now().UTC()
 	for _, d := range ds {
-		if d.Stage != "won" && d.Stage != "lost" {
+		if categoryOf(d) == "open" {
 			out = append(out, recommend(d, now))
 		}
 	}
@@ -332,16 +332,26 @@ func (s *Store) Analytics() (map[string]any, error) {
 		return nil, e
 	}
 	stages := map[string]int{"lead": 0, "qualified": 0, "proposal": 0, "won": 0, "lost": 0}
+	categories := map[string]int{"open": 0, "won": 0, "lost": 0}
+	pipelines := map[string]map[string]int{}
 	amounts := map[string]CurrencyTotals{}
 	overdue, missing := 0, 0
 	now := time.Now().UTC()
 	for _, d := range ds {
-		stages[d.Stage]++
+		cat := categoryOf(d)
+		if pipelineOf(d) == "default" {
+			stages[d.Stage]++
+		}
+		categories[cat]++
+		if pipelines[pipelineOf(d)] == nil {
+			pipelines[pipelineOf(d)] = map[string]int{}
+		}
+		pipelines[pipelineOf(d)][d.Stage]++
 		a := amounts[d.Currency]
 		target := &a.Open
-		if d.Stage == "won" {
+		if cat == "won" {
 			target = &a.Won
-		} else if d.Stage == "lost" {
+		} else if cat == "lost" {
 			target = &a.Lost
 		}
 		if d.Amount < 0 || d.Amount > math.MaxInt64-*target {
@@ -359,8 +369,8 @@ func (s *Store) Analytics() (map[string]any, error) {
 		}
 	}
 	var winRate *float64
-	if closed := stages["won"] + stages["lost"]; closed > 0 {
-		v := float64(stages["won"]) / float64(closed)
+	if closed := categories["won"] + categories["lost"]; closed > 0 {
+		v := float64(categories["won"]) / float64(closed)
 		winRate = &v
 	}
 	jobs := map[string]int{}
@@ -401,7 +411,7 @@ func (s *Store) Analytics() (map[string]any, error) {
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"as_of": now.Format(time.RFC3339Nano), "basis": "current_state_snapshot; not historical conversion or forecast; multiple reads are not snapshot-isolated", "total_opportunities": len(ds), "stage_counts": stages, "amounts_by_currency": amounts, "closed_win_rate": winRate, "closed_win_rate_denominator": stages["won"] + stages["lost"], "overdue_open": overdue, "missing_next_action_open": missing, "job_states": jobs, "daily_budget_consumption": budgets, "model_usage_basis": "reserved ceilings; actual inference usage is reported by the agent runtime"}, nil
+	return map[string]any{"as_of": now.Format(time.RFC3339Nano), "basis": "current_state_snapshot; not historical conversion or forecast; multiple reads are not snapshot-isolated", "total_opportunities": len(ds), "stage_counts": stages, "category_counts": categories, "pipeline_stage_counts": pipelines, "amounts_by_currency": amounts, "closed_win_rate": winRate, "closed_win_rate_denominator": categories["won"] + categories["lost"], "overdue_open": overdue, "missing_next_action_open": missing, "job_states": jobs, "daily_budget_consumption": budgets, "model_usage_basis": "reserved ceilings; actual inference usage is reported by the agent runtime"}, nil
 }
 
 // Historical assessments may contain source excerpts. Apply the current brain

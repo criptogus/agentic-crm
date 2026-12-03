@@ -19,6 +19,14 @@ Several agents (lead generation, SDR, sales, CRM manager) share one workspace wi
 their own tokens, roles and opportunity ownership; no agent approves its own action.
 [Follow-through and multi-agent guide](docs/FOLLOW-THROUGH.md).
 
+## Any company's pipeline, after the sale too
+
+Owners define pipelines, stages and typed custom fields in `config.json`; agents read
+them with `crm_schema`. Post-sale is just another pipeline, and any date field can
+raise alerts (renewals, trials, proposal validity). Agents coordinate in real time
+with `crm_wait_events` and optional loopback webhooks, and read a full timeline and
+stage history. [Schema, real-time and history](docs/SCHEMA-AND-REALTIME.md).
+
 ## Company playbooks, guardrails and voice
 
 Any agent can author a company's playbook, guardrails and tone of voice with the
@@ -89,6 +97,10 @@ installation still require validation; MCP protocol tests are not proof of that.
 | `crm_list_actions` | Planned messages, approval state, dispatch attempts and receipts |
 | `crm_fulfillment` | On-time rate, overdue promises, unknown outcomes, pending approvals |
 | `crm_roles` / `crm_whoami` | Multi-agent role presets and the caller's effective scopes |
+| `crm_schema` | Owner-configured pipelines, stages (open/won/lost) and typed custom fields |
+| `crm_wait_events` | Wait up to 30 s for new events (handoffs, plans, outcomes) instead of polling |
+| `crm_timeline` | One chronological history per opportunity or account |
+| `crm_pipeline_history` | Entered/exited, days in stage and later wins per stage |
 
 The same contract works without MCP:
 

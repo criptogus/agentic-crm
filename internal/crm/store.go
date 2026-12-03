@@ -19,17 +19,20 @@ var ErrConflict = errors.New("conflict: record changed; reload before retrying")
 
 type Store struct{ DB *sql.DB }
 type Deal struct {
-	ID         string `json:"id,omitempty"`
-	Title      string `json:"title"`
-	EntityID   string `json:"entity_id,omitempty"`
-	Stage      string `json:"stage"`
-	Amount     int64  `json:"amount_minor,omitempty"`
-	Currency   string `json:"currency"`
-	NextAction string `json:"next_action,omitempty"`
-	Due        string `json:"due,omitempty"`
-	Owner      string `json:"owner,omitempty"`
-	Version    int    `json:"version,omitempty"`
-	Updated    string `json:"updated_at,omitempty"`
+	ID         string         `json:"id,omitempty"`
+	Title      string         `json:"title"`
+	EntityID   string         `json:"entity_id,omitempty"`
+	Pipeline   string         `json:"pipeline,omitempty" jsonschema:"Pipeline ID from crm_schema; default when omitted"`
+	Stage      string         `json:"stage"`
+	Category   string         `json:"category,omitempty" jsonschema:"Derived from the stage (open, won, lost); ignored on input"`
+	Fields     map[string]any `json:"fields,omitempty" jsonschema:"Custom field values keyed by crm_schema field key"`
+	Amount     int64          `json:"amount_minor,omitempty"`
+	Currency   string         `json:"currency"`
+	NextAction string         `json:"next_action,omitempty"`
+	Due        string         `json:"due,omitempty"`
+	Owner      string         `json:"owner,omitempty"`
+	Version    int            `json:"version,omitempty"`
+	Updated    string         `json:"updated_at,omitempty"`
 }
 type Draft struct {
 	ID        string `json:"id,omitempty"`
@@ -84,6 +87,14 @@ func (s *Store) Deals() ([]Deal, error) {
 	return out, r.Err()
 }
 func (s *Store) Save(d Deal) (Deal, error) {
+	return s.SaveWith(Config{}.Effective(), d)
+}
+
+// SaveWith validates against an owner schema; the category is always derived.
+func (s *Store) SaveWith(schema Schema, d Deal) (Deal, error) {
+	if e := applySchema(schema, &d); e != nil {
+		return d, e
+	}
 	tx, e := s.DB.Begin()
 	if e != nil {
 		return d, e
@@ -102,10 +113,10 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	if strings.TrimSpace(d.Title) == "" || len(d.Title) > 300 {
 		return d, errors.New("title required, max 300 characters")
 	}
-	switch d.Stage {
-	case "lead", "qualified", "proposal", "won", "lost":
-	default:
-		return d, errors.New("invalid stage")
+	if d.Category == "" {
+		if e := applySchema(Config{}.Effective(), &d); e != nil {
+			return d, e
+		}
 	}
 	if d.Amount < 0 {
 		return d, errors.New("amount must not be negative")
@@ -131,6 +142,12 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	d.Updated = time.Now().UTC().Format(time.RFC3339Nano)
 	b, _ := json.Marshal(d)
 	var e error
+	from, fromPipeline := "", ""
+	if !fresh {
+		if prev, pe := dealFrom(tx, d.ID); pe == nil {
+			from, fromPipeline = prev.Stage, pipelineOf(prev)
+		}
+	}
 	if fresh {
 		_, e = tx.Exec("INSERT INTO deals VALUES(?,?,?)", d.ID, string(b), d.Version)
 	} else {
@@ -150,7 +167,10 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	if e != nil {
 		return d, e
 	}
-	return d, nil
+	if fresh || from != d.Stage || fromPipeline != pipelineOf(d) {
+		_, e = tx.Exec("INSERT INTO stage_history(deal_id,pipeline,from_stage,to_stage,category,at) VALUES(?,?,?,?,?,?)", d.ID, pipelineOf(d), from, d.Stage, d.Category, d.Updated)
+	}
+	return d, e
 }
 func (s *Store) Drafts() ([]Draft, error) {
 	out := []Draft{}
@@ -266,7 +286,7 @@ func migrate(db *sql.DB) error {
 	if e = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); e != nil {
 		return e
 	}
-	if version > 5 {
+	if version > 6 {
 		return fmt.Errorf("unsupported database schema %d", version)
 	}
 	_, e = conn.ExecContext(context.Background(), `
@@ -288,7 +308,10 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,external_ref TEXT NOT NULL,revision TEXT NOT NULL,payload BLOB NOT NULL,UNIQUE(external_ref,revision));
  CREATE TABLE IF NOT EXISTS commitments(id TEXT PRIMARY KEY,dedupe TEXT NOT NULL UNIQUE,payload BLOB NOT NULL,state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS actions(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL);
- PRAGMA user_version=5;`)
+ CREATE TABLE IF NOT EXISTS stage_history(id INTEGER PRIMARY KEY,deal_id TEXT NOT NULL,pipeline TEXT NOT NULL,from_stage TEXT NOT NULL,to_stage TEXT NOT NULL,category TEXT NOT NULL,at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS stage_history_deal ON stage_history(deal_id,id);
+ CREATE TABLE IF NOT EXISTS webhook_cursors(url TEXT PRIMARY KEY,after INTEGER NOT NULL);
+ PRAGMA user_version=6;`)
 	if e != nil {
 		return e
 	}
