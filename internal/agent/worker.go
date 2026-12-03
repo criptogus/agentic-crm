@@ -102,3 +102,18 @@ func (s Service) Readiness() map[string]any {
 	_ = s.Store.DB.QueryRow("SELECT at FROM worker_status ORDER BY at DESC LIMIT 1").Scan(&workerAt)
 	return map[string]any{"core_ready": s.Store.DB.Ping() == nil, "brain_available": brainErr == nil, "entity_count": len(scan.Entities), "brain_diagnostic_count": len(scan.Issues), "tasks_available": taskErr == nil, "task_count": len(tasks), "task_provider": s.Brain.TaskMode(), "intelligence": "active; inference supplied by agent runtime", "analytics": "active", "proactive_playbooks": "active", "background_worker_last_cycle": workerAt, "authenticated_principal": s.Principal != nil, "outbound_execution": false, "runtime_connection": "this call confirms transport only; host model and credentials are managed by GrokBot"}
 }
+
+// ScheduledBackup applies the same scope as crm_run_backup before filesystem access.
+func (s Service) ScheduledBackup(now time.Time) Result {
+	if s.Brain.Backup == nil || s.Brain.Backup.IntervalHours == 0 {
+		return Result{OK: true}
+	}
+	if denied := s.authorize("backups:run"); denied != nil {
+		return *denied
+	}
+	m, err := crm.DueBackup(s.Store, s.Brain, now)
+	if err != nil {
+		return failure("operation_failed", "Scheduled backup failed: "+err.Error(), "Check the backup configuration and destination, then retry.")
+	}
+	return Result{OK: true, Data: m}
+}

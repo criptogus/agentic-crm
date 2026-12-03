@@ -25,7 +25,7 @@ func backupWorkspace(t *testing.T) (string, *Store, Config, string) {
 	raw, _ := os.ReadFile(filepath.Join(ws, "config.json"))
 	var cfg map[string]any
 	json.Unmarshal(raw, &cfg)
-	cfg["backup"] = map[string]any{"dir": "backups", "recipients": []string{recipient}, "interval_hours": 24, "keep_daily": 2, "keep_weekly": 1, "keep_monthly": 1}
+	cfg["backup"] = map[string]any{"dir": t.TempDir(), "recipients": []string{recipient}, "interval_hours": 24, "keep_daily": 2, "keep_weekly": 1, "keep_monthly": 1}
 	raw, _ = json.Marshal(cfg)
 	os.WriteFile(filepath.Join(ws, "config.json"), raw, 0600)
 	c, e := LoadConfig(filepath.Join(ws, "config.json"))

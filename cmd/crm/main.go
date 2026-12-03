@@ -121,10 +121,13 @@ func run() error {
 		svc := agent.Service{Store: s, Brain: c, Principal: principal}
 		for {
 			result := svc.Cycle(agent.CycleInput{MaxJobs: *maxJobs})
-			if m, err := crm.DueBackup(s, c, time.Now().UTC()); err != nil {
-				fmt.Fprintln(os.Stderr, "backup:", err)
-			} else if m != nil {
-				fmt.Fprintln(os.Stderr, "backup created:", m.File)
+			if result.OK {
+				backup := svc.ScheduledBackup(time.Now().UTC())
+				if !backup.OK {
+					result = backup
+				} else if m, ok := backup.Data.(*crm.Manifest); ok && m != nil {
+					fmt.Fprintln(os.Stderr, "backup created:", m.File)
+				}
 			}
 			if len(c.Webhooks) > 0 {
 				if _, err := s.DeliverWebhooks(c, &http.Client{Timeout: 5 * time.Second}); err != nil {

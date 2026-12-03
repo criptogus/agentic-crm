@@ -94,7 +94,7 @@ if args.backup_dir:
                      'private_key_file': str(key_file) if key_file else 'kept by owner',
                      'owner_action': 'Move the private key file to a password manager or offline storage and delete it here; without it no backup can be restored.' if key_file else 'Keep the private key off this machine.'}
 # The original all-scope 'grokbot' identity stays for backwards compatibility.
-legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','events:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch']
+legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','events:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch','backups:read','backups:write','backups:run']
 tokens_dir = root/'tokens';tokens_dir.mkdir(mode=0o700)
 principals = []
 for agent_id, role in agents:

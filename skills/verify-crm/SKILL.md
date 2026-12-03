@@ -47,3 +47,10 @@ Cover same-person and team access, cross-team denial, private source visibility,
 transactional command guards, handoff replay with current scopes, scoreboard scope
 denial, filtered history and corrupt-storage fail-closed behavior through real
 CLI/MCP/HTTP transports. Keep production sources read-only.
+
+Backup changes must run scripts/e2e_backups.py through the batch verifier. Cover
+bootstrap's generated default token and MCP configuration, CLI/MCP/HTTP backup,
+status and upload receipts, restore roundtrip, wrong keys, tampering and absent
+manifests. Preserve unique concurrent publications, safe manifest rotation paths,
+worker backup scope denial/approval, denied-cycle isolation and nonzero backup
+failure exits. Use disposable synthetic workspaces and keep owner keys private.

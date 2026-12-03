@@ -93,3 +93,28 @@ Backups are point-in-time; changes after the last backup are lost on restore. Re
 retention and deletion are up to the storage provider; the CRM only rotates the local
 folder. Old backups keep data that was later erased in the live CRM until they
 rotate out; set retention consistent with the customer's privacy obligations.
+
+## Validation and recovery guarantees
+
+Every archive has a unique timestamp/random filename and is published without
+replacing an existing archive. The sidecar is required: verification rejects
+missing or malformed metadata, size/hash mismatches, missing CRM files, unsupported
+schema versions, unsafe archive entries and incomplete encrypted streams. Restore
+validates in a private staging directory before publishing the workspace. Native
+brain roots are rewritten to the restored `brain/` directory, including custom roots.
+
+This release verifies schema v8 backups and limits archives to 4 GiB per file,
+8 GiB total tar stream and 100,000 files. Creation rejects backups exceeding these
+restore limits. External brains remain excluded and need their own backup strategy.
+
+Retention and due scheduling consider only regular backup files whose manifest,
+checksum and workspace ledger agree. Unrecognized, malformed or corrupted files
+are left untouched and do not defer a new scheduled backup. The backup directory
+must be outside the workspace. Scheduled creation requires `backups:run`; denial
+and approval-required policies cannot be bypassed by the worker. A failed worker
+cycle never triggers a scheduled backup.
+
+Use `python3 scripts/verify.py` to exercise the complete suite, including actual
+CLI/MCP/HTTP backup journeys, restore failures, unique concurrent archives, forged
+manifests, scoped worker behavior and bootstrap's generated GrokBot connection.
+These are synthetic local tests; they do not prove a cloud provider uploaded a file.
