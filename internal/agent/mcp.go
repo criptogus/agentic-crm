@@ -40,7 +40,7 @@ func jsonResource(uri string, payload any) (*mcp.ReadResourceResult, error) {
 func NewMCP(s Service) *mcp.Server {
 	s = s.withView()
 	call := Caller(s.CallContext)
-	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.14.0-alpha"}, &mcp.ServerOptions{
+	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.15.0-alpha"}, &mcp.ServerOptions{
 		Instructions: mcpInstructions,
 	})
 
@@ -144,7 +144,7 @@ func registerTools(server *mcp.Server, call Caller, on func(string) bool) {
 		register[ContactsInput](server, call, "crm_contacts", "Responsible outbound: read contact rules (op=rules), check a prospect list before outreach (op=check_list: opted_out, customer, open_opportunity, recently_contacted, ok), record an opt-out (op=optout) or a human takeover/release (op=takeover). Opt-outs and takeovers block every agent.")
 	}
 	if on("learning") {
-		register[LearningInput](server, call, "crm_learning", "Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).")
+		register[LearningInput](server, call, "crm_learning", "Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).")
 	}
 }
 

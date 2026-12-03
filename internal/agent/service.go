@@ -167,7 +167,11 @@ type ContactsInput struct {
 }
 
 type LearningInput struct {
-	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, review, benchmark, coach, weekly"`
+	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly"`
+	NPS           *crm.NPSInput        `json:"nps,omitempty"`
+	GroupBy       string               `json:"group_by,omitempty" jsonschema:"nps: product, owner or month"`
+	Customer      string               `json:"customer,omitempty" jsonschema:"offers: entity ID (or opportunity:<id>) to get offers for one customer"`
+	MinSupport    int                  `json:"min_support,omitempty" jsonschema:"offers: minimum customers who bought both products (default 5)"`
 	Key           string               `json:"key,omitempty"`
 	Days          int                  `json:"days,omitempty" jsonschema:"messages: look-back days (default 90)"`
 	Segment       string               `json:"segment,omitempty"`
@@ -265,6 +269,7 @@ var CommandScopes = map[string][]string{
 	"assign_variant":       {"learning:write"},
 	"decide_experiment":    {"learning:write"},
 	"save_review":          {"learning:write", "sources:read"},
+	"record_nps":           {"learning:write"},
 }
 
 var CommandNames = []string{
@@ -275,7 +280,7 @@ var CommandNames = []string{
 	"plan_action", "claim_action", "activate_action", "retry_action", "cancel_action",
 	"grant_approval", "begin_dispatch", "record_outcome",
 	"record_backup_upload",
-	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review",
+	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps",
 }
 
 func failure(code, message, recovery string) Result {
@@ -1321,6 +1326,17 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if !a.AuditAll && s.Principal != nil {
 				filtered := make([]crm.Event, 0, len(v.Events))
 				for _, ev := range v.Events {
+					if ev.Operation == "record_nps" {
+						visible, err := s.Store.NPSRecordVisible(ev.RecordID, allow, s.entityVisible, func(id string) bool {
+							src, err := s.Store.Source(id)
+							return err == nil && s.canSeeSource(src) && (src.OpportunityID == "" || allow == nil || allow(src.OpportunityID))
+						})
+						if err != nil || !visible {
+							continue
+						}
+						filtered = append(filtered, ev)
+						continue
+					}
 					if !s.eventVisible(ev, allow) {
 						continue
 					}
@@ -1431,6 +1447,10 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			return Result{OK: true, Data: res}
 		}
+		sourceAllowed := func(id string) bool {
+			src, err := s.Store.Source(id)
+			return err == nil && s.canSeeSource(src) && (src.OpportunityID == "" || allow == nil || allow(src.OpportunityID))
+		}
 		read := func() *Result { return s.authorize("learning:read") }
 		op := firstNonEmpty(a.Op, "messages")
 		switch op {
@@ -1454,6 +1474,24 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return invalid(errors.New("decide payload required"))
 			}
 			return cmd("decide_experiment", crm.Command{Decide: a.Decide})
+		case "record_nps":
+			if a.NPS == nil {
+				return invalid(errors.New("nps payload required"))
+			}
+			if a.NPS.SourceID != "" {
+				if denied := s.authorize("sources:read"); denied != nil {
+					return *denied
+				}
+			}
+			if a.NPS.Score <= 6 && (s.Brain.NPS.DetractorTakeover == nil || *s.Brain.NPS.DetractorTakeover) {
+				if denied := s.authorize("contacts:write"); denied != nil {
+					return *denied
+				}
+			}
+			if a.NPS.OpportunityID != "" && allow != nil && !allow(a.NPS.OpportunityID) {
+				return failure("not_found", "opportunity not found or not visible to you", "Use opportunities you can see.")
+			}
+			return cmd("record_nps", crm.Command{NPS: a.NPS})
 		case "review":
 			if a.Review == nil {
 				return invalid(errors.New("review payload required"))
@@ -1504,6 +1542,36 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return invalid(e)
 			}
 			data = v
+		case "win_score":
+			if a.OpportunityID != "" && allow != nil && !allow(a.OpportunityID) {
+				return failure("not_found", "opportunity not found or not visible to you", "Use opportunities you can see.")
+			}
+			v, e := s.Store.WinScores(s.Brain, allow, a.OpportunityID, now(), sourceAllowed, s.entityVisible)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		case "offers":
+			v, e := s.Store.Offers(s.Brain, allow, a.Customer, a.MinSupport, s.entityVisible, sourceAllowed)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		case "nps":
+			if a.GroupBy != "" && a.GroupBy != "product" && a.GroupBy != "owner" && a.GroupBy != "month" {
+				return invalid(errors.New("group_by must be product, owner or month"))
+			}
+			v, e := s.Store.NPSReport(allow, a.Days, a.GroupBy, s.entityVisible, sourceAllowed)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		case "nps_due":
+			v, e := s.Store.SurveysDue(s.Brain, allow, now(), s.entityVisible, sourceAllowed)
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"due": v, "instruction": "Send the survey with your own channel within contact rules; record each answer with op=record_nps."}
 		case "benchmark":
 			v, e := s.Store.ConversationBenchmark(s.Brain, allow, s.canSeeSource)
 			if e != nil {
@@ -1526,7 +1594,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		default:
-			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, review, benchmark, coach or weekly"))
+			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach or weekly"))
 		}
 
 	case "crm_backups":

@@ -803,6 +803,7 @@ func subjectLearningRows(q interface {
 	Query(string, ...any) (*sql.Rows, error)
 }, idents []string, records map[string]bool) ([]subjectLearningRow, error) {
 	tables := []struct{ name, projection string }{
+		{"nps", "json_object('id',id,'entity_id',entity_id,'opportunity_id',opportunity_id,'recipient_key',recipient_key,'product',product,'score',score,'source_id',source_id,'actor',actor,'at',at)"},
 		{"conversation_reviews", "payload"},
 		{"responses", "json_object('id',id,'action_id',action_id,'recipient_key',recipient_key,'kind',kind,'source_id',source_id,'actor',actor,'at',at)"},
 		{"experiment_assignments", "json_object('experiment_id',experiment_id,'contact_key',contact_key,'variant',variant)"},

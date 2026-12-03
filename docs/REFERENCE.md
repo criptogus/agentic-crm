@@ -1019,18 +1019,22 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 
 ## crm_learning
 
-Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
+Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `assign` | null object |  |
 | `attributes` | object | fit: lead attributes (e.g. segment, size, region, role) |
+| `customer` | string | offers: entity ID (or opportunity:<id>) to get offers for one customer |
 | `days` | integer | messages: look-back days (default 90) |
 | `decide` | null object |  |
 | `experiment` | null object |  |
 | `experiment_id` | string |  |
+| `group_by` | string | nps: product, owner or month |
 | `key` | string |  |
-| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, review, benchmark, coach, weekly |
+| `min_support` | integer | offers: minimum customers who bought both products (default 5) |
+| `nps` | null object |  |
+| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly |
 | `opportunity_id` | string |  |
 | `response` | null object |  |
 | `review` | null object |  |
@@ -1069,6 +1073,10 @@ Learn what converts: message performance by tag and timing (messages), record re
       },
       "description": "fit: lead attributes (e.g. segment, size, region, role)",
       "type": "object"
+    },
+    "customer": {
+      "description": "offers: entity ID (or opportunity:\u003cid\u003e) to get offers for one customer",
+      "type": "string"
     },
     "days": {
       "description": "messages: look-back days (default 90)",
@@ -1141,11 +1149,58 @@ Learn what converts: message performance by tag and timing (messages), record re
     "experiment_id": {
       "type": "string"
     },
+    "group_by": {
+      "description": "nps: product, owner or month",
+      "type": "string"
+    },
     "key": {
       "type": "string"
     },
+    "min_support": {
+      "description": "offers: minimum customers who bought both products (default 5)",
+      "type": "integer"
+    },
+    "nps": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "RFC3339; default now",
+          "type": "string"
+        },
+        "entity_id": {
+          "type": "string"
+        },
+        "opportunity_id": {
+          "description": "The purchase being rated",
+          "type": "string"
+        },
+        "product": {
+          "type": "string"
+        },
+        "recipient": {
+          "description": "Who answered (email, phone or handle)",
+          "type": "string"
+        },
+        "score": {
+          "description": "0..10",
+          "type": "integer"
+        },
+        "source_id": {
+          "description": "Recorded answer, including any comment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recipient",
+        "score"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "op": {
-      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, review, benchmark, coach, weekly",
+      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly",
       "type": "string"
     },
     "opportunity_id": {
@@ -1515,6 +1570,16 @@ Create or update an opportunity with optimistic version check, contact_ids, cust
         "pipeline": {
           "description": "Pipeline ID from crm_status; default when omitted",
           "type": "string"
+        },
+        "products": {
+          "description": "Product IDs from the catalog (config.json products) this opportunity sells",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         },
         "stage": {
           "type": "string"
@@ -1912,3 +1977,4 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `assign_variant` | learning:write |
 | `decide_experiment` | learning:write |
 | `save_review` | learning:write, sources:read |
+| `record_nps` | learning:write |

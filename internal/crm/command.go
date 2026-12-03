@@ -43,6 +43,7 @@ type Command struct {
 	Assign      *AssignInput            `json:"assign,omitempty"`
 	Decide      *DecideInput            `json:"decide,omitempty"`
 	Review      *ReviewInput            `json:"review,omitempty"`
+	NPS         *NPSInput               `json:"nps,omitempty"`
 }
 
 type CommandResult struct {
@@ -95,7 +96,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		in.Source != nil, in.Commitments != nil, in.Resolve != nil,
 		in.Action != nil, in.Claim != nil, in.Activate != nil, in.Retry != nil, in.Cancel != nil,
 		in.Grant != nil, in.Dispatch != nil, in.Outcome != nil, in.Upload != nil,
-		in.OptOut != nil, in.Takeover != nil, in.Response != nil, in.Experiment != nil, in.Assign != nil, in.Decide != nil, in.Review != nil,
+		in.OptOut != nil, in.Takeover != nil, in.Response != nil, in.Experiment != nil, in.Assign != nil, in.Decide != nil, in.Review != nil, in.NPS != nil,
 	} {
 		if present {
 			count++
@@ -128,6 +129,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		"assign_variant":       in.Assign != nil,
 		"decide_experiment":    in.Decide != nil,
 		"save_review":          in.Review != nil,
+		"record_nps":           in.NPS != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
@@ -146,6 +148,11 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if _, e = tx.Exec("UPDATE commands SET key=key WHERE 0"); e != nil {
 		return result, e
 	}
+	if in.NPS != nil {
+		if e = validateNPSTarget(tx, c, *in.NPS, access, time.Now().UTC()); e != nil {
+			return result, e
+		}
+	}
 	// Replays must not disclose review evidence or preserve cross-team authority
 	// after a handoff. Keep this check inside the same write transaction.
 	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil {
@@ -159,6 +166,11 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if e == nil {
 		if oldHash != hash {
 			return result, ErrKeyReuse
+		}
+		if in.NPS != nil {
+			if e = validateNPSReplay(tx, cached, access); e != nil {
+				return result, e
+			}
 		}
 		if in.Operation == "begin_dispatch" {
 			var prior DispatchResult
@@ -232,6 +244,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		if e = applySchema(c.Effective(), &checked); e != nil {
 			return result, e
 		}
+		if e = c.checkProducts(checked.Products); e != nil {
+			return result, e
+		}
 		var out Deal
 		out, e = saveDeal(tx, checked)
 		value, id = out, out.ID
@@ -271,6 +286,11 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		var out Experiment
 		out, e = decideExperiment(tx, in.Decide.ExperimentID, in.Decide.Winner, in.Decide.Stop, time.Now().UTC())
 		value, id = out, out.ID
+	case "record_nps":
+		value, e = recordNPS(tx, c, actor, *in.NPS, time.Now().UTC())
+		if e == nil {
+			id, _ = value.(map[string]any)["id"].(string)
+		}
 	case "save_review":
 		var out Review
 		out, e = saveReview(tx, c, actor, *in.Review, time.Now().UTC())

@@ -129,3 +129,12 @@
 - `language: pt-BR` translates agent recovery guidance; codes stay in English.
 - Tests for `cmd/crm`; opt-in volume test (100k notes, 50k opportunities).
 - Brain cache no longer resets above 25k notes (cached scans 6x faster on large brains).
+
+## 0.15.0-alpha
+
+- `crm_learning op=win_score`: chance of winning per open deal from stage conversion and
+  signals that separated wins from losses, with likelihood ratios and Brier score.
+- Product catalog (`products`), `Deal.products`, `op=offers` next best offer from co-purchase
+  rules with timing, detractor and open-deal blocks, promoter boost.
+- NPS: `record_nps` (detractors hand open deals to a human), `nps` report with margins,
+  `nps_due` survey list (`nps` config). Schema v12.

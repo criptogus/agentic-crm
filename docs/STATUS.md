@@ -1,4 +1,4 @@
-# Status — alpha 0.14
+# Status — alpha 0.15
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -15,7 +15,8 @@ what is planned is in the [PRD](PRD.md).
 | Privacy | Access levels, confidential scope, per-agent brain projections, read audit, LGPD export/erase, isolated mode | [PRIVACY-AND-ISOLATION](PRIVACY-AND-ISOLATION.md) |
 | Adoption | Import with suggested schema, shadow divergence report, coexistence shim, release binaries | [ADOPTION](ADOPTION.md) |
 | Outbound | Contact hours, caps, spacing, opt-outs, human takeover, list checks | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
-| Learning | Message performance, A/B tests, ICP and fit, conversation reviews, benchmark, coaching, weekly report | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
+| Learning | Message performance, A/B tests, ICP and fit, win likelihood per open deal, conversation reviews, benchmark, coaching, weekly report | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
+| Customers | Product catalog, next best offer from co-purchases, NPS surveys due, answers, detractor takeover, NPS reports | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
 | Operations | Encrypted rotated backups, verify/restore, doctor, modules, pt-BR recovery guidance | [BACKUPS](BACKUPS.md) |
 
 ## Measured performance
@@ -39,4 +40,5 @@ Figures depend on hardware and fixture contents. Rerun on the deployment host.
   agents away from the files.
 - Not a hosted multi-tenant service; plain HTTP only on loopback.
 - Learning findings are associations within your own data and need minimum samples.
-- No forecasting, account hierarchy or record-merge workflow yet.
+- Win scores are heuristic estimates, not calibrated forecasts. No account hierarchy
+  or record-merge workflow yet.
