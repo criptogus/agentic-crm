@@ -41,3 +41,16 @@
 - Pipeline analytics, transparent next-action ranking and four proactive playbooks.
 - Durable signal queue, acknowledgments, condition resolution and background worker.
 - Real-process bootstrap/worker/intelligence/MCP E2E coverage; transactional schema v4.
+
+## 0.6.0-alpha
+
+- Follow-through: `record_source`, `save_commitments`, `resolve_commitment`, `plan_action`,
+  `grant_approval`, `begin_dispatch`, `record_outcome`; tools `crm_list_sources`,
+  `crm_get_source`, `crm_list_commitments`, `crm_list_actions`, `crm_fulfillment`.
+- Exact-quote evidence for commitments against agent-recorded sources; cross-agent dedupe.
+- Payload-bound approvals with expiry, no self-approval, configurable auto-approve channels.
+- Single dispatch with tokens; unknown outcomes block resending until reconciled.
+- Delivered receipts fulfil linked commitments; on-time rate and attention list.
+- Multi-agent: role presets, `crm_roles`, `crm_whoami`, opportunity `owner`, handoff and
+  `opportunities:manage`; bootstrap `--agents id:role,...` issues per-agent tokens and MCP configs.
+- Schema v5. The CRM still sends nothing and contains no connectors.

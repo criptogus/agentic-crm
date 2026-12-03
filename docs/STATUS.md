@@ -1,4 +1,4 @@
-# Implementation status — alpha 0.5
+# Implementation status — alpha 0.6
 
 Primary client: AI agents. Product language: English. Optional browser console:
 inspection/debugging, not a prerequisite for operation.
@@ -20,7 +20,20 @@ acknowledgments; workspace-wide daily reservation/job/signal budgets;
 background worker and heartbeat; bootstrap with generated MCP config and private
 credentials; optional English console; JSON export; fixtures, verification skill and CI.
 
-Not implemented: hosted GrokBot installation; external brain writer; direct ops_store/vault_tasks
+Alpha 0.6 (follow-through and multi-agent): agent-recorded sources with SHA-256
+revisions and dedupe; commitments (us/them, due, confidence) whose quotes must match
+recorded sources, opportunities or entities, deduplicated across agents; manual
+resolution with evidence; planned actions with payload hashes; owner-configurable
+auto-approve channels and approval expiry; approvals bound to the exact payload and
+refused to the planning agent; single-attempt dispatch tokens; delivered/failed/unknown
+outcomes with receipts, unknown locked until reconciled; automatic commitment
+fulfillment from delivered receipts; fulfillment report with on-time rate and an
+attention list; role presets (lead_gen, sdr, sales, crm_manager, approver, worker);
+opportunity owner with self-or-manager write rule and handoff; per-agent tokens and
+MCP configs from bootstrap; schema v5. The CRM contains no connectors by design:
+ingestion and delivery are performed by the host agent.
+
+Not implemented: hosted GrokBot installation; provider-side receipt verification (receipts are host-reported); approval relay implementation (owner-side, outside the CRM); external brain writer; direct ops_store/vault_tasks
 adapter; source indexing; outbound executor; approval grants; native-file idempotency;
 per-record authorization; model-vendor invocation inside the CRM (reasoning belongs
 to the host; evidence-backed extraction assessments are supported);

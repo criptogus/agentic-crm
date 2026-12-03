@@ -16,6 +16,7 @@ parser.add_argument('--brain-config', help='Existing approved brain configuratio
 parser.add_argument('--native-tasks', action='store_true', help='Explicitly own tasks here when the connected brain has no task system')
 parser.add_argument('--binary', help='Use an already-built CRM binary, otherwise build from this checkout')
 parser.add_argument('--worker-interval', default='60s', help='Background polling interval, 1s..1h')
+parser.add_argument('--agents', default='', help='Extra GrokBot agents as id:role pairs, e.g. sdr:sdr,closer:sales,leads:lead_gen,ops:crm_manager. An approver and a worker identity are added automatically.')
 parser.add_argument('--no-worker', action='store_true', help='Install without starting the worker (diagnostics only)')
 args = parser.parse_args()
 repo = pathlib.Path(__file__).resolve().parents[1]
@@ -51,15 +52,36 @@ binary.chmod(0o700)
 subprocess.run([str(binary), 'init', '--workspace', str(root)], check=True)
 if connected_config is not None:
     (root/'config.json').write_text(json.dumps(connected_config, indent=2))
-token = secrets.token_urlsafe(32)
-token_path = root/'grokbot.token';token_path.write_text(token);token_path.chmod(0o600)
-scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read']
-policy = {'principals':[{'id':'grokbot','token_sha256':hashlib.sha256(token.encode()).hexdigest(),'scopes':{scope:'allow' for scope in scopes}}]}
+ROLES = {'lead_gen','sdr','sales','crm_manager','approver','worker'}
+# The original all-scope 'grokbot' identity stays for backwards compatibility.
+legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch']
+agents = [('grokbot', None)]
+for pair in [x for x in args.agents.split(',') if x.strip()]:
+    agent_id, _, role = pair.strip().partition(':')
+    if not agent_id or role not in ROLES or agent_id in ('grokbot','local-owner','approver','worker') or agent_id in [a for a,_ in agents]:
+        raise SystemExit(f'Invalid agent {pair!r}: use id:role with role in {sorted(ROLES)}')
+    agents.append((agent_id, role))
+agents += [('approver','approver'),('worker','worker')]
+tokens_dir = root/'tokens';tokens_dir.mkdir(mode=0o700)
+principals = []
+for agent_id, role in agents:
+    token = secrets.token_urlsafe(32)
+    path = root/'grokbot.token' if agent_id == 'grokbot' else tokens_dir/f'{agent_id}.token'
+    path.write_text(token);path.chmod(0o600)
+    principal = {'id':agent_id,'token_sha256':hashlib.sha256(token.encode()).hexdigest(),'scopes':{}}
+    if role: principal['role'] = role
+    else: principal['scopes'] = {scope:'allow' for scope in legacy_scopes}
+    principals.append(principal)
+policy = {'principals':principals}
 (root/'policy.json').write_text(json.dumps(policy, indent=2));(root/'policy.json').chmod(0o600)
 launcher = repo/'scripts/launch.py'
 launch = [sys.executable,str(launcher),'--workspace',str(root)]
 mcp = {'mcpServers':{'agentic-crm':{'command':sys.executable,'args':[str(launcher),'--workspace',str(root),'mcp']}}}
 (root/'mcp.json').write_text(json.dumps(mcp, indent=2));(root/'mcp.json').chmod(0o600)
+for agent_id, role in agents[1:]:
+    if role in ('approver','worker'): continue
+    cfg = {'mcpServers':{'agentic-crm':{'command':sys.executable,'args':[str(launcher),'--workspace',str(root),'--agent',agent_id,'mcp']}}}
+    out = tokens_dir/f'{agent_id}.mcp.json';out.write_text(json.dumps(cfg, indent=2));out.chmod(0o600)
 def call(name):
     process = subprocess.run(launch+['call','--tool',name],input='{}',capture_output=True,text=True,timeout=30)
     if process.returncode:
@@ -71,7 +93,7 @@ if not (ready['core_ready'] and ready['brain_available'] and ready['tasks_availa
 worker = None
 if not args.no_worker:
     log = open(root/'worker.log', 'a');os.chmod(root/'worker.log',0o600)
-    worker = subprocess.Popen(launch+['work','--interval',args.worker_interval,'--max-jobs','5'],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
+    worker = subprocess.Popen([sys.executable,str(launcher),'--workspace',str(root),'--agent','worker','work','--interval',args.worker_interval,'--max-jobs','5'],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
     log.close()
     try:
         deadline=time.monotonic()+15
@@ -88,6 +110,6 @@ if not args.no_worker:
         if worker.poll() is None:worker.terminate();worker.wait(timeout=10)
         raise
     (root/'worker.pid').write_text(str(worker.pid)+'\n')
-report={'repository':'https://github.com/criptogus/agentic-crm','workspace':str(root),'mcp_config':str(root/'mcp.json'),'worker_started':worker is not None,'readiness':ready,'host_next_step':'Register mcp.json and follow skills/grokbot/SKILL.md; the host supplies reasoning and its own model credentials.'}
+report={'repository':'https://github.com/criptogus/agentic-crm','workspace':str(root),'mcp_config':str(root/'mcp.json'),'worker_started':worker is not None,'readiness':ready,'agents':{a:(r or 'legacy-all-scopes') for a,r in agents},'agent_mcp_configs':str(tokens_dir),'approver_token':str(tokens_dir/'approver.token'),'host_next_step':'Register mcp.json and follow skills/grokbot/SKILL.md; the host supplies reasoning and its own model credentials.'}
 (root/'setup-report.json').write_text(json.dumps(report,indent=2));(root/'setup-report.json').chmod(0o600)
 print(json.dumps(report,indent=2))
