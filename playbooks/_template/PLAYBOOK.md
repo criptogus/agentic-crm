@@ -44,7 +44,8 @@ applies_to_roles: [lead_gen, sdr, sales, crm_manager]
 docs/SCHEMA-AND-REALTIME.md). Propose the pipeline and custom fields here; agents
 cannot change the schema themselves. Use an `account` pipeline for post-sale.*
 
-*Map to CRM stages. Criteria must be observable in recorded sources or fields.*
+*Read `crm://schema`; replace the example stages below with configured stages.
+Criteria must be observable in recorded sources or fields.*
 
 | CRM stage | Our name | Entry criteria | Exit criteria | Owner role | Max days before stale |
 |---|---|---|---|---|---|
@@ -64,7 +65,7 @@ yes/no question with the evidence that answers it>
 | ID | Trigger | Role | Action | Channel | Timing | Stop condition | Metric |
 |---|---|---|---|---|---|---|---|
 | P1 first-touch | New lead matching ICP | sdr | Personalized intro citing one trigger event | email | within 1 business day | reply, opt-out, or 3 touches | reply rate |
-| P2 meeting follow-up | Meeting source recorded | owner | record_source → save_commitments → recap message | email | same day | recap delivered | on-time rate |
+| P2 meeting follow-up | Meeting source recorded | owner | crm_sources (record) → crm_commitments (save) → recap message | email | same day | recap delivered | on-time rate |
 | P3 our commitment due | Commitment (us) due in ≤2 days | owner | Plan the promised deliverable | per commitment | before due | commitment fulfilled | on-time rate |
 | P4 their commitment due | Commitment (them) overdue | owner | Polite reminder with the quoted promise | <channel> | due + 2 days | done, or 2 reminders | — |
 | P5 stale | No change past stage max days | crm_manager | Review, reassign or close as lost with reason | — | weekly | updated or closed | stale count |
@@ -90,10 +91,10 @@ yes/no question with the evidence that answers it>
 
 | Metric | Source in CRM | Target (hypothesis until measured) |
 |---|---|---|
-| On-time commitment rate | crm_fulfillment.on_time_rate | |
-| Overdue commitments (ours) | crm_fulfillment.by_owner.us.overdue | 0 |
-| Stage conversion | crm_analytics / opportunities | |
-| Unknown outcomes left > 24h | crm_fulfillment.attention | 0 |
+| On-time commitment rate | crm_reports (kind: fulfillment).on_time_rate | |
+| Overdue commitments (ours) | crm_reports (kind: fulfillment).by_owner.us.overdue | 0 |
+| Stage conversion | crm_reports (kind: analytics) / opportunities | |
+| Unknown outcomes left > 24h | crm_reports (kind: fulfillment).attention | 0 |
 
 ## 8. Open questions
 
