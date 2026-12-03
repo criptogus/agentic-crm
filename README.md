@@ -1,7 +1,7 @@
 # Agentic CRM
 
 **A CRM that AI agents operate, and that proves what was promised got done.**
-One Go binary + SQLite, self-hosted, Apache-2.0, alpha `0.15`. Works with any MCP
+One Go binary + SQLite, self-hosted, Apache-2.0, alpha `0.16`. Works with any MCP
 client: GrokBot, Claude Code, Codex and others ([adapters](adapters/README.md)).
 
 - **Follow-through with proof** — promises from meetings become commitments backed by
@@ -13,6 +13,9 @@ client: GrokBot, Claude Code, Codex and others ([adapters](adapters/README.md)).
   send time; list checks, A/B tests, ideal customer profile and conversation coaching.
 - **Know where to focus** — chance of winning each open deal, next best offer for
   existing customers and NPS with automatic human follow-up for detractors.
+- **Revenue and marketing** — line items, quotes with discount approval, weighted
+  forecast with commit, quotas and accuracy; lead capture with consent, where each lead
+  came from (channel, campaign, ad) from your analytics, ROAS, MQL scoring and journeys.
 - **No connectors inside.** Your agent reads meetings and sends messages with its own
   tools; the CRM keeps state, evidence and rules.
 
@@ -62,6 +65,7 @@ Finer control (scopes, person/team visibility, brain projections) lives in
 | Privacy, LGPD, isolated mode | [PRIVACY-AND-ISOLATION](docs/PRIVACY-AND-ISOLATION.md) |
 | Import, shadow mode, coexistence | [ADOPTION](docs/ADOPTION.md) |
 | Outbound rules and learning | [OUTBOUND-AND-LEARNING](docs/OUTBOUND-AND-LEARNING.md) |
+| Forecast, quotes, attribution, journeys | [REVENUE-AND-MARKETING](docs/REVENUE-AND-MARKETING.md) |
 | Encrypted backups | [BACKUPS](docs/BACKUPS.md) |
 | Every tool, op and scope | [REFERENCE](docs/REFERENCE.md) (generated) |
 | What exists today | [STATUS](docs/STATUS.md) · [CHANGELOG](CHANGELOG.md) |

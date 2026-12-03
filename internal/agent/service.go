@@ -166,6 +166,37 @@ type ContactsInput struct {
 	Takeover *crm.TakeoverInput `json:"takeover,omitempty"`
 }
 
+type RevenueInput struct {
+	Op            string                  `json:"op,omitempty" jsonschema:"forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes"`
+	Key           string                  `json:"key,omitempty"`
+	Months        int                     `json:"months,omitempty" jsonschema:"forecast/snapshot: current month plus the next ones (default 3, max 12)"`
+	Owner         string                  `json:"owner,omitempty" jsonschema:"forecast: one owner (me = yourself)"`
+	OpportunityID string                  `json:"opportunity_id,omitempty" jsonschema:"quotes: only this opportunity"`
+	Quote         *crm.QuoteInput         `json:"quote,omitempty"`
+	Decision      *crm.QuoteApprovalInput `json:"decision,omitempty"`
+	Update        *crm.QuoteUpdateInput   `json:"update,omitempty"`
+}
+
+type MarketingInput struct {
+	Op            string             `json:"op,omitempty" jsonschema:"engagement (default), capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance"`
+	Key           string             `json:"key,omitempty"`
+	Capture       *crm.CaptureInput  `json:"capture,omitempty"`
+	Touches       []crm.Touch        `json:"touches,omitempty"`
+	Spend         []crm.SpendRow     `json:"spend,omitempty"`
+	Model         string             `json:"model,omitempty" jsonschema:"attribution: first (default), last or linear"`
+	GroupBy       string             `json:"group_by,omitempty" jsonschema:"attribution: channel (default), source, campaign, ad or landing_page"`
+	Days          int                `json:"days,omitempty" jsonschema:"attribution: look-back days (default 180)"`
+	OpportunityID string             `json:"opportunity_id,omitempty" jsonschema:"path: every touch that led to this opportunity"`
+	OnlyMQL       bool               `json:"only_mql,omitempty"`
+	Limit         int                `json:"limit,omitempty"`
+	Segment       *crm.SavedSegment  `json:"segment,omitempty"`
+	SegmentID     string             `json:"segment_id,omitempty"`
+	Filter        *crm.SegmentFilter `json:"filter,omitempty" jsonschema:"segment_run: inline filter instead of segment_id"`
+	Journey       *crm.Journey       `json:"journey,omitempty"`
+	Enroll        *crm.EnrollInput   `json:"enroll,omitempty"`
+	Advance       *crm.AdvanceInput  `json:"advance,omitempty"`
+}
+
 type LearningInput struct {
 	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly"`
 	NPS           *crm.NPSInput        `json:"nps,omitempty"`
@@ -240,6 +271,8 @@ var Names = []string{
 	"crm_backups",
 	"crm_contacts",
 	"crm_learning",
+	"crm_revenue",
+	"crm_marketing",
 }
 
 var CommandScopes = map[string][]string{
@@ -270,6 +303,17 @@ var CommandScopes = map[string][]string{
 	"decide_experiment":    {"learning:write"},
 	"save_review":          {"learning:write", "sources:read"},
 	"record_nps":           {"learning:write"},
+	"capture_lead":         {"marketing:write", "opportunities:write"},
+	"record_touches":       {"marketing:write"},
+	"record_spend":         {"marketing:write"},
+	"save_segment":         {"marketing:write"},
+	"save_journey":         {"marketing:write"},
+	"enroll_journey":       {"marketing:write", "contacts:read"},
+	"advance_journey":      {"marketing:write", "actions:read"},
+	"save_quote":           {"revenue:write", "opportunities:read"},
+	"decide_quote":         {"approvals:grant", "revenue:read"},
+	"update_quote":         {"revenue:write"},
+	"snapshot_forecast":    {"revenue:write", "analytics:read"},
 }
 
 var CommandNames = []string{
@@ -281,6 +325,8 @@ var CommandNames = []string{
 	"grant_approval", "begin_dispatch", "record_outcome",
 	"record_backup_upload",
 	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps",
+	"capture_lead", "record_touches", "record_spend", "save_segment", "save_journey", "enroll_journey", "advance_journey",
+	"save_quote", "decide_quote", "update_quote", "snapshot_forecast",
 }
 
 func failure(code, message, recovery string) Result {
@@ -358,6 +404,8 @@ func mapStorageError(e error) *Failure {
 	switch {
 	case errors.Is(e, crm.ErrContactRule):
 		return &Failure{Code: "contact_rule", Message: e.Error(), Retryable: true, Recovery: "Do not send now. Schedule within allowed hours or after the spacing period (scheduled_for), or ask the owner."}
+	case errors.Is(e, crm.ErrNoConsent):
+		return &Failure{Code: "no_consent", Message: e.Error(), Recovery: "Only enroll people who gave marketing consent (record it with crm_marketing op=capture consent.marketing=true), or answer them one-to-one."}
 	case errors.Is(e, crm.ErrOptedOut):
 		return &Failure{Code: "opted_out", Message: e.Error(), Recovery: "Never contact this recipient again on any channel. Remove them from your lists."}
 	case errors.Is(e, crm.ErrTakeover):
@@ -414,6 +462,15 @@ func (s Service) executeCommand(cmd crm.Command) (crm.CommandResult, *Failure) {
 	if denied := s.authorizeAll(scopes...); denied != nil {
 		return crm.CommandResult{}, denied.Error
 	}
+	if (cmd.QuoteUpdate != nil && cmd.QuoteUpdate.SourceID != "") || (cmd.Capture != nil && cmd.Capture.Consent != nil && cmd.Capture.Consent.SourceID != "") {
+		if denied := s.authorize("sources:read"); denied != nil {
+			return crm.CommandResult{}, denied.Error
+		}
+	}
+	// Snapshots are workspace-wide historical aggregates, not per-agent drafts.
+	if cmd.Snapshot != nil && s.Principal != nil && s.Principal.Visibility != "all" && s.Principal.Visibility != "" {
+		return crm.CommandResult{}, &Failure{Code: "forbidden", Message: "workspace forecast snapshots require all opportunity visibility", Recovery: "Ask an authorized workspace manager to take the snapshot."}
+	}
 	key, keyErr := s.ensureKey(cmd.Key)
 	if keyErr != nil {
 		return crm.CommandResult{}, keyErr
@@ -444,7 +501,7 @@ func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessa
 }
 
 // Tools whose successful calls disclose records; every refusal is audited too.
-var auditedReads = map[string]bool{"crm_learning": true, "crm_contacts": true, "crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true, "crm_actions": true, "crm_tasks": true, "crm_signals": true}
+var auditedReads = map[string]bool{"crm_revenue": true, "crm_marketing": true, "crm_learning": true, "crm_contacts": true, "crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true, "crm_actions": true, "crm_tasks": true, "crm_signals": true}
 
 func (s Service) audit(name string, raw json.RawMessage, r Result) {
 	if s.Store == nil || s.Store.DB == nil {
@@ -502,7 +559,7 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) {
 }
 
 // Tools owned by optional modules (config.json modules).
-var toolModule = map[string]string{"crm_contacts": "outbound", "crm_learning": "learning", "crm_insights": "intelligence", "crm_signals": "intelligence", "crm_actions": "outbound", "crm_tasks": "tasks", "crm_backups": "backups", "crm_reports": "reports"}
+var toolModule = map[string]string{"crm_contacts": "outbound", "crm_learning": "learning", "crm_insights": "intelligence", "crm_signals": "intelligence", "crm_actions": "outbound", "crm_tasks": "tasks", "crm_backups": "backups", "crm_reports": "reports", "crm_revenue": "revenue", "crm_marketing": "marketing"}
 
 func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Result {
 	if m := toolModule[name]; m != "" && !s.Brain.ModuleOn(m) {
@@ -1430,6 +1487,228 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			return invalid(errors.New("op must be rules, check_list, optout or takeover"))
 		}
 
+	case "crm_revenue":
+		var a RevenueInput
+		if e := decode(raw, &a); e != nil {
+			return invalid(e)
+		}
+		allow, err := s.visibleOpportunities()
+		if err != nil {
+			return storage(err)
+		}
+		hidden := failure("not_found", "opportunity not found or not visible to you", "Use opportunities you can see.")
+		cmd := func(op string, c crm.Command) Result {
+			c.Key, c.Operation = a.Key, op
+			res, f := s.executeCommand(c)
+			if f != nil {
+				return Result{Error: f}
+			}
+			return Result{OK: true, Data: res}
+		}
+		sourceAllowed := func(id string) bool {
+			src, err := s.Store.Source(id)
+			return err == nil && s.canSeeSource(src) && (src.OpportunityID == "" || allow == nil || allow(src.OpportunityID))
+		}
+		quoteVisible := func(id string) bool {
+			q, e := s.Store.Quote(id)
+			return e == nil && (allow == nil || allow(q.OpportunityID))
+		}
+		switch firstNonEmpty(a.Op, "forecast") {
+		case "forecast":
+			if denied := s.authorize("revenue:read"); denied != nil {
+				return *denied
+			}
+			owner := a.Owner
+			if owner == "me" {
+				owner = s.actor()
+			}
+			v, e := s.Store.Forecast(s.Brain, allow, a.Months, owner, now(), sourceAllowed, s.entityVisible)
+			if e != nil {
+				return invalid(e)
+			}
+			data = v
+		case "accuracy":
+			if denied := s.authorizeAll("revenue:read", "analytics:read"); denied != nil {
+				return *denied
+			}
+			if allow != nil {
+				return failure("forbidden", "historical forecast accuracy requires all opportunity visibility", "Ask an authorized workspace manager; historical aggregates cannot be filtered by current ownership.")
+			}
+			v, e := s.Store.ForecastAccuracy(allow, now())
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"months": v, "basis": "First weekly snapshot of each finished month versus closed-won revenue. Take snapshots weekly with op=snapshot."}
+		case "snapshot":
+			return cmd("snapshot_forecast", crm.Command{Snapshot: &crm.SnapshotInput{Months: a.Months}})
+		case "quote":
+			if a.Quote == nil {
+				return invalid(errors.New("quote payload required"))
+			}
+			if allow != nil && !allow(a.Quote.OpportunityID) {
+				return hidden
+			}
+			return cmd("save_quote", crm.Command{Quote: a.Quote})
+		case "decide_quote":
+			if a.Decision == nil {
+				return invalid(errors.New("decision payload required"))
+			}
+			if !quoteVisible(a.Decision.QuoteID) {
+				return hidden
+			}
+			return cmd("decide_quote", crm.Command{QuoteDecision: a.Decision})
+		case "quote_status":
+			if a.Update == nil {
+				return invalid(errors.New("update payload required"))
+			}
+			if !quoteVisible(a.Update.QuoteID) {
+				return hidden
+			}
+			return cmd("update_quote", crm.Command{QuoteUpdate: a.Update})
+		case "quotes":
+			if denied := s.authorize("revenue:read"); denied != nil {
+				return *denied
+			}
+			if a.OpportunityID != "" && allow != nil && !allow(a.OpportunityID) {
+				return hidden
+			}
+			v, e := s.Store.Quotes(allow, a.OpportunityID)
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"quotes": v}
+		default:
+			return invalid(errors.New("op must be forecast, accuracy, snapshot, quote, decide_quote, quote_status or quotes"))
+		}
+
+	case "crm_marketing":
+		var a MarketingInput
+		if e := decode(raw, &a); e != nil {
+			return invalid(e)
+		}
+		allow, err := s.visibleOpportunities()
+		if err != nil {
+			return storage(err)
+		}
+		hidden := failure("not_found", "opportunity not found or not visible to you", "Use opportunities you can see.")
+		cmd := func(op string, c crm.Command) Result {
+			c.Key, c.Operation = a.Key, op
+			res, f := s.executeCommand(c)
+			if f != nil {
+				return Result{Error: f}
+			}
+			return Result{OK: true, Data: res}
+		}
+		read := func() *Result { return s.authorize("marketing:read") }
+		switch firstNonEmpty(a.Op, "engagement") {
+		case "capture":
+			if a.Capture == nil {
+				return invalid(errors.New("capture payload required"))
+			}
+			return cmd("capture_lead", crm.Command{Capture: a.Capture})
+		case "touches":
+			for _, t := range a.Touches {
+				if t.OpportunityID != "" && allow != nil && !allow(t.OpportunityID) {
+					return hidden
+				}
+			}
+			return cmd("record_touches", crm.Command{Touches: &crm.TouchesInput{Touches: a.Touches}})
+		case "spend":
+			return cmd("record_spend", crm.Command{Spend: &crm.SpendInput{Rows: a.Spend}})
+		case "segment":
+			if a.Segment == nil {
+				return invalid(errors.New("segment payload required"))
+			}
+			return cmd("save_segment", crm.Command{Segment: a.Segment})
+		case "journey":
+			if a.Journey == nil {
+				return invalid(errors.New("journey payload required"))
+			}
+			return cmd("save_journey", crm.Command{Journey: a.Journey})
+		case "enroll":
+			if a.Enroll == nil {
+				return invalid(errors.New("enroll payload required"))
+			}
+			if a.Enroll.OpportunityID != "" && allow != nil && !allow(a.Enroll.OpportunityID) {
+				return hidden
+			}
+			return cmd("enroll_journey", crm.Command{Enroll: a.Enroll})
+		case "advance":
+			if a.Advance == nil {
+				return invalid(errors.New("advance payload required"))
+			}
+			if opp, e := s.Store.EnrollmentOpportunity(a.Advance.EnrollmentID); e == nil && opp != "" && allow != nil && !allow(opp) {
+				return hidden
+			}
+			return cmd("advance_journey", crm.Command{Advance: a.Advance})
+		}
+		if denied := read(); denied != nil {
+			return *denied
+		}
+		switch firstNonEmpty(a.Op, "engagement") {
+		case "engagement":
+			v, e := s.Store.Engagement(s.Brain, allow, a.OnlyMQL, a.Limit, now(), s.entityVisible)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		case "attribution":
+			v, e := s.Store.Attribution(allow, a.Model, a.GroupBy, a.Days, now())
+			if e != nil {
+				return invalid(e)
+			}
+			data = v
+		case "path":
+			if a.OpportunityID == "" || (allow != nil && !allow(a.OpportunityID)) {
+				return hidden
+			}
+			v, e := s.Store.OpportunityPath(a.OpportunityID)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		case "segments":
+			v, e := s.Store.Segments()
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"segments": v}
+		case "segment_run":
+			f := a.Filter
+			if f == nil {
+				for _, g := range mustSegments(s.Store) {
+					if g.ID == a.SegmentID {
+						f = &g.Filter
+					}
+				}
+			}
+			if f == nil {
+				return invalid(errors.New("segment_id of a saved segment or an inline filter required"))
+			}
+			v, e := s.Store.RunSegment(s.Brain, allow, *f, now(), s.entityVisible, func(id string) bool {
+				src, err := s.Store.Source(id)
+				return err == nil && s.canSeeSource(src) && (src.OpportunityID == "" || allow == nil || allow(src.OpportunityID))
+			})
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"members": v, "count": len(v), "instruction": "Check the list with crm_contacts op=check_list before any outreach."}
+		case "journeys":
+			v, e := s.Store.Journeys()
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"journeys": v}
+		case "due":
+			v, e := s.Store.JourneyStepsWithPolicy(s.Brain, allow, now(), s.entityVisible)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
+		default:
+			return invalid(errors.New("op must be engagement, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due or advance"))
+		}
+
 	case "crm_learning":
 		var a LearningInput
 		if e := decode(raw, &a); e != nil {
@@ -1679,6 +1958,11 @@ func visibilityOf(p *Principal) string {
 }
 
 func now() time.Time { return time.Now().UTC() }
+
+func mustSegments(st *crm.Store) []crm.SavedSegment {
+	v, _ := st.Segments()
+	return v
+}
 
 func (s Service) enabledTools() []string {
 	out := []string{}

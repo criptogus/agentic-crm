@@ -61,9 +61,93 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		}
 		return checkDeal(src.OpportunityID)
 	}
+	// Implicit recipient/analytics links must obey the same opportunity boundary.
+	checkTouch := func(touch Touch) error {
+		if err := checkDeal(touch.OpportunityID); err != nil {
+			return err
+		}
+		lead, err := leadKeyFor(tx, touch)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query("SELECT DISTINCT opportunity_id FROM touches WHERE lead_key=? AND opportunity_id!=''", lead)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for rows.Next() {
+			var linked string
+			if err = rows.Scan(&linked); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, linked)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
+		for _, linked := range ids {
+			if err = checkDeal(linked); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	id := ""
 	evidence := []Evidence{}
 	switch {
+	case in.Capture != nil:
+		id = in.Capture.Touch.OpportunityID
+		if in.Capture.Consent != nil {
+			if err := checkLearningSource(in.Capture.Consent.SourceID); err != nil {
+				return err
+			}
+		}
+	case in.Touches != nil:
+		for _, touch := range in.Touches.Touches {
+			if err := checkTouch(touch); err != nil {
+				return err
+			}
+		}
+	case in.Enroll != nil:
+		id = in.Enroll.OpportunityID
+		if err := checkTouch(Touch{Recipient: in.Enroll.Recipient, OpportunityID: id, EntityID: in.Enroll.EntityID}); err != nil {
+			return err
+		}
+	case in.Advance != nil:
+		enrollments, err := loadEnrollments(tx, "id=?", in.Advance.EnrollmentID)
+		if err != nil || len(enrollments) != 1 {
+			return ErrNotVisible
+		}
+		id = enrollments[0].opp
+		if in.Advance.ActionID != "" {
+			action, err := actionFrom(tx, in.Advance.ActionID)
+			if err != nil {
+				return ErrNotVisible
+			}
+			if err = checkDeal(action.Input.OpportunityID); err != nil {
+				return err
+			}
+		}
+	case in.Quote != nil:
+		id = in.Quote.OpportunityID
+	case in.QuoteDecision != nil:
+		quote, err := quoteFrom(tx, in.QuoteDecision.QuoteID)
+		if err != nil {
+			return ErrNotVisible
+		}
+		id = quote.OpportunityID
+	case in.QuoteUpdate != nil:
+		quote, err := quoteFrom(tx, in.QuoteUpdate.QuoteID)
+		if err != nil {
+			return ErrNotVisible
+		}
+		id = quote.OpportunityID
+		if err := checkLearningSource(in.QuoteUpdate.SourceID); err != nil {
+			return err
+		}
 	case in.NPS != nil:
 		id = in.NPS.OpportunityID
 		if e := checkSource(in.NPS.SourceID); e != nil {

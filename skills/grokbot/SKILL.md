@@ -73,3 +73,8 @@ For prospecting and outbound, follow skills/outbound-operator/SKILL.md: check li
 with crm_contacts before contacting anyone, tag every planned message, record every
 response, let the CRM assign experiment variants, and read crm_learning op=weekly
 before proposing playbook changes. Contact-rule refusals mean schedule, not retry.
+
+## Marketing and revenue
+
+For site leads, analytics and ad data, journeys, quotes and the forecast, follow
+skills/marketing-revenue-operator/SKILL.md (guide: docs/REVENUE-AND-MARKETING.md).

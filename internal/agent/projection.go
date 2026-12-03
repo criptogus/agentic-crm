@@ -160,6 +160,23 @@ func auditRecordIDs(value any, ids map[string]bool) {
 		add(v.Entity.ID)
 	case crm.Entity:
 		add(v.ID)
+	case crm.Quote:
+		add(v.ID)
+		add(v.OpportunityID)
+	case crm.Forecast:
+		auditRecordIDs(v.Opportunities, ids)
+		auditRecordIDs(v.Unscheduled, ids)
+	case crm.ForecastLine:
+		add(v.OpportunityID)
+	case crm.SegmentMember:
+		add(v.OpportunityID)
+		add(v.EntityID)
+	case crm.DueStep:
+		add(v.EnrollmentID)
+		add(v.OpportunityID)
+		add(v.EntityID)
+	case crm.LeadScore:
+		add(v.OpportunityID)
 	case crm.Deal:
 		add(v.ID)
 	case crm.Source:

@@ -61,7 +61,7 @@ func validateAccess(a AccessPolicy) error {
 	return nil
 }
 
-var KnownModules = []string{"intelligence", "outbound", "tasks", "backups", "reports", "learning"}
+var KnownModules = []string{"intelligence", "outbound", "tasks", "backups", "reports", "learning", "revenue", "marketing"}
 
 // ModuleOn reports whether an optional module is enabled (default on).
 func (c Config) ModuleOn(name string) bool {

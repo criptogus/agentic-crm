@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the actual JSON CLI and stdio MCP binary (18 tools + 3 resources) in a synthetic workspace."""
+"""Exercise the actual JSON CLI and stdio MCP binary (20 tools + 3 resources) in a synthetic workspace."""
 import hashlib, json, os, pathlib, selectors, subprocess, sys, time
 
 binary, workspace = sys.argv[1:]
@@ -13,7 +13,7 @@ def cli(tool, args):
 
 status = cli('crm_status', {})
 cap = status['capabilities']
-assert cap['primary_client'] == 'ai_agent' and not cap['outbound_execution'] and len(cap["tools"]) == 18
+assert cap['primary_client'] == 'ai_agent' and not cap['outbound_execution'] and len(cap["tools"]) == 20
 
 entity = cli('crm_save_entity', {'key': 'e1', 'entity': {'kind': 'person', 'name': 'Alex Example', 'metadata': {'email': 'alex@example.test'}}})['value']
 deal = cli('crm_save_opportunity', {'key': 'd1', 'opportunity': {'title': 'Headless pilot', 'entity_id': entity['id'], 'stage': 'lead', 'currency': 'USD'}})['value']
@@ -85,7 +85,7 @@ try:
     request(1, 'initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'agent-smoke', 'version': '1'}})
     send({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
     tools = request(2, 'tools/list', {})['tools']
-    assert len(tools) == 18
+    assert len(tools) == 20
     resources = request(3, 'resources/list', {})['resources']
     assert len(resources) == 3
     res_status = request(4, 'resources/read', {'uri': 'crm://status'})
