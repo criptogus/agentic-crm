@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -224,7 +225,7 @@ func TestCheckDBRejectsMissingWrongSchemaAndMissingTables(t *testing.T) {
 		t.Fatal("check created missing db")
 	}
 	_, s, _, _ := backupWorkspace(t)
-	if _, err := s.DB.Exec("PRAGMA user_version=10"); err != nil {
+	if _, err := s.DB.Exec(fmt.Sprintf("PRAGMA user_version=%d", SchemaVersion+1)); err != nil {
 		t.Fatal(err)
 	}
 	// VACUUM INTO gives a closed, WAL-independent fixture.
@@ -235,7 +236,7 @@ func TestCheckDBRejectsMissingWrongSchemaAndMissingTables(t *testing.T) {
 	if _, err := checkDB(snapshot); err == nil || !strings.Contains(err.Error(), "unsupported") {
 		t.Fatal(err)
 	}
-	if _, err := s.DB.Exec("PRAGMA user_version=9; DROP TABLE deals"); err != nil {
+	if _, err := s.DB.Exec(fmt.Sprintf("PRAGMA user_version=%d; DROP TABLE deals", SchemaVersion)); err != nil {
 		t.Fatal(err)
 	}
 	snapshot = filepath.Join(t.TempDir(), "incomplete.db")

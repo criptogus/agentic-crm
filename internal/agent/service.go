@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"sort"
 	"strings"
@@ -157,9 +158,10 @@ type InsightsInput struct {
 }
 
 type ReportsInput struct {
-	Kind    string `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history"`
-	GroupBy string `json:"group_by,omitempty" jsonschema:"For scoreboard: agent, person (default) or team"`
-	Days    int    `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90)"`
+	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), analytics, fulfillment, scoreboard, pipeline_history or access_audit"`
+	GroupBy string          `json:"group_by,omitempty" jsonschema:"For scoreboard: agent, person (default) or team"`
+	Days    int             `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90)"`
+	Audit   crm.AuditFilter `json:"audit,omitempty" jsonschema:"For access_audit (requires audit:read): filter by actor, record_id, decision or since"`
 }
 
 type EventsInput struct {
@@ -388,6 +390,51 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 }
 
 func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessage) Result {
+	s = s.withView()
+	result := s.call(ctx, name, raw)
+	s.audit(name, raw, result)
+	return result
+}
+
+// Tools whose successful calls disclose records; every refusal is audited too.
+var auditedReads = map[string]bool{"crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true}
+
+func (s Service) audit(name string, raw json.RawMessage, r Result) {
+	decision := "allow"
+	if !r.OK {
+		if r.Error == nil || (r.Error.Code != "forbidden" && r.Error.Code != "not_found" && r.Error.Code != "approval_required") {
+			return
+		}
+		decision = r.Error.Code
+	} else if !auditedReads[name] {
+		return
+	}
+	var args map[string]any
+	_ = json.Unmarshal(raw, &args)
+	record, detail := "", ""
+	for _, k := range []string{"id", "entity_id", "opportunity_id", "source_id", "action_id"} {
+		if v, ok := args[k].(string); ok && v != "" {
+			record = v
+			break
+		}
+	}
+	if op, ok := args["op"].(string); ok {
+		detail = "op=" + op
+	}
+	if kind, ok := args["kind"].(string); ok && name == "crm_reports" {
+		detail = "kind=" + kind
+	}
+	if name == "crm_search" && r.OK {
+		if p, ok := r.Data.(PageResult); ok {
+			detail = fmt.Sprintf("results=%d", p.Total)
+		}
+	}
+	if err := s.Store.AuditRead(s.Brain, s.actor(), name, record, decision, detail); err != nil {
+		auditFailures.Add(1)
+	}
+}
+
+func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Result {
 	invalid := func(e error) Result {
 		return failure("invalid_input", e.Error(), "Correct the arguments; do not repeat the same invalid request.")
 	}
@@ -1144,8 +1191,17 @@ func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessa
 				return storage(e)
 			}
 			data = map[string]any{"stages": v, "window_days": days, "basis": "recorded stage transitions; not a forecast"}
+		case "access_audit":
+			if denied := s.authorize("audit:read"); denied != nil {
+				return *denied
+			}
+			v, e := s.Store.ReadAuditLog(a.Audit)
+			if e != nil {
+				return invalid(e)
+			}
+			data = map[string]any{"entries": v, "retention_days": s.Brain.Access.AuditDays(), "note": "Who read which record and every refusal; no content or queries are stored."}
 		default:
-			return invalid(errors.New("kind must be summary, analytics, fulfillment, scoreboard or pipeline_history"))
+			return invalid(errors.New("kind must be summary, analytics, fulfillment, scoreboard, pipeline_history or access_audit"))
 		}
 
 	case "crm_events":
@@ -1178,7 +1234,10 @@ func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessa
 			if !a.AuditAll && allow != nil {
 				filtered := make([]crm.Event, 0, len(v.Events))
 				for _, ev := range v.Events {
-					if ev.Operation == "save_opportunity" && !allow(ev.RecordID) {
+					if opp := s.Store.OpportunityOfRecord(ev.RecordID); opp != "" && !allow(opp) {
+						continue
+					}
+					if ev.Operation == "save_entity" && !s.entityVisible(ev.RecordID) {
 						continue
 					}
 					filtered = append(filtered, ev)

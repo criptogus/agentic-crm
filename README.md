@@ -32,6 +32,13 @@ scheduled actions, rotates encrypted backups and wakes GrokBot over loopback
 (`wake.url`) **only when open signals, ready actions or attention items exist**.
 When the pipeline is quiet, zero LLM tokens are spent.
 
+## Privacy, LGPD and isolation
+
+Give each agent only the folders, tags and fields it needs, keep confidential notes
+behind their own scope, audit every read and refusal, answer data subject export and
+erasure requests, and run agents with no file access to the CRM
+(`crm mcp --remote`). [Privacy and isolation](docs/PRIVACY-AND-ISOLATION.md).
+
 ## Start an agent workspace
 
 Requires Go 1.27+ to build from source (no Python runtime required for operation):

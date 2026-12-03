@@ -94,3 +94,13 @@
 - Enriched `crm_get_context` with `contact_ids[]`, linked meeting/message `sources` (stored with separate `body` column), `open_commitments`, `recent_actions` and `timeline`.
 - Idempotent native entity/playbook creation and revision-checked updates (`crm_save_entity`); `(mtime, size)` brain scan cache; 1-step `crm_insights` with optional token/cost metrics and unused reservation refunds.
 - Expanded channels (`x`, `telegram`, `slack`, `discord`) and embedded `crm setup` + `--token-file` in the Go binary.
+
+## 0.11.0-alpha
+
+- `access` config: blocked, confidential and hidden levels; `brain:read_confidential` scope.
+- Per-agent brain projections (`allow_folders`, `deny_tags`, `fields`) at every brain read.
+- Read audit (`read_audit` table, `crm_reports kind=access_audit`) without content.
+- Events filtered by record visibility (actions, commitments, sources, insights, signals, entities).
+- `crm subject-export` and `crm subject-erase` (LGPD/GDPR).
+- Isolated mode: `crm mcp --remote` / `crm call --remote` with `--token-file`.
+- Scope × tool matrix test. Schema v10.

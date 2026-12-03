@@ -1,0 +1,89 @@
+# Privacy, LGPD and isolation
+
+Alpha 0.11 lets an owner give different agents different slices of the same brain,
+records who read what, answers data subject requests and runs agents without file
+access to the CRM. Everything here is configured by the owner; agents cannot change it.
+
+## 1. Which records exist at all (`config.json` → `access`)
+
+```json
+"access": {
+  "blocked_levels": ["restricted", "secret", "family"],
+  "confidential_levels": ["confidential"],
+  "hidden_statuses": ["archived", "superseded", "inactive"],
+  "read_audit_days": 180
+}
+```
+
+- `blocked_levels`: notes with these `confidentiality` values never reach any agent.
+- `confidential_levels`: visible only to agents with the `brain:read_confidential`
+  scope. Default `confidential`. The trusted local owner (no policy) still sees them.
+- `hidden_statuses`: notes with these `status` values are skipped.
+- `type` values written with or without quotes (`person`, `"person"`) are accepted.
+
+## 2. What each agent sees (`policy.json` → principal `brain`)
+
+```json
+{"id": "marketing", "role": "sdr", "token_sha256": "...",
+ "brain": {"allow_folders": ["Companies"], "deny_tags": ["board", "family"],
+           "fields": ["role", "company", "tier"]}}
+```
+
+- `allow_folders`: brain-relative folders this agent may read (empty = all mapped).
+- `deny_tags`: entities with any of these tags are invisible.
+- `fields`: metadata returned; add `"body"` to include note text. Name and type are
+  always returned. Empty = the default safe set plus body.
+
+The projection is applied where the brain is read, so search, entity reads,
+`crm_get_context`, briefs, insights, the playbooks resource and link validation all
+obey it. No copy of the data is made. Hidden entities answer `not_found`.
+
+## 3. Read audit
+
+Every successful read of records (search, entity, context, sources, commitments,
+insights, opportunity lists, reports, events) and every refusal (`forbidden`,
+`not_found`, `approval_required`) is recorded with actor, tool, record ID, decision
+and time. No content, query text or payload is stored. Read it with
+`crm_reports {kind: "access_audit", audit: {actor?, record_id?, decision?: allow|denied, since?}}`
+(scope `audit:read`). Rows older than `read_audit_days` are pruned.
+
+## 4. Data subject requests (owner CLI)
+
+```sh
+crm subject-export --workspace ~/crm --email maria@example.com --out maria.json
+crm subject-erase  --workspace ~/crm --email maria@example.com --confirm
+```
+
+Select by `--entity`, `--email` or `--phone` (matched with or without country code).
+Export returns the entity notes, linked opportunities, sources that link or mention
+the person, commitments of those opportunities, actions addressed to them and the
+read audit of their records. Erase, in one transaction: unlinks the person from
+opportunities, redacts sources and actions that link or mention them, deletes their
+read-audit rows and records the request without personal data; then deletes native
+notes. External brains are read-only: the result lists the notes to erase at their
+source. Encrypted backups keep data until they rotate out.
+
+## 5. Isolated mode
+
+By default agents run as the same OS user as the CRM and could read its files; scopes
+protect the tool contract, not the disk. For real isolation:
+
+1. Create a dedicated user and give it the workspace (mode 700):
+   `sudo useradd --system crm && sudo chown -R crm: /srv/crm && sudo chmod 700 /srv/crm`.
+2. Run the service as that user on loopback: `sudo -u crm crm serve --workspace /srv/crm`
+   (systemd: `User=crm`, `ProtectHome=yes`, `NoNewPrivileges=yes`).
+3. Give each agent only its token file (0600, owned by the agent's user) and register:
+   `crm mcp --remote http://127.0.0.1:7331 --token-file ~/.crm/sales.token`.
+   One-off calls: `crm call --remote ... --token-file ... --tool crm_status`.
+
+The remote client reads nothing but the token file. Plain HTTP is accepted only on
+loopback; use HTTPS (a reverse proxy) for anything else. Tested in
+`internal/web/remote_test.go`.
+
+## 6. Proof
+
+`TestScopeMatrixNoScopesNoData` calls every tool and operation with an identity that
+has no scopes and fails if any answers or leaks data; new tools are covered
+automatically. `TestConfidentialAndProjectionHoldAcrossEveryReadPath` checks that
+confidential, tagged and out-of-folder records never appear through search, entity,
+context, insights or status.
