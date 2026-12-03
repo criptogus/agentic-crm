@@ -15,7 +15,8 @@ available unless you redefine it, so existing data keeps working.
 `schema.fields`: up to 100 typed fields — `text`, `number`, `date` (YYYY-MM-DD),
 `enum` (with `options`), `boolean`, `money` (`{"amount_minor", "currency"}`).
 Optional `required`, `pipelines` (where it applies) and, for dates,
-`alert_days_before`.
+`alert_days_before`. Omission disables alerts; explicit zero alerts on the due date
+and afterward.
 
 Opportunities carry `pipeline`, `stage` and `fields`. The CRM validates every write:
 unknown pipeline, a stage from another pipeline, unknown or mistyped fields and
@@ -50,17 +51,30 @@ or ::1 only, at most 10. The background worker posts
 `{"contract":"agentic-crm/v1","event":{...}}` for new matching events in order, at
 least once; a failure stops that URL for the round and resumes from the same
 event on the next cycle. Use them to wake a local GrokBot process; expose nothing
-publicly.
+publicly. Redirects are rejected, proxies are disabled and the transport dials
+only numeric loopback addresses (localhost maps to 127.0.0.1).
 
 ## 4. Timeline and pipeline history
 
 `crm_timeline {opportunity_id | entity_id, limit?}` merges, newest first, stage
 changes, sources, promises and their resolution, planned actions, approvals and
 delivery outcomes with receipts — for one opportunity or every opportunity of an
-account.
+account. This combined view requires opportunities, sources, commitments and
+actions read scopes.
 
 Each stage change is recorded with its pipeline and time. `crm_pipeline_history
 {days?}` returns per pipeline and stage how many opportunities entered and exited,
 average days spent (completed stays only) and how many later reached a won stage.
 History starts when schema v6 is installed; earlier changes were not recorded.
+Entries and exits count distinct opportunities per stage within the window.
+Completed stays exiting within the window contribute their full dwell time, even
+when entered earlier. Reached-won counts distinct opportunities with an entry in
+the window and a subsequent won transition; prior wins do not count.
 This is throughput, not a forecast.
+
+Webhook batches serialize across workers using the SQLite write transaction. Each
+URL has a five-second delivery budget per cycle. Receivers must acknowledge quickly
+and queue CRM work asynchronously; a synchronous callback that waits for a CRM
+write can time out while delivery holds the write lock. Duplicate URL entries are
+rejected; combine operation filters in a single subscription. Consumers must dedupe
+by event ID because a crash after receipt but before cursor commit can redeliver.

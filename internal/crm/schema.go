@@ -33,7 +33,7 @@ type FieldDef struct {
 	Options         []string `json:"options,omitempty"`
 	Required        bool     `json:"required,omitempty"`
 	Pipelines       []string `json:"pipelines,omitempty" jsonschema:"Pipeline IDs this field applies to; empty means all"`
-	AlertDaysBefore int      `json:"alert_days_before,omitempty" jsonschema:"Date fields only: publish a signal this many days before the date while the opportunity is open"`
+	AlertDaysBefore *int     `json:"alert_days_before,omitempty" jsonschema:"Date fields only: publish a signal this many days before the date while the opportunity is open"`
 }
 type Schema struct {
 	Pipelines []Pipeline `json:"pipelines,omitempty"`
@@ -49,6 +49,7 @@ var DefaultPipeline = Pipeline{ID: "default", Name: "Sales", Kind: "sales", Stag
 }}
 
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,49}$`)
+var currencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // Effective returns the configured schema with the default pipeline included
 // unless the owner redefines "default".
@@ -114,7 +115,7 @@ func ValidateSchema(s Schema) error {
 		default:
 			return fmt.Errorf("field %s: unsupported type %q", f.Key, f.Type)
 		}
-		if f.AlertDaysBefore < 0 || f.AlertDaysBefore > 365 || (f.AlertDaysBefore > 0 && f.Type != "date") {
+		if f.AlertDaysBefore != nil && (*f.AlertDaysBefore < 0 || *f.AlertDaysBefore > 365 || f.Type != "date") {
 			return fmt.Errorf("field %s: alert_days_before is 0..365 and only for date fields", f.Key)
 		}
 		for _, p := range f.Pipelines {
@@ -230,7 +231,10 @@ func checkField(f FieldDef, v any) (any, error) {
 		}
 		return s, nil
 	case "enum":
-		s, _ := v.(string)
+		s, ok := v.(string)
+		if !ok {
+			return nil, bad("one of " + strings.Join(f.Options, ", "))
+		}
 		for _, o := range f.Options {
 			if o == s {
 				return s, nil
@@ -239,13 +243,16 @@ func checkField(f FieldDef, v any) (any, error) {
 		return nil, bad("one of " + strings.Join(f.Options, ", "))
 	case "money":
 		raw, _ := json.Marshal(v)
-		var m Money
+		var m struct {
+			Amount   *int64  `json:"amount_minor"`
+			Currency *string `json:"currency"`
+		}
 		d := json.NewDecoder(strings.NewReader(string(raw)))
 		d.DisallowUnknownFields()
-		if e := d.Decode(&m); e != nil || m.Amount < 0 || len(m.Currency) != 3 || strings.ToUpper(m.Currency) != m.Currency {
+		if e := d.Decode(&m); e != nil || m.Amount == nil || *m.Amount < 0 || m.Currency == nil || !currencyPattern.MatchString(*m.Currency) {
 			return nil, bad(`{"amount_minor": nonnegative integer, "currency": "ABC"}`)
 		}
-		return map[string]any{"amount_minor": m.Amount, "currency": m.Currency}, nil
+		return map[string]any{"amount_minor": *m.Amount, "currency": *m.Currency}, nil
 	}
 	return nil, bad("valid")
 }
@@ -271,14 +278,14 @@ func dateAlerts(s Schema, d Deal, now time.Time) []string {
 	}
 	out := []string{}
 	for _, f := range s.Fields {
-		if f.AlertDaysBefore == 0 || !f.appliesTo(pipelineOf(d)) {
+		if f.AlertDaysBefore == nil || !f.appliesTo(pipelineOf(d)) {
 			continue
 		}
 		v, _ := d.Fields[f.Key].(string)
 		if v == "" {
 			continue
 		}
-		limit := now.UTC().AddDate(0, 0, f.AlertDaysBefore).Format("2006-01-02")
+		limit := now.UTC().AddDate(0, 0, *f.AlertDaysBefore).Format("2006-01-02")
 		if v <= limit {
 			out = append(out, f.Key)
 		}

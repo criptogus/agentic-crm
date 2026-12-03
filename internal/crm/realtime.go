@@ -7,9 +7,11 @@ package crm
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -32,7 +34,8 @@ type EventBatch struct {
 
 // FilteredEvents scans forward from the cursor and returns up to limit matches.
 // The cursor advances over skipped events so a waiting agent never rescans them.
-func (s *Store) FilteredEvents(f EventFilter) (EventBatch, error) {
+func (s *Store) FilteredEvents(f EventFilter) (EventBatch, error) { return filteredEvents(s.DB, f) }
+func filteredEvents(q eventQuerier, f EventFilter) (EventBatch, error) {
 	if f.Limit == 0 {
 		f.Limit = 50
 	}
@@ -42,7 +45,7 @@ func (s *Store) FilteredEvents(f EventFilter) (EventBatch, error) {
 	ops, ids := set(f.Operations), set(f.RecordIDs)
 	out := EventBatch{Events: []Event{}, Cursor: f.After}
 	for scanned := 0; scanned < 2000; {
-		page, e := s.Events(out.Cursor, 100)
+		page, e := eventsFrom(q, out.Cursor, 100)
 		if e != nil {
 			return out, e
 		}
@@ -81,7 +84,12 @@ func validateWebhooks(list []Webhook) error {
 	if len(list) > 10 {
 		return errors.New("at most 10 webhooks")
 	}
+	seen := map[string]bool{}
 	for _, w := range list {
+		if seen[w.URL] {
+			return errors.New("duplicate webhook URL")
+		}
+		seen[w.URL] = true
 		u, e := url.Parse(w.URL)
 		if e != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1") || u.User != nil {
 			return errors.New("webhook url must be http on loopback (127.0.0.1, localhost or ::1); expose nothing publicly")
@@ -93,39 +101,86 @@ func validateWebhooks(list []Webhook) error {
 // DeliverWebhooks posts new matching events to each loopback URL, at least once,
 // in order. A failed POST stops that URL for this round; the cursor is kept.
 func (s *Store) DeliverWebhooks(c Config, client *http.Client) (int, error) {
+	if err := validateWebhooks(c.Webhooks); err != nil {
+		return 0, err
+	}
+	timeout := 5 * time.Second
+	if client != nil && client.Timeout > 0 && client.Timeout < timeout {
+		timeout = client.Timeout
+	}
+	transport := &http.Transport{Proxy: nil, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, err
+		}
+		if host == "localhost" {
+			host = "127.0.0.1"
+		}
+		ip := net.ParseIP(host)
+		if ip == nil || !ip.IsLoopback() {
+			return nil, errors.New("webhook destination must be loopback")
+		}
+		return (&net.Dialer{Timeout: timeout}).DialContext(ctx, network, net.JoinHostPort(host, port))
+	}}
+	defer transport.CloseIdleConnections()
+	safeClient := &http.Client{Timeout: timeout, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	sent := 0
 	for _, w := range c.Webhooks {
-		var after int64
-		if e := s.DB.QueryRow("SELECT after FROM webhook_cursors WHERE url=?", w.URL).Scan(&after); e != nil && !errors.Is(e, sql.ErrNoRows) {
-			return sent, e
-		}
-		batch, e := s.FilteredEvents(EventFilter{After: after, Limit: 50, Operations: w.Operations})
-		if e != nil {
-			return sent, e
-		}
-		cursor := after
-		for _, ev := range batch.Events {
-			body, _ := json.Marshal(map[string]any{"contract": "agentic-crm/v1", "event": ev})
-			resp, e := client.Post(w.URL, "application/json", bytes.NewReader(body))
+		n, err := func() (int, error) {
+			delivered := 0
+			tx, err := s.DB.Begin()
+			if err != nil {
+				return 0, err
+			}
+			defer tx.Rollback()
+			if _, err = tx.Exec("UPDATE webhook_cursors SET after=after WHERE 0"); err != nil {
+				return 0, err
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			defer cancel()
+			var after int64
+			if e := tx.QueryRow("SELECT after FROM webhook_cursors WHERE url=?", w.URL).Scan(&after); e != nil && !errors.Is(e, sql.ErrNoRows) {
+				return delivered, e
+			}
+			batch, e := filteredEvents(tx, EventFilter{After: after, Limit: 50, Operations: w.Operations})
 			if e != nil {
-				break
+				return delivered, e
 			}
-			resp.Body.Close()
-			if resp.StatusCode >= 300 {
-				break
+			cursor := after
+			for _, ev := range batch.Events {
+				body, _ := json.Marshal(map[string]any{"contract": "agentic-crm/v1", "event": ev})
+				req, e := http.NewRequestWithContext(ctx, http.MethodPost, w.URL, bytes.NewReader(body))
+				if e != nil {
+					return delivered, e
+				}
+				req.Header.Set("Content-Type", "application/json")
+				resp, e := safeClient.Do(req)
+				if e != nil {
+					break
+				}
+				resp.Body.Close()
+				if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+					break
+				}
+				cursor = ev.ID
+				delivered++
 			}
-			cursor = ev.ID
-			sent++
-		}
-		if len(batch.Events) == 0 || (len(batch.Events) > 0 && cursor == batch.Events[len(batch.Events)-1].ID) {
-			cursor = batch.Cursor
-		}
-		if cursor != after {
-			if _, e = s.DB.Exec("INSERT INTO webhook_cursors(url,after) VALUES(?,?) ON CONFLICT(url) DO UPDATE SET after=excluded.after", w.URL, cursor); e != nil {
-				return sent, e
+			if len(batch.Events) == 0 || (len(batch.Events) > 0 && cursor == batch.Events[len(batch.Events)-1].ID) {
+				cursor = batch.Cursor
 			}
+			if cursor != after {
+				if _, e = tx.Exec("INSERT INTO webhook_cursors(url,after) VALUES(?,?) ON CONFLICT(url) DO UPDATE SET after=excluded.after", w.URL, cursor); e != nil {
+					return delivered, e
+				}
+			}
+			return delivered, tx.Commit()
+		}()
+		sent += n
+		if err != nil {
+			return sent, err
 		}
 	}
+
 	return sent, nil
 }
 
@@ -288,14 +343,11 @@ func (s *Store) PipelineHistory(since time.Time) ([]StageStats, error) {
 	}
 	stats := map[string]*acc{}
 	for _, steps := range byDeal {
-		won := false
-		for _, st := range steps {
-			if st.cat == "won" {
-				won = true
-			}
-		}
+		entered, exited, reached := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for i, st := range steps {
-			if st.at.Before(since) {
+			entryInWindow := !st.at.Before(since)
+			exitInWindow := i+1 < len(steps) && !steps[i+1].at.Before(since)
+			if !entryInWindow && !exitInWindow {
 				continue
 			}
 			k := st.pipeline + "\x00" + st.stage
@@ -304,17 +356,30 @@ func (s *Store) PipelineHistory(since time.Time) ([]StageStats, error) {
 				a = &acc{StageStats: StageStats{Pipeline: st.pipeline, Stage: st.stage}}
 				stats[k] = a
 			}
-			a.Entered++
-			if won {
-				a.ReachedWon++
+			if entryInWindow && !entered[k] {
+				a.Entered++
+				entered[k] = true
 			}
-			if i+1 < len(steps) {
-				a.Exited++
+			if entryInWindow && !reached[k] {
+				for _, later := range steps[i+1:] {
+					if later.cat == "won" {
+						a.ReachedWon++
+						reached[k] = true
+						break
+					}
+				}
+			}
+			if exitInWindow {
+				if !exited[k] {
+					a.Exited++
+					exited[k] = true
+				}
 				a.days += steps[i+1].at.Sub(st.at).Hours() / 24
 				a.n++
 			}
 		}
 	}
+
 	out := []StageStats{}
 	for _, a := range stats {
 		if a.n > 0 {
