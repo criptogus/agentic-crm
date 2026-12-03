@@ -40,4 +40,5 @@ Figures depend on hardware and fixture contents. Rerun on the deployment host.
   agents away from the files.
 - Not a hosted multi-tenant service; plain HTTP only on loopback.
 - Learning findings are associations within your own data and need minimum samples.
-- No forecasting, account hierarchy or record-merge workflow yet.
+- Win scores are heuristic estimates, not calibrated forecasts. No account hierarchy
+  or record-merge workflow yet.

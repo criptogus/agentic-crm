@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -214,11 +215,13 @@ type NPSGroup struct {
 	Passives   int     `json:"passives"`
 	Detractors int     `json:"detractors"`
 	NPS        float64 `json:"nps" jsonschema:"% promoters - % detractors, -100..100"`
-	Margin95   float64 `json:"margin_95" jsonschema:"Approximate 95% margin of error in NPS points"`
+	Margin95   float64 `json:"margin_95" jsonschema:"Largest distance from observed NPS to the conservative bounded interval"`
+	Lower95    float64 `json:"lower_95" jsonschema:"Conservative joint 95% lower bound from Bonferroni-adjusted Wilson intervals"`
+	Upper95    float64 `json:"upper_95" jsonschema:"Conservative joint 95% upper bound from Bonferroni-adjusted Wilson intervals"`
 }
 
 func npsGroup(name string, scores []int) NPSGroup {
-	g := NPSGroup{Group: name, Responses: len(scores)}
+	g := NPSGroup{Group: name, Responses: len(scores), Lower95: -100, Upper95: 100, Margin95: 100}
 	for _, s := range scores {
 		switch npsCategory(s) {
 		case "promoter":
@@ -235,8 +238,20 @@ func npsGroup(name string, scores []int) NPSGroup {
 	n := float64(g.Responses)
 	p, d := float64(g.Promoters)/n, float64(g.Detractors)/n
 	g.NPS = round4((p - d) * 100)
-	variance := p + d - (p-d)*(p-d)
-	g.Margin95 = round4(1.96 * 100 * sqrt(variance/n))
+	// Two 97.5% Wilson intervals give at least nominal joint 95% coverage
+	// by Bonferroni; subtracting their endpoints bounds promoter minus detractor.
+	bounds := func(rate float64) (float64, float64) {
+		const z = 2.241402727604947
+		den := 1 + z*z/n
+		center := (rate + z*z/(2*n)) / den
+		half := z * math.Sqrt(rate*(1-rate)/n+z*z/(4*n*n)) / den
+		return math.Max(0, center-half), math.Min(1, center+half)
+	}
+	pl, pu := bounds(p)
+	dl, du := bounds(d)
+	g.Lower95 = round4(100 * (pl - du))
+	g.Upper95 = round4(100 * (pu - dl))
+	g.Margin95 = round4(math.Max(g.NPS-g.Lower95, g.Upper95-g.NPS))
 	return g
 }
 
@@ -310,7 +325,7 @@ func (s *Store) NPSReport(allow func(string) bool, days int, groupBy string, vie
 		out = append(out, npsGroup(k, v))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Group < out[j].Group })
-	return map[string]any{"overall": npsGroup("all", all), "groups": out, "window_days": days, "basis": "Latest answer per customer and product in the window. Margins are approximate; small groups swing widely."}, nil
+	return map[string]any{"overall": npsGroup("all", all), "groups": out, "window_days": days, "basis": "Latest answer per customer and product in the window. Bounds use Bonferroni-adjusted Wilson intervals for promoters and detractors; margin_95 is the largest distance to a bound. Small or unanimous groups retain uncertainty."}, nil
 }
 
 type SurveyDue struct {
@@ -323,28 +338,59 @@ type SurveyDue struct {
 
 // SurveysDue lists customers to survey: first survey after first_after_days from
 // a purchase, then every interval_days. Taken-over deals are skipped.
-func (s *Store) SurveysDue(c Config, allow func(string) bool, now time.Time) ([]SurveyDue, error) {
+func (s *Store) SurveysDue(c Config, allow func(string) bool, now time.Time, views ...func(string) bool) ([]SurveyDue, error) {
 	deals, e := s.Deals()
 	if e != nil {
 		return nil, e
 	}
-	last := map[string]time.Time{}
-	rows, e := s.DB.Query("SELECT entity_id,max(at) FROM nps WHERE at<=? GROUP BY entity_id", now.UTC().Format(time.RFC3339Nano))
+	visible, e := s.npsVisibility(allow, views...)
 	if e != nil {
 		return nil, e
 	}
+	last := map[string]time.Time{}
+	rows, e := s.DB.Query("SELECT entity_id,opportunity_id,source_id,at FROM nps WHERE at<=? ORDER BY at,id", now.UTC().Format(time.RFC3339Nano))
+	if e != nil {
+		return nil, e
+	}
+	type answer struct {
+		ent, opp, src string
+		at            time.Time
+	}
+	answers := []answer{}
 	for rows.Next() {
-		var ent, at string
-		if rows.Scan(&ent, &at) == nil {
-			t, _ := time.Parse(time.RFC3339Nano, at)
-			last[ent] = t
+		var a answer
+		var stamp string
+		if e = rows.Scan(&a.ent, &a.opp, &a.src, &stamp); e != nil {
+			rows.Close()
+			return nil, e
+		}
+		if a.at, e = time.Parse(time.RFC3339Nano, stamp); e != nil {
+			rows.Close()
+			return nil, e
+		}
+		answers = append(answers, a)
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return nil, e
+	}
+	for _, a := range answers {
+		if visible(a.ent, a.opp, a.src) {
+			last[a.ent] = a.at
 		}
 	}
-	rows.Close()
 	seen := map[string]bool{}
 	out := []SurveyDue{}
 	for _, d := range deals {
-		if categoryOf(d) != "won" || (allow != nil && !allow(d.ID)) || takenOver(s.DB, d.ID) {
+		if categoryOf(d) != "won" || !visible(customerOf(d), d.ID, "") {
+			continue
+		}
+		blocked, err := takenOver(s.DB, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		if blocked {
 			continue
 		}
 		cust := customerOf(d)
@@ -495,4 +541,17 @@ func validateNPSReplay(tx *sql.Tx, raw []byte, access *commandAccess) error {
 		}
 	}
 	return nil
+}
+
+// NPSRecordVisible applies the same policy to event metadata as to report rows.
+func (s *Store) NPSRecordVisible(id string, allow func(string) bool, views ...func(string) bool) (bool, error) {
+	var ent, opp, src string
+	if e := s.DB.QueryRow("SELECT entity_id,opportunity_id,source_id FROM nps WHERE id=?", id).Scan(&ent, &opp, &src); e != nil {
+		return false, e
+	}
+	visible, e := s.npsVisibility(allow, views...)
+	if e != nil {
+		return false, e
+	}
+	return visible(ent, opp, src), nil
 }

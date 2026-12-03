@@ -288,7 +288,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		value, id = out, out.ID
 	case "record_nps":
 		value, e = recordNPS(tx, c, actor, *in.NPS, time.Now().UTC())
-		id = "nps"
+		if e == nil {
+			id, _ = value.(map[string]any)["id"].(string)
+		}
 	case "save_review":
 		var out Review
 		out, e = saveReview(tx, c, actor, *in.Review, time.Now().UTC())

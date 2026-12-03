@@ -74,7 +74,7 @@ func TestProductsOffersAndNPS(t *testing.T) {
 	if e != nil || r["category"] != "detractor" {
 		t.Fatal(r, e)
 	}
-	if !takenOver(s.DB, open.ID) {
+	if blocked, e := takenOver(s.DB, open.ID); e != nil || !blocked {
 		t.Fatal("detractor did not trigger human takeover")
 	}
 	if _, e = s.Execute("sdr", c, Command{Key: "p", Operation: "plan_action", Action: &ActionInput{OpportunityID: open.ID, Channel: "email", Recipient: "c9@x.test", Body: "Buy more"}}); !errors.Is(e, ErrTakeover) {
@@ -116,18 +116,37 @@ func TestWinScoreUsesStageAndSignals(t *testing.T) {
 	mk := func(i int, won, engaged bool) {
 		d := saveRaw(t, s, c, Deal{Title: fmt.Sprint(i), Stage: "proposal", Currency: "BRL"})
 		if engaged {
-			a := planSend(t, s, c, "sdr", fmt.Sprintf("a%d", i), d.ID, fmt.Sprintf("x%d@x.test", i), nil)
-			tx, _ := s.DB.Begin()
-			beginDispatch(tx, c, "sdr", DispatchInput{ActionID: a.ID, PayloadHash: a.PayloadHash}, time.Now().UTC())
-			tx.Commit()
-			s.Execute("sdr", c, Command{Key: fmt.Sprintf("r%d", i), Operation: "record_response", Response: &ResponseInput{ActionID: a.ID, Kind: "meeting", At: past.Add(-24 * time.Hour).Format(time.RFC3339)}})
+			tx, err := s.DB.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, err := planAction(tx, c, "sdr", ActionInput{OpportunityID: d.ID, Channel: "email", Recipient: fmt.Sprintf("x%d@x.test", i), Body: "Synthetic historical message"}, past.Add(-49*time.Hour))
+			if err != nil {
+				tx.Rollback()
+				t.Fatal(err)
+			}
+			if _, err = beginDispatch(tx, c, "sdr", DispatchInput{ActionID: a.ID, PayloadHash: a.PayloadHash}, past.Add(-48*time.Hour)); err != nil {
+				tx.Rollback()
+				t.Fatal(err)
+			}
+			if err = tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.Execute("sdr", c, Command{Key: fmt.Sprintf("r%d", i), Operation: "record_response", Response: &ResponseInput{ActionID: a.ID, Kind: "meeting", At: past.Add(-24 * time.Hour).Format(time.RFC3339)}}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		d.Stage = "lost"
 		if won {
 			d.Stage = "won"
 		}
 		saveRaw(t, s, c, d)
-		s.DB.Exec("UPDATE stage_history SET at=? WHERE deal_id=? AND category<>'open'", past.Format(time.RFC3339Nano), d.ID)
+		if _, err := s.DB.Exec("UPDATE stage_history SET at=? WHERE deal_id=? AND category<>'open'", past.Format(time.RFC3339Nano), d.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DB.Exec("UPDATE stage_history SET at=? WHERE deal_id=? AND category='open'", past.Add(-72*time.Hour).Format(time.RFC3339Nano), d.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Engaged deals mostly win, cold ones mostly lose.
 	for i := 0; i < 20; i++ {

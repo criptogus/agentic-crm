@@ -289,6 +289,7 @@ func TestSubjectLearningExportEraseAndSuppressionRetention(t *testing.T) {
 	insert("INSERT INTO responses(id,action_id,recipient_key,kind,source_id,actor,at) VALUES(?,?,?,?,?,?,?)", "subject-response", action.ID, recipientKey(email), "reply", src.ID, "sales", "2026-12-01T10:00:00Z")
 	insert("INSERT INTO responses(id,action_id,recipient_key,kind,source_id,actor,at) VALUES(?,?,?,?,?,?,?)", "unrelated-response", "unrelated-action", recipientKey("other@example.test"), "reply", "", "sales", "2026-12-01T10:00:00Z")
 	insert("INSERT INTO experiment_assignments(experiment_id,contact_key,variant) VALUES(?,?,?)", "experiment", recipientKey(email), "a")
+	insert("INSERT INTO nps(id,entity_id,opportunity_id,recipient_key,product,score,source_id,actor,at) VALUES(?,?,?,?,?,?,?,?,?)", "nps-subject", "native:maria", d.ID, recipientKey(email), "", 4, src.ID, "sales", "2026-12-01T10:00:00Z")
 	insert("INSERT INTO contact_optouts(recipient_key,kind,reason,source_id,actor,at) VALUES(?,?,?,?,?,?)", recipientKey(email), "e", "my confidential reason", src.ID, "sales", "2026-12-01T10:00:00Z")
 	insert("INSERT INTO takeovers(opportunity_id,person,reason,actor,at) VALUES(?,?,?,?,?)", d.ID, "Maria", "private reason", "sales", "2026-12-01T10:00:00Z")
 	exp := Experiment{ID: "subject-experiment", State: "running", Input: ExperimentInput{Name: "Discuss " + email, Variants: []string{"a", "b"}, Metric: "reply"}}
@@ -299,7 +300,7 @@ func TestSubjectLearningExportEraseAndSuppressionRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"conversation_reviews", "responses", "experiment_assignments", "contact_optouts", "takeovers", "experiments"} {
+	for _, table := range []string{"nps", "conversation_reviews", "responses", "experiment_assignments", "contact_optouts", "takeovers", "experiments"} {
 		if len(report.RelatedRecords[table]) != 1 {
 			t.Fatalf("%s export: %s", table, report.RelatedRecords[table])
 		}
@@ -320,6 +321,10 @@ func TestSubjectLearningExportEraseAndSuppressionRetention(t *testing.T) {
 	var id string
 	if err = s.DB.QueryRow("SELECT id FROM responses").Scan(&id); err != nil || id != "unrelated-response" {
 		t.Fatalf("response cleanup: %s %v", id, err)
+	}
+	var npsCount int
+	if err = s.DB.QueryRow("SELECT count(*) FROM nps WHERE id='nps-subject'").Scan(&npsCount); err != nil || npsCount != 0 {
+		t.Fatal("subject NPS survived erasure", npsCount, err)
 	}
 	var reason, source, actor string
 	if err = s.DB.QueryRow("SELECT reason,source_id,actor FROM contact_optouts WHERE recipient_key=?", recipientKey(email)).Scan(&reason, &source, &actor); err != nil || reason != "" || source != "" || actor != "" {

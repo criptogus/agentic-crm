@@ -1074,6 +1074,10 @@ Learn what converts: message performance by tag and timing (messages), record re
       "description": "fit: lead attributes (e.g. segment, size, region, role)",
       "type": "object"
     },
+    "customer": {
+      "description": "offers: entity ID (or opportunity:\u003cid\u003e) to get offers for one customer",
+      "type": "string"
+    },
     "days": {
       "description": "messages: look-back days (default 90)",
       "type": "integer"
@@ -1145,11 +1149,58 @@ Learn what converts: message performance by tag and timing (messages), record re
     "experiment_id": {
       "type": "string"
     },
+    "group_by": {
+      "description": "nps: product, owner or month",
+      "type": "string"
+    },
     "key": {
       "type": "string"
     },
+    "min_support": {
+      "description": "offers: minimum customers who bought both products (default 5)",
+      "type": "integer"
+    },
+    "nps": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "RFC3339; default now",
+          "type": "string"
+        },
+        "entity_id": {
+          "type": "string"
+        },
+        "opportunity_id": {
+          "description": "The purchase being rated",
+          "type": "string"
+        },
+        "product": {
+          "type": "string"
+        },
+        "recipient": {
+          "description": "Who answered (email, phone or handle)",
+          "type": "string"
+        },
+        "score": {
+          "description": "0..10",
+          "type": "integer"
+        },
+        "source_id": {
+          "description": "Recorded answer, including any comment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recipient",
+        "score"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "op": {
-      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, review, benchmark, coach, weekly",
+      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly",
       "type": "string"
     },
     "opportunity_id": {
@@ -1519,6 +1570,16 @@ Create or update an opportunity with optimistic version check, contact_ids, cust
         "pipeline": {
           "description": "Pipeline ID from crm_status; default when omitted",
           "type": "string"
+        },
+        "products": {
+          "description": "Product IDs from the catalog (config.json products) this opportunity sells",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         },
         "stage": {
           "type": "string"

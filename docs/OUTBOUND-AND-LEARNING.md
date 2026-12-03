@@ -126,5 +126,19 @@ have bought both products.
   automatically (set `nps.detractor_takeover: false` to disable); promoters (9–10) are
   flagged for referrals and offers.
 - `nps {days, group_by: product | owner | month}` returns NPS (% promoters − %
-  detractors), counts and an approximate 95% margin, using each customer's latest
+  detractors), counts, conservative bounded Bonferroni-Wilson 95% intervals and
+  a margin equal to the larger distance from the score to either bound, using each customer's latest
   answer per product.
+
+### Privacy and operating checks
+
+NPS writes revalidate customer, opportunity and source access inside the transaction,
+including retries. Source-backed answers require source-read authority; automatic
+detractor takeover also requires contact-write authority. Cross-owner effects fail
+closed and need an authorized owner to resolve. Future responses are rejected.
+Win-score training and offer/NPS evidence are limited to the caller's visible data.
+Scores are heuristics; an in-sample Brier score is not out-of-sample calibration.
+
+Run `python3 scripts/verify.py` for the complete suite, including growth and outbound
+CLI/MCP/HTTP journeys with isolated synthetic fixtures. Live host model decisions
+and connector delivery still need validation in the deployment environment.

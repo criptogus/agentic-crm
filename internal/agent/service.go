@@ -1326,6 +1326,17 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if !a.AuditAll && s.Principal != nil {
 				filtered := make([]crm.Event, 0, len(v.Events))
 				for _, ev := range v.Events {
+					if ev.Operation == "record_nps" {
+						visible, err := s.Store.NPSRecordVisible(ev.RecordID, allow, s.entityVisible, func(id string) bool {
+							src, err := s.Store.Source(id)
+							return err == nil && s.canSeeSource(src) && (src.OpportunityID == "" || allow == nil || allow(src.OpportunityID))
+						})
+						if err != nil || !visible {
+							continue
+						}
+						filtered = append(filtered, ev)
+						continue
+					}
 					if !s.eventVisible(ev, allow) {
 						continue
 					}
@@ -1556,7 +1567,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		case "nps_due":
-			v, e := s.Store.SurveysDue(s.Brain, allow, now())
+			v, e := s.Store.SurveysDue(s.Brain, allow, now(), s.entityVisible, sourceAllowed)
 			if e != nil {
 				return storage(e)
 			}
