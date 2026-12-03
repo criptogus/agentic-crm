@@ -183,3 +183,37 @@ func TestWaitEventsWakesOnAnotherAgentsHandoff(t *testing.T) {
 		t.Fatal(r.Error)
 	}
 }
+
+func TestTimelineRequiresEveryContributingReadScope(t *testing.T) {
+	s := setup(t)
+	deal, err := s.Store.Save(crm.Deal{Title: "Timeline fixture", Stage: "lead", Currency: "USD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, _ := json.Marshal(map[string]string{"opportunity_id": deal.ID})
+	scopes := []string{"opportunities:read", "sources:read", "commitments:read", "actions:read"}
+	for _, missing := range scopes {
+		for _, decision := range []string{"deny", "require_approval"} {
+			grants := map[string]string{}
+			for _, scope := range scopes {
+				grants[scope] = "allow"
+			}
+			grants[missing] = decision
+			s.Principal = &Principal{ID: "reader", Scopes: grants}
+			r := s.Call("crm_timeline", args)
+			expected := "forbidden"
+			if decision == "require_approval" {
+				expected = "approval_required"
+			}
+			if r.OK || r.Error == nil || r.Error.Code != expected {
+				t.Fatalf("%s=%s: %+v", missing, decision, r)
+			}
+		}
+	}
+	for _, scope := range scopes {
+		s.Principal.Scopes[scope] = "allow"
+	}
+	if r := s.Call("crm_timeline", args); !r.OK {
+		t.Fatal(r.Error)
+	}
+}

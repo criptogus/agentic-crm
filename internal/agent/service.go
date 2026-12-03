@@ -153,7 +153,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 			return *denied
 		}
 	}
-	for _, scope := range map[string][]string{"crm_get_brief": {"brain:read", "opportunities:read"}, "crm_next_actions": {"opportunities:read"}, "crm_list_insights": {"brain:read", "opportunities:read"}, "crm_run_cycle": {"opportunities:read", "jobs:work", "tasks:read", "drafts:write"}}[name] {
+	for _, scope := range map[string][]string{"crm_timeline": {"sources:read", "commitments:read", "actions:read"}, "crm_get_brief": {"brain:read", "opportunities:read"}, "crm_next_actions": {"opportunities:read"}, "crm_list_insights": {"brain:read", "opportunities:read"}, "crm_run_cycle": {"opportunities:read", "jobs:work", "tasks:read", "drafts:write"}}[name] {
 		if denied := s.authorize(scope); denied != nil {
 			return *denied
 		}

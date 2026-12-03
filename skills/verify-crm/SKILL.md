@@ -36,3 +36,8 @@ Follow-through changes must preserve handoff replay after ownership changes,
 current-scope checks before replay, grant expiry before first/retry dispatch,
 auto-approval revocation, and reconciliation-only dispatch replay. Exercise the
 manager job lifecycle and validate token-file IDs before creating workspace state.
+
+Schema/realtime changes must run scripts/e2e_schema.py through the batch verifier:
+actual CLI and MCP discovery/writes, HTTP scope denial, running worker delivery,
+redirect rejection, cursor persistence and restart. Preserve cross-store ordering,
+strict typed fields, zero-day alerts and windowed history regressions.

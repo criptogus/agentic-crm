@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+func alertDays(n int) *int { return &n }
+
 func schemaConfig() Config {
 	return Config{Mode: "native", Schema: &Schema{
 		Pipelines: []Pipeline{{ID: "accounts", Name: "Customers", Kind: "account", Stages: []Stage{
@@ -17,7 +19,7 @@ func schemaConfig() Config {
 		Fields: []FieldDef{
 			{Key: "segment", Type: "enum", Options: []string{"smb", "enterprise"}, Required: true, Pipelines: []string{"default"}},
 			{Key: "contract_value", Type: "money"},
-			{Key: "renewal_date", Type: "date", AlertDaysBefore: 30, Pipelines: []string{"accounts"}},
+			{Key: "renewal_date", Type: "date", AlertDaysBefore: alertDays(30), Pipelines: []string{"accounts"}},
 		}}}
 }
 
@@ -29,7 +31,7 @@ func TestSchemaPipelinesFieldsAndDerivedCategory(t *testing.T) {
 	for _, bad := range []Schema{
 		{Pipelines: []Pipeline{{ID: "x", Stages: []Stage{{"a", "", "won"}, {"b", "", "lost"}}}}},
 		{Pipelines: []Pipeline{{ID: "Bad ID", Stages: []Stage{{"a", "", "open"}, {"b", "", "won"}}}}},
-		{Fields: []FieldDef{{Key: "d", Type: "text", AlertDaysBefore: 3}}},
+		{Fields: []FieldDef{{Key: "d", Type: "text", AlertDaysBefore: alertDays(3)}}},
 		{Fields: []FieldDef{{Key: "e", Type: "enum"}}},
 	} {
 		if ValidateSchema(bad) == nil {
@@ -174,5 +176,69 @@ func TestLoopbackWebhooksDeliverInOrderAndResume(t *testing.T) {
 	}
 	if len(got) != 2 || got[0] != "save_opportunity" || got[1] != "plan_action" {
 		t.Fatal(got)
+	}
+}
+
+func TestTypedFieldsRejectMalformedValues(t *testing.T) {
+	enum := FieldDef{Key: "choice", Type: "enum", Options: []string{"", "yes"}}
+	for _, value := range []any{false, float64(0), map[string]any{}} {
+		if _, err := checkField(enum, value); err == nil {
+			t.Errorf("enum accepted non-string %#v", value)
+		}
+	}
+	if value, err := checkField(enum, ""); err != nil || value != "" {
+		t.Fatalf("explicit empty enum option rejected: %v %v", value, err)
+	}
+	money := FieldDef{Key: "value", Type: "money"}
+	for _, raw := range []string{
+		`{"currency":"USD"}`, `{"amount_minor":0}`, `{"amount_minor":null,"currency":"USD"}`,
+		`{"amount_minor":0,"currency":null}`, `{"amount_minor":0,"currency":"123"}`,
+		`{"amount_minor":0,"currency":"US$"}`, `{"amount_minor":0,"currency":"usd"}`,
+		`{"amount_minor":0,"currency":"€"}`, `{"amount_minor":1.5,"currency":"USD"}`,
+	} {
+		var value any
+		if err := json.Unmarshal([]byte(raw), &value); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := checkField(money, value); err == nil {
+			t.Errorf("accepted malformed money %s", raw)
+		}
+	}
+	if _, err := checkField(money, map[string]any{"amount_minor": 0, "currency": "USD"}); err != nil {
+		t.Fatalf("explicit zero money rejected: %v", err)
+	}
+}
+
+func TestZeroDayDateAlerts(t *testing.T) {
+	var schema Schema
+	if err := json.Unmarshal([]byte(`{"fields":[{"key":"due","type":"date","alert_days_before":0},{"key":"silent","type":"date"}]}`), &schema); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateSchema(schema); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	for _, date := range []string{"2026-12-02", "2026-12-03", "2026-12-04"} {
+		d := Deal{Stage: "lead", Fields: map[string]any{"due": date, "silent": "2026-12-01"}}
+		alerts := dateAlerts(schema, d, now)
+		if date <= "2026-12-03" {
+			if len(alerts) != 1 || alerts[0] != "due" {
+				t.Errorf("due alert missing or unconfigured alert emitted: %v", alerts)
+			}
+		} else if len(alerts) != 0 {
+			t.Errorf("future date alerted: %v", alerts)
+		}
+		d.Category = "won"
+		if len(dateAlerts(schema, d, now)) != 0 {
+			t.Error("closed opportunity alerted")
+		}
+	}
+	for _, days := range []int{-1, 366} {
+		if ValidateSchema(Schema{Fields: []FieldDef{{Key: "d", Type: "date", AlertDaysBefore: alertDays(days)}}}) == nil {
+			t.Errorf("invalid days %d accepted", days)
+		}
+	}
+	if ValidateSchema(Schema{Fields: []FieldDef{{Key: "d", Type: "text", AlertDaysBefore: alertDays(0)}}}) == nil {
+		t.Error("zero-day alert accepted on non-date field")
 	}
 }
