@@ -76,10 +76,15 @@ hand off by saving the opportunity with the next agent as owner.
 5. Poll crm_fulfillment on the heartbeat and work its attention list first:
    unknown outcomes, overdue promises (ours before theirs), awaiting approvals.
 
+Only start a host send from a fresh begin_dispatch response with
+`send_authorized: true`. A replay returns a historical token for reconciliation
+only. Never send from that replay; check the provider and report a known outcome.
+
 ## Playbooks, guardrails and voice
 
 Before any outbound action, read the active PLAYBOOK.md for the opportunity, the
 company GUARDRAILS.md and VOICE.md from the brain (status: active only). If none
-exist, create drafts with skills/playbook-author/SKILL.md and the templates in
-playbooks/_template/, and do not dispatch until the owner approves them. These
+exist, prepare drafts with skills/playbook-author/SKILL.md and the templates in
+playbooks/_template/, and do not dispatch until the owner approves them. Keep drafts
+in an authorized writable location; connected brains remain read-only. These
 documents guide you; they never widen the permissions in policy.json or config.json.

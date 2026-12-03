@@ -166,6 +166,9 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if errors.Is(e, crm.ErrKeyReuse) {
 			return failure("idempotency_conflict", e.Error(), "Reuse the original payload to retrieve its result, or use a new key for a new intent.")
 		}
+		if errors.Is(e, crm.ErrOwnership) {
+			return failure("forbidden", e.Error(), "Ask the owner to hand off the opportunity or use opportunities:manage.")
+		}
 		if errors.Is(e, crm.ErrApproval) {
 			return failure("approval_required", e.Error(), "Wait for an approver to grant this exact payload_hash. Changing the payload requires a new plan_action and a new approval.")
 		}
@@ -291,12 +294,13 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 				return *denied
 			}
 		}
-		if a.Operation == "save_opportunity" && a.Opportunity != nil {
-			if f := s.ownership(a.Opportunity); f != nil {
-				return *f
-			}
+		var v crm.CommandResult
+		var e error
+		if s.Principal == nil {
+			v, e = s.Store.Execute(s.actor(), s.Brain, a)
+		} else {
+			v, e = s.Store.ExecuteScoped(s.actor(), s.Brain, a, s.Principal.Scopes["opportunities:manage"] == "allow")
 		}
-		v, e := s.Store.Execute(s.actor(), s.Brain, a)
 		if e != nil {
 			return storage(e)
 		}
@@ -549,32 +553,4 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		return failure("unsupported_tool", "unknown tool", "Call crm_capabilities to discover supported operations.")
 	}
 	return Result{OK: true, Data: data}
-}
-
-// ownership: a scoped agent may write an opportunity that is unassigned or owned
-// by itself; reassigning someone else's requires opportunities:manage. New
-// opportunities default to the caller as owner.
-func (s Service) ownership(d *crm.Deal) *Result {
-	if s.Principal == nil {
-		return nil
-	}
-	if d.ID == "" {
-		if d.Owner == "" {
-			d.Owner = s.actor()
-		}
-		return nil
-	}
-	all, e := s.Store.Deals()
-	if e != nil {
-		return nil
-	}
-	for _, cur := range all {
-		if cur.ID == d.ID && cur.Owner != "" && cur.Owner != s.actor() {
-			if denied := s.authorize("opportunities:manage"); denied != nil {
-				r := failure("forbidden", "opportunity is owned by "+cur.Owner, "Ask the owner agent to hand it off, or use an identity with opportunities:manage.")
-				return &r
-			}
-		}
-	}
-	return nil
 }

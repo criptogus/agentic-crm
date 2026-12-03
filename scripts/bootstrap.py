@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Build an isolated GrokBot workspace, activate its worker, and verify readiness."""
+from agent_ids import valid_agent_id
+
 import argparse
 import hashlib
 import json
@@ -40,6 +42,14 @@ if args.brain_config:
         raise SystemExit('Full activation requires the canonical task provider. Configure tasks.mode=json, or explicitly use --native-tasks only if no external task system exists.')
 
     connected_config = config
+ROLES = {'lead_gen','sdr','sales','crm_manager','approver','worker'}
+agents = [('grokbot', None)]
+for pair in [x for x in args.agents.split(',') if x.strip()]:
+    agent_id, _, role = pair.strip().partition(':')
+    if not valid_agent_id(agent_id) or role not in ROLES or agent_id in ('grokbot','local-owner','approver','worker') or agent_id in [a for a,_ in agents]:
+        raise SystemExit(f'Invalid agent {pair!r}: use id:role with role in {sorted(ROLES)}')
+    agents.append((agent_id, role))
+agents += [('approver','approver'),('worker','worker')]
 root.mkdir(parents=True, exist_ok=True, mode=0o700);root.chmod(0o700)
 (root/'bin').mkdir(mode=0o700)
 binary = root/'bin/crm'
@@ -52,16 +62,8 @@ binary.chmod(0o700)
 subprocess.run([str(binary), 'init', '--workspace', str(root)], check=True)
 if connected_config is not None:
     (root/'config.json').write_text(json.dumps(connected_config, indent=2))
-ROLES = {'lead_gen','sdr','sales','crm_manager','approver','worker'}
 # The original all-scope 'grokbot' identity stays for backwards compatibility.
 legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch']
-agents = [('grokbot', None)]
-for pair in [x for x in args.agents.split(',') if x.strip()]:
-    agent_id, _, role = pair.strip().partition(':')
-    if not agent_id or role not in ROLES or agent_id in ('grokbot','local-owner','approver','worker') or agent_id in [a for a,_ in agents]:
-        raise SystemExit(f'Invalid agent {pair!r}: use id:role with role in {sorted(ROLES)}')
-    agents.append((agent_id, role))
-agents += [('approver','approver'),('worker','worker')]
 tokens_dir = root/'tokens';tokens_dir.mkdir(mode=0o700)
 principals = []
 for agent_id, role in agents:

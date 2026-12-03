@@ -101,3 +101,50 @@ func TestUnknownRoleRejected(t *testing.T) {
 		t.Fatal("unknown role accepted")
 	}
 }
+
+func TestHandoffReplayAndManagerWorker(t *testing.T) {
+	s := setup(t)
+	s.Principal = &Principal{ID: "sdr", Role: "sdr"}
+	expandRole(s.Principal)
+	command := func(s Service, key, op, field string, payload any) Result {
+		raw, _ := json.Marshal(map[string]any{"key": key, "operation": op, field: payload})
+		return s.Call("crm_execute_command", raw)
+	}
+	r := command(s, "create", "save_opportunity", "opportunity", crm.Deal{Title: "Replay", Stage: "lead", Currency: "USD"})
+	if !r.OK {
+		t.Fatal(r.Error)
+	}
+	var d crm.Deal
+	json.Unmarshal(r.Data.(crm.CommandResult).Value, &d)
+	d.Owner = "closer"
+	r = command(s, "handoff", "save_opportunity", "opportunity", d)
+	if !r.OK {
+		t.Fatal(r.Error)
+	}
+	r = command(s, "handoff", "save_opportunity", "opportunity", d)
+	if !r.OK || !r.Data.(crm.CommandResult).Replayed {
+		t.Fatal("handoff replay denied", r.Error)
+	}
+	manager := s
+	manager.Principal = &Principal{ID: "manager", Role: "crm_manager"}
+	expandRole(manager.Principal)
+	if denied := manager.authorize("drafts:write"); denied != nil {
+		t.Fatal("manager cannot finish its claimed jobs", denied.Error)
+	}
+}
+
+func TestLegacyCreateReplaySurvivesOwnerDefaulting(t *testing.T) {
+	s := setup(t)
+	input := crm.Command{Key: "pre-owner-command", Operation: "save_opportunity", Opportunity: &crm.Deal{Title: "Existing", Stage: "lead", Currency: "USD"}}
+	original, e := s.Store.Execute("sdr", s.Brain, input)
+	if e != nil {
+		t.Fatal(e)
+	}
+	s.Principal = &Principal{ID: "sdr", Role: "sdr"}
+	expandRole(s.Principal)
+	raw, _ := json.Marshal(input)
+	r := s.Call("crm_execute_command", raw)
+	if !r.OK || !r.Data.(crm.CommandResult).Replayed || string(r.Data.(crm.CommandResult).Value) != string(original.Value) {
+		t.Fatal("migration broke retry", r.Error)
+	}
+}

@@ -10,7 +10,7 @@ using the official Go SDK; JSON stdin/stdout CLI calls; local HTTP tool routes;
 capability discovery; paginated reads; bounded entity context; structured recovery
 errors; atomic actor-scoped command replay for opportunity/draft writes;
 authenticated principals with tool scopes; fail-closed allow/deny/require-approval
-evaluation; successful SQLite mutation audit; transactional schema upgrades through v4;
+evaluation; successful SQLite mutation audit; transactional schema upgrades through v5;
 native canonical tasks with revision checks; explicit read-only JSON task bridge;
 durable agent-pull draft jobs with leases, fencing, due dates, bounded retry/backoff,
 terminal failures and canonical-task revalidation; real HTTP/CLI/MCP E2E tests; evidence-backed reasoning briefs and saved agent
@@ -34,7 +34,7 @@ MCP configs from bootstrap; schema v5. The CRM contains no connectors by design:
 ingestion and delivery are performed by the host agent.
 
 Not implemented: hosted GrokBot installation; provider-side receipt verification (receipts are host-reported); approval relay implementation (owner-side, outside the CRM); external brain writer; direct ops_store/vault_tasks
-adapter; source indexing; outbound executor; approval grants; native-file idempotency;
+adapter; source indexing; outbound executor; native-file idempotency;
 per-record authorization; model-vendor invocation inside the CRM (reasoning belongs
 to the host; evidence-backed extraction assessments are supported);
 restore/import; remote authentication; multi-tenant isolation.

@@ -132,3 +132,87 @@ func TestAutoApproveExpiryAndOverdue(t *testing.T) {
 		t.Fatal(rep)
 	}
 }
+
+func TestApprovedActionExpiresBeforeDispatchAndRetry(t *testing.T) {
+	s, c, d := ftStore(t)
+	c.Execution.ApprovalHours = 1
+	tx, e := s.DB.Begin()
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer tx.Rollback()
+	now := time.Now().UTC()
+	for _, retry := range []bool{false, true} {
+		a, e := planAction(tx, c, "sales", ActionInput{OpportunityID: d.ID, Channel: "email", Recipient: "robot@example.test", Body: "Approved payload"}, now)
+		if e != nil {
+			t.Fatal(e)
+		}
+		a, e = grantApproval(tx, "approver", GrantInput{a.ID, a.PayloadHash, "approve", ""}, now)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if retry {
+			dispatch, e := beginDispatch(tx, c, "sales", DispatchInput{a.ID, a.PayloadHash}, now)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if _, e = recordOutcome(tx, c, OutcomeInput{ActionID: a.ID, DispatchToken: dispatch.DispatchToken, Outcome: "failed"}, now); e != nil {
+				t.Fatal(e)
+			}
+		}
+		if _, e = beginDispatch(tx, c, "sales", DispatchInput{a.ID, a.PayloadHash}, now.Add(2*time.Hour)); !errors.Is(e, ErrApproval) {
+			t.Fatalf("retry=%v: expired approval accepted: %v", retry, e)
+		}
+	}
+}
+
+func TestDispatchReplayIsReconciliationOnlyAndPolicyRevocationBlocks(t *testing.T) {
+	s, c, d := ftStore(t)
+	c.Execution.AutoApprove = []string{"email"}
+	a, e := exec[Action](t, s, "sales", c, Command{Key: "plan", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, Channel: "email", Recipient: "robot@example.test", Body: "Payload"}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	revoked := c
+	revoked.Execution.AutoApprove = nil
+	if _, e = s.Execute("sales", revoked, Command{Key: "blocked", Operation: "begin_dispatch", Dispatch: &DispatchInput{a.ID, a.PayloadHash}}); !errors.Is(e, ErrApproval) {
+		t.Fatal("revoked channel allowed", e)
+	}
+	cmd := Command{Key: "dispatch", Operation: "begin_dispatch", Dispatch: &DispatchInput{a.ID, a.PayloadHash}}
+	fresh, e := exec[DispatchResult](t, s, "sales", c, cmd)
+	if e != nil || !fresh.SendAuthorized {
+		t.Fatal(fresh, e)
+	}
+	for _, state := range []string{"dispatched", "unknown", "delivered"} {
+		if state != "dispatched" {
+			_, e = s.Execute("sales", c, Command{Key: state, Operation: "record_outcome", Outcome: &OutcomeInput{ActionID: a.ID, DispatchToken: fresh.DispatchToken, Outcome: state, ReceiptRef: "synthetic:receipt"}})
+			if e != nil {
+				t.Fatal(e)
+			}
+		}
+		replay, e := exec[DispatchResult](t, s, "sales", c, cmd)
+		if e != nil || replay.SendAuthorized || replay.DispatchToken != fresh.DispatchToken || replay.Action.State != state {
+			t.Fatal(replay, e)
+		}
+	}
+}
+func TestPayloadHashHasUnambiguousFieldBoundaries(t *testing.T) {
+	a := ActionInput{OpportunityID: "deal", Channel: "email", Recipient: "x", Subject: "a\x00b", Body: "c"}
+	b := a
+	b.Subject = "a"
+	b.Body = "b\x00c"
+	if actionHash(a) == actionHash(b) {
+		t.Fatal("distinct payloads have the same hash")
+	}
+}
+
+func TestTrustedLocalIdentityCannotSelfApprove(t *testing.T) {
+	s, c, d := ftStore(t)
+	a, e := exec[Action](t, s, "local-owner", c, Command{Key: "local-plan", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, Channel: "email", Recipient: "robot@example.test", Body: "Local payload"}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Execute("local-owner", c, Command{Key: "local-grant", Operation: "grant_approval", Grant: &GrantInput{a.ID, a.PayloadHash, "approve", ""}}); !errors.Is(e, ErrSelfGrant) {
+		t.Fatal("trusted process bypassed separate approver identity", e)
+	}
+}

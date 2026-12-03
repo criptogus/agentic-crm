@@ -57,13 +57,21 @@ brain configuration:
 
 `grant_approval {action_id, payload_hash, decision, note?}` needs the
 `approvals:grant` scope, must quote the exact hash, and is refused for the agent
-that planned the action. Approval expires after `approval_hours` (default 72).
+that planned the action, including the trusted-local identity. Configure a separate
+approver principal for approvals. Approval expires after `approval_hours` (default 72).
+The stored approval deadline is checked again before every dispatch, including
+failed-attempt retries. An auto-approved action is also checked against current
+operator configuration; removing its channel blocks dispatch until a new plan and
+valid grant. Configuration changes take effect when a process restarts.
 Changing a single character of the message means a new plan and a new approval.
 
 `begin_dispatch {action_id, payload_hash}` opens one attempt and returns a
 `dispatch_token`. A second dispatch while the attempt is open, or after
-`unknown`/`delivered`, fails with `already_dispatched`. Retrying the **same command
-key** returns the same token, so a crash between dispatch and send is safe.
+`unknown`/`delivered`, fails with `already_dispatched`. Only a fresh response with `send_authorized: true` permits starting the one send.
+Retrying the **same command key** returns the same historical token and current
+action state with `send_authorized: false`: reconciliation only. After a lost
+response or crash, check the provider before doing anything else. If delivery
+cannot be established, record unknown; only confirmed failure permits a new attempt.
 
 `record_outcome {action_id, dispatch_token, outcome, receipt_ref?, detail?}`:
 
@@ -101,8 +109,9 @@ An agent may update unassigned opportunities or its own; handing off is an updat
 that sets `owner` to the next agent (for example SDR → sales). Updating an
 opportunity owned by someone else requires `opportunities:manage`. Use
 `crm_list_opportunities {owner: "me"}` for your own book and `{owner: "none"}` for
-unassigned work. Optimistic versions still prevent two agents overwriting each
-other; every write is attributed in `crm_list_events`.
+unassigned work. Ownership is checked inside the mutation transaction for new executions; an
+identical completed handoff replay returns its prior result without a second write.
+Current tool scopes still apply to replays. Optimistic versions prevent overwrites; every write is attributed in `crm_list_events`.
 
 Bootstrap creates the identities:
 
@@ -110,6 +119,10 @@ Bootstrap creates the identities:
 python3 scripts/bootstrap.py --workspace ~/crm \
   --agents leads:lead_gen,sdr:sdr,closer:sales,ops:crm_manager
 ```
+
+Agent IDs must be 1–64 ASCII letters, digits, dots, underscores or hyphens,
+starting with a letter or digit; paths and reserved/duplicate IDs are rejected
+before creating workspace state.
 
 Tokens land in `~/crm/tokens/<id>.token` (mode 0600) with a matching
 `<id>.mcp.json`. The `approver` token belongs to a deterministic relay of the

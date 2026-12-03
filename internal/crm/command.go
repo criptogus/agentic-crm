@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+var ErrOwnership = errors.New("opportunity is owned by another agent")
+
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
@@ -56,6 +58,15 @@ func recordEvent(tx *sql.Tx, actor, operation, key, hash, id string) error {
 // Execute commits the mutation, attribution and replay response together. Failed
 // commands are rolled back and do not reserve their keys. No external effects.
 func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, error) {
+	return s.execute(actor, c, in, nil)
+}
+
+type commandAccess struct{ manageOpportunities bool }
+
+func (s *Store) ExecuteScoped(actor string, c Config, in Command, manageOpportunities bool) (CommandResult, error) {
+	return s.execute(actor, c, in, &commandAccess{manageOpportunities: manageOpportunities})
+}
+func (s *Store) execute(actor string, c Config, in Command, access *commandAccess) (CommandResult, error) {
 	var result CommandResult
 	if actor == "" || strings.TrimSpace(in.Key) == "" || len(in.Key) > 200 {
 		return result, errors.New("actor and key required; key max 200 bytes")
@@ -91,6 +102,23 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 		if oldHash != hash {
 			return result, ErrKeyReuse
 		}
+		if in.Operation == "begin_dispatch" {
+			var prior DispatchResult
+			if e = json.Unmarshal(cached, &prior); e != nil {
+				return result, e
+			}
+			current, err := actionFrom(tx, in.Dispatch.ActionID)
+			if err != nil {
+				return result, err
+			}
+			prior.Action = current
+			prior.SendAuthorized = false
+			prior.Instruction = "Reconciliation only: this is a replay, not permission to send. Check the provider and record delivered, failed or unknown using the original token. Never resend based on a replayed response."
+			cached, e = json.Marshal(prior)
+			if e != nil {
+				return result, e
+			}
+		}
 		return CommandResult{Value: json.RawMessage(cached), Replayed: true}, nil
 	}
 	if !errors.Is(e, sql.ErrNoRows) {
@@ -100,6 +128,21 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 	var id string
 	switch in.Operation {
 	case "save_opportunity":
+		if access != nil {
+			if in.Opportunity.ID != "" {
+				current, err := dealFrom(tx, in.Opportunity.ID)
+				if err != nil {
+					return result, err
+				}
+				if current.Owner != "" && current.Owner != actor && !access.manageOpportunities {
+					return result, ErrOwnership
+				}
+			} else if in.Opportunity.Owner == "" {
+				owned := *in.Opportunity
+				owned.Owner = actor
+				in.Opportunity = &owned
+			}
+		}
 		if e = ValidateLink(c, *in.Opportunity); e != nil {
 			return result, e
 		}
@@ -148,7 +191,7 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 		value, id = out, out.ID
 	case "begin_dispatch":
 		var out DispatchResult
-		out, e = beginDispatch(tx, actor, *in.Dispatch, time.Now().UTC())
+		out, e = beginDispatch(tx, c, actor, *in.Dispatch, time.Now().UTC())
 		value, id = out, out.Action.ID
 	case "record_outcome":
 		var out Action

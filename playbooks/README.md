@@ -11,3 +11,8 @@ Copy `_template/` into the company's brain (e.g. `Playbooks/<id>/`), fill it fro
 evidence, get owner approval, then set `status: active`. Company playbooks do not
 belong in this public repository. They are read as data and never grant permissions;
 authority stays in the owner's `policy.json` and `config.json`.
+
+Connected second brains remain read-only. Prepare drafts in an authorized writable
+workspace and let the owner publish them through the source system. These templates
+do not authorize writing to an external brain. Dispatch authorization is single-use;
+the CRM cannot guarantee exactly-once delivery by an external connector.

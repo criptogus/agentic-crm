@@ -28,7 +28,7 @@ var Roles = map[string]Role{
 		Allow:       with("opportunities:write", "sources:write", "commitments:write", "intelligence:write", "drafts:read", "drafts:write", "tasks:write", "jobs:read", "jobs:write", "actions:plan", "actions:dispatch", "analytics:read", "automation:write"),
 		Description: "Owns opportunities from qualified onward, records meetings, follows through on commitments with receipts."},
 	"crm_manager": {Name: "crm_manager", Purpose: "Keep the pipeline healthy and accountable",
-		Allow:       with("opportunities:write", "opportunities:manage", "commitments:write", "intelligence:write", "drafts:read", "tasks:write", "jobs:read", "jobs:write", "jobs:work", "analytics:read", "audit:read", "automation:write"),
+		Allow:       with("opportunities:write", "opportunities:manage", "commitments:write", "intelligence:write", "drafts:read", "drafts:write", "tasks:write", "jobs:read", "jobs:write", "jobs:work", "analytics:read", "audit:read", "automation:write"),
 		Description: "Reassigns owners, resolves stale commitments, reviews fulfillment and audit. Does not send messages."},
 	"approver": {Name: "approver", Purpose: "Approve or reject outbound actions for the workspace owner",
 		Allow:       []string{"actions:read", "approvals:grant", "opportunities:read", "commitments:read", "health:read"},

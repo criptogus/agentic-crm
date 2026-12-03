@@ -112,3 +112,8 @@ Reject your own draft if any of these is true:
 - the voice has no examples, or examples contradict the guardrails;
 - it assumes a channel, tool or connector that the host agent does not have;
 - it would make an agent contact the same person more often than the cadence allows.
+
+Connected second brains remain read-only. Prepare drafts in an authorized writable
+workspace and let the owner publish them through the source system. These templates
+do not authorize writing to an external brain. Dispatch authorization is single-use;
+the CRM cannot guarantee exactly-once delivery by an external connector.

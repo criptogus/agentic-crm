@@ -31,3 +31,8 @@ Deployment/intelligence changes must exercise bootstrap and its generated MCP co
 a genuinely running worker, automatic signal/draft creation, citation rejection,
 usage reservations, authorization and restart persistence. Synthetic assessments
 validate the contract; never report them as a live GrokBot model evaluation.
+
+Follow-through changes must preserve handoff replay after ownership changes,
+current-scope checks before replay, grant expiry before first/retry dispatch,
+auto-approval revocation, and reconciliation-only dispatch replay. Exercise the
+manager job lifecycle and validate token-file IDs before creating workspace state.

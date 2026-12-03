@@ -384,7 +384,8 @@ type Action struct {
 }
 
 func actionHash(in ActionInput) string {
-	return digest(strings.Join([]string{in.OpportunityID, in.CommitmentID, in.Channel, in.Recipient, in.Subject, in.Body}, "\x00"))
+	payload, _ := json.Marshal([]string{in.OpportunityID, in.CommitmentID, in.Channel, in.Recipient, in.Subject, in.Body})
+	return digest(string(payload))
 }
 func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Time) (Action, error) {
 	var a Action
@@ -433,7 +434,7 @@ func actionFrom(q snapshotQuery, id string) (Action, error) {
 	return a, json.Unmarshal(raw, &a)
 }
 func expire(a *Action, now time.Time) bool {
-	if a.State != "awaiting_approval" {
+	if !a.NeedsApproval || (a.State != "awaiting_approval" && a.State != "ready" && a.State != "failed") {
 		return false
 	}
 	t, e := time.Parse(time.RFC3339Nano, a.ApprovalBy)
@@ -466,7 +467,7 @@ func grantApproval(tx *sql.Tx, actor string, in GrantInput, now time.Time) (Acti
 	if in.PayloadHash != a.PayloadHash {
 		return a, ErrApproval
 	}
-	if actor == a.Actor && actor != "local-owner" {
+	if actor == a.Actor {
 		return a, ErrSelfGrant
 	}
 	if len(in.Note) > 1000 {
@@ -490,14 +491,15 @@ type DispatchInput struct {
 	PayloadHash string `json:"payload_hash"`
 }
 type DispatchResult struct {
-	Action        Action `json:"action"`
-	DispatchToken string `json:"dispatch_token"`
-	Instruction   string `json:"instruction"`
+	SendAuthorized bool   `json:"send_authorized"`
+	Action         Action `json:"action"`
+	DispatchToken  string `json:"dispatch_token"`
+	Instruction    string `json:"instruction"`
 }
 
 // beginDispatch is the single gate before the host sends anything. It succeeds
 // once per attempt; a second call while an attempt is open is refused.
-func beginDispatch(tx *sql.Tx, actor string, in DispatchInput, now time.Time) (DispatchResult, error) {
+func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now time.Time) (DispatchResult, error) {
 	var r DispatchResult
 	a, e := actionFrom(tx, in.ActionID)
 	if e != nil {
@@ -512,6 +514,12 @@ func beginDispatch(tx *sql.Tx, actor string, in DispatchInput, now time.Time) (D
 		return r, ErrDispatched
 	default:
 		return r, ErrApproval
+	}
+	if a.NeedsApproval || c.needsApproval(a.Input.Channel) {
+		expires, err := time.Parse(time.RFC3339Nano, a.ApprovalBy)
+		if a.Approval == nil || a.Approval.Decision != "approve" || err != nil || !now.Before(expires) {
+			return r, ErrApproval
+		}
 	}
 	if a.Input.CommitmentID != "" {
 		if cm, e := commitmentFrom(tx, a.Input.CommitmentID); e != nil || cm.State != "open" {
@@ -528,7 +536,7 @@ func beginDispatch(tx *sql.Tx, actor string, in DispatchInput, now time.Time) (D
 	if e = putAction(tx, a, false); e != nil {
 		return r, e
 	}
-	return DispatchResult{Action: a, DispatchToken: token, Instruction: "Send exactly the approved payload once through your own connector, then call record_outcome with this token. If you cannot tell whether it was sent, record outcome unknown; never resend blindly."}, nil
+	return DispatchResult{SendAuthorized: true, Action: a, DispatchToken: token, Instruction: "Send exactly the approved payload once through your own connector, then call record_outcome with this token. If you cannot tell whether it was sent, record outcome unknown; never resend blindly."}, nil
 }
 
 type OutcomeInput struct {
