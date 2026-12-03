@@ -21,15 +21,13 @@ what is planned is in the [PRD](PRD.md).
 
 ## Measured performance
 
-`CRM_VOLUME=1 go test ./internal/crm -run Volume -v` on a 4-core cloud container,
-synthetic data, December 2026:
+`CRM_VOLUME=1 go test ./internal/crm -run Volume -v` validates actual fixture
+counts before reporting timings. On the review machine (December 2026), 50,000
+synthetic notes and 20,000 opportunities measured 1.87 s cold scan, 120 ms cached
+scan and 151 ms identifier-based subject export. Cache accounting was 50.8 MiB;
+the cache has a 128 MiB accounting budget (not a process RSS limit).
 
-| Size | Brain scan cold / cached | List opportunities | Analytics | LGPD export |
-|---|---|---|---|---|
-| 50,000 notes, 20,000 opportunities | 1.27 s / 0.18 s | 66 ms | 77 ms | 0.27 s |
-| 100,000 notes, 50,000 opportunities | 2.50 s / 0.40 s | 173 ms | 202 ms | 0.51 s |
-
-Figures depend on disk and CPU; rerun on your hardware before relying on them.
+Figures depend on hardware and fixture contents. Rerun on the deployment host.
 
 ## Boundaries
 

@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"container/list"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -86,8 +87,85 @@ type cachedNote struct {
 
 var (
 	brainCacheMu sync.Mutex
-	brainCache   = map[string]cachedNote{}
+	brainCache   = newNoteCache(128 << 20)
 )
+
+// The budget bounds retained note content and estimated metadata/container
+// allocations, rather than permitting hundreds of thousands of 1 MiB notes.
+// Callers hold brainCacheMu; tests can exercise a small independent cache.
+type noteCacheEntry struct {
+	key   string
+	note  cachedNote
+	bytes int64
+}
+type noteCache struct {
+	budget, used int64
+	order        *list.List
+	entries      map[string]*list.Element
+}
+
+func newNoteCache(budget int64) *noteCache {
+	return &noteCache{budget: budget, order: list.New(), entries: map[string]*list.Element{}}
+}
+func metadataBytes(value any) int64 {
+	switch v := value.(type) {
+	case string:
+		return int64(16 + len(v))
+	case map[string]any:
+		n := int64(64)
+		for key, value := range v {
+			n += 64 + int64(len(key)) + metadataBytes(value)
+		}
+		return n
+	case map[any]any:
+		n := int64(64)
+		for key, value := range v {
+			n += 64 + metadataBytes(key) + metadataBytes(value)
+		}
+		return n
+	case []any:
+		n := int64(24 + cap(v)*16)
+		for _, value := range v {
+			n += metadataBytes(value)
+		}
+		return n
+	default:
+		return 16
+	}
+}
+func (c *noteCache) get(key string, modNano, size int64) (cachedNote, bool) {
+	element, ok := c.entries[key]
+	if !ok {
+		return cachedNote{}, false
+	}
+	entry := element.Value.(noteCacheEntry)
+	if entry.note.modNano != modNano || entry.note.size != size {
+		return cachedNote{}, false
+	}
+	c.order.MoveToFront(element)
+	return entry.note, true
+}
+func (c *noteCache) remove(element *list.Element) {
+	entry := element.Value.(noteCacheEntry)
+	c.used -= entry.bytes
+	delete(c.entries, entry.key)
+	c.order.Remove(element)
+}
+func (c *noteCache) put(key string, note cachedNote) {
+	if old, ok := c.entries[key]; ok {
+		c.remove(old)
+	}
+	// body may be a substring retaining the complete decoded source string.
+	size := max(note.size, int64(len(note.body))) + int64(len(key)+len(note.revision)+len(note.issue)+256) + metadataBytes(note.meta)
+	if size > c.budget {
+		return
+	}
+	for c.used+size > c.budget {
+		c.remove(c.order.Back())
+	}
+	c.entries[key] = c.order.PushFront(noteCacheEntry{key: key, note: note, bytes: size})
+	c.used += size
+}
 
 func cloneMeta(in map[string]any) map[string]any {
 	if in == nil {
@@ -238,7 +316,7 @@ func readCachedNote(root *os.Root, rootKey, relPath string, info fs.FileInfo) ca
 	modNano := info.ModTime().UnixNano()
 	size := info.Size()
 	brainCacheMu.Lock()
-	if hit, ok := brainCache[cacheKey]; ok && hit.modNano == modNano && hit.size == size {
+	if hit, ok := brainCache.get(cacheKey, modNano, size); ok {
 		hit.meta = cloneMeta(hit.meta)
 		brainCacheMu.Unlock()
 		return hit
@@ -272,12 +350,9 @@ func readCachedNote(root *os.Root, rootKey, relPath string, info fs.FileInfo) ca
 		}
 	}
 	brainCacheMu.Lock()
-	if len(brainCache) > 250000 {
-		brainCache = map[string]cachedNote{}
-	}
 	stored := entry
 	stored.meta = cloneMeta(entry.meta)
-	brainCache[cacheKey] = stored
+	brainCache.put(cacheKey, stored)
 	brainCacheMu.Unlock()
 	return entry
 }

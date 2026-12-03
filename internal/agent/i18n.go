@@ -1,5 +1,7 @@
 package agent
 
+import "strings"
+
 // Recovery guidance in the workspace language (config.json "language"). Codes,
 // tool names and messages stay in English so agents and logs remain stable.
 var recoveryPT = map[string]string{
@@ -34,8 +36,24 @@ func (s Service) localize(r Result) Result {
 	}
 	if t, ok := recoveryPT[r.Error.Code]; ok {
 		e := *r.Error
+		// The same code covers policy scope decisions and outbound approvals.
+		// A payload approval cannot grant an owner-controlled tool scope.
+		if e.Code == "approval_required" && strings.HasPrefix(e.Message, "scope requires approval: ") {
+			t = "Este escopo está bloqueado pela política do dono. Peça ao dono para revisar a decisão do escopo em policy.json ou usar uma identidade já autorizada. Aprovar uma mensagem não concede permissão para esta ferramenta."
+		}
+		if specific, ok := recoveryContextPT[e.Recovery]; ok {
+			t = specific
+		}
 		e.Recovery = t
 		r.Error = &e
 	}
 	return r
+}
+
+// Translate contextual remedies before falling back to code-wide guidance.
+var recoveryContextPT = map[string]string{
+	"This workspace requires a separate approver identity (require_separate_approver=true).": "Este workspace exige uma identidade separada para aprovar (require_separate_approver=true). Use o aprovador autorizado; a identidade que planejou a ação não pode aprová-la.",
+	"Ask the owner to hand off the opportunity or use opportunities:manage.":                 "Peça ao dono para transferir a oportunidade ou use uma identidade autorizada com opportunities:manage.",
+	"External brains are read-only; use the source's authorized writer.":                     "A base externa é somente leitura. Use o gravador autorizado do sistema de origem.",
+	"Restore a fresh canonical task source; no native fallback is permitted.":                "Restaure uma fonte atualizada das tarefas canônicas; não é permitido substituir essa fonte por tarefas nativas.",
 }

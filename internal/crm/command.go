@@ -153,6 +153,13 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 			return result, e
 		}
 	}
+	// Replays must not disclose review evidence or preserve cross-team authority
+	// after a handoff. Keep this check inside the same write transaction.
+	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil {
+		if e = checkCommandVisibility(tx, in, access); e != nil {
+			return result, e
+		}
+	}
 	var oldHash string
 	var cached []byte
 	e = tx.QueryRow("SELECT request_hash,result FROM commands WHERE actor=? AND key=?", actor, in.Key).Scan(&oldHash, &cached)

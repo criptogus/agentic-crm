@@ -142,9 +142,10 @@ func recordOptOut(tx *sql.Tx, actor string, in OptOutInput, now time.Time) (map[
 	return map[string]any{"opted_out": true, "cancelled_actions": len(cancel), "stored_as": "sha256 of the normalized recipient; the address itself is not kept"}, nil
 }
 
-func optedOut(q snapshotQuery, recipient string) bool {
+func optedOut(q snapshotQuery, recipient string) (bool, error) {
 	var n int
-	return q.QueryRow("SELECT count(*) FROM contact_optouts WHERE recipient_key=?", recipientKey(recipient)).Scan(&n) == nil && n > 0
+	err := q.QueryRow("SELECT count(*) FROM contact_optouts WHERE recipient_key=?", recipientKey(recipient)).Scan(&n)
+	return n > 0, err
 }
 
 type TakeoverInput struct {
@@ -169,20 +170,22 @@ func recordTakeover(tx *sql.Tx, actor string, in TakeoverInput, now time.Time) (
 	return map[string]any{"taken_over": true, "until": "released"}, e
 }
 
-func takenOver(q snapshotQuery, opportunityID string) bool {
+func takenOver(q snapshotQuery, opportunityID string) (bool, error) {
 	var n int
-	return q.QueryRow("SELECT count(*) FROM takeovers WHERE opportunity_id=?", opportunityID).Scan(&n) == nil && n > 0
+	err := q.QueryRow("SELECT count(*) FROM takeovers WHERE opportunity_id=?", opportunityID).Scan(&n)
+	return n > 0, err
 }
 
 // checkBeforePlan refuses messages to opted-out recipients and taken-over deals.
 func checkBeforePlan(tx *sql.Tx, in ActionInput) error {
-	if in.Channel == "meeting" || in.Channel == "call" && in.Recipient == "" {
-		return nil
-	}
-	if optedOut(tx, in.Recipient) {
+	if blocked, err := optedOut(tx, in.Recipient); err != nil {
+		return err
+	} else if blocked {
 		return ErrOptedOut
 	}
-	if takenOver(tx, in.OpportunityID) {
+	if blocked, err := takenOver(tx, in.OpportunityID); err != nil {
+		return err
+	} else if blocked {
 		return ErrTakeover
 	}
 	return nil
@@ -206,29 +209,34 @@ func recentSends(tx *sql.Tx, since time.Time) ([]sendRecord, error) {
 			return nil, e
 		}
 		var a Action
-		if json.Unmarshal(raw, &a) != nil {
-			continue
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return nil, fmt.Errorf("invalid contact history: %w", err)
 		}
 		for _, at := range a.Attempts {
 			if at.Outcome == "failed" {
 				continue
 			}
 			t, err := time.Parse(time.RFC3339Nano, at.Started)
-			if err == nil && !t.Before(since) {
-				out = append(out, sendRecord{a.Actor, recipientKey(a.Input.Recipient), t})
+			if err != nil {
+				return nil, fmt.Errorf("invalid contact history timestamp: %w", err)
+			}
+			if !t.Before(since) {
+				out = append(out, sendRecord{firstNonEmptyS(at.Actor, a.Actor), recipientKey(a.Input.Recipient), t})
 			}
 		}
 	}
 	return out, rows.Err()
 }
 
-func lastReply(tx *sql.Tx, key string) time.Time {
-	var at string
-	if tx.QueryRow("SELECT max(at) FROM responses WHERE recipient_key=? AND kind IN ('reply','positive','meeting')", key).Scan(&at) != nil {
-		return time.Time{}
+func lastReply(tx *sql.Tx, key string) (time.Time, error) {
+	var at sql.NullString
+	if err := tx.QueryRow("SELECT max(at) FROM responses WHERE recipient_key=? AND kind IN ('reply','positive','meeting')", key).Scan(&at); err != nil {
+		return time.Time{}, err
 	}
-	t, _ := time.Parse(time.RFC3339Nano, at)
-	return t
+	if !at.Valid {
+		return time.Time{}, nil
+	}
+	return time.Parse(time.RFC3339Nano, at.String)
 }
 
 // checkBeforeDispatch applies every contact rule at the moment of sending.
@@ -263,7 +271,11 @@ func checkBeforeDispatch(tx *sql.Tx, c Config, actor string, a Action, now time.
 	if !dayOK || local.Hour() < start || local.Hour() >= end {
 		return fmt.Errorf("%w: outside contact hours for the recipient (%s %02d:00-%02d:00, %s)", ErrContactRule, tz, start, end, local.Format("Mon 15:04"))
 	}
-	sends, e := recentSends(tx, now.Add(-7*24*time.Hour))
+	lookback := 7 * 24 * time.Hour
+	if spacing := time.Duration(p.MinHoursPerContact) * time.Hour; spacing > lookback {
+		lookback = spacing
+	}
+	sends, e := recentSends(tx, now.Add(-lookback))
 	if e != nil {
 		return e
 	}
@@ -276,7 +288,9 @@ func checkBeforeDispatch(tx *sql.Tx, c Config, actor string, a Action, now time.
 			byAgentToday++
 		}
 		if sr.key == key {
-			toContactWeek++
+			if !sr.at.Before(now.Add(-7 * 24 * time.Hour)) {
+				toContactWeek++
+			}
 			if sr.at.After(last) {
 				last = sr.at
 			}
@@ -285,7 +299,12 @@ func checkBeforeDispatch(tx *sql.Tx, c Config, actor string, a Action, now time.
 	if p.DailyPerAgent > 0 && byAgentToday >= p.DailyPerAgent {
 		return fmt.Errorf("%w: daily limit of %d sends for this agent reached", ErrContactRule, p.DailyPerAgent)
 	}
-	replied := p.ExemptRepliedWithin > 0 && now.Sub(lastReply(tx, key)) < time.Duration(p.ExemptRepliedWithin)*time.Hour
+	reply, err := lastReply(tx, key)
+	if err != nil {
+		return err
+	}
+	age := now.Sub(reply)
+	replied := p.ExemptRepliedWithin > 0 && !reply.IsZero() && age >= 0 && age < time.Duration(p.ExemptRepliedWithin)*time.Hour
 	if !replied {
 		if p.MinHoursPerContact > 0 && !last.IsZero() && now.Sub(last) < time.Duration(p.MinHoursPerContact)*time.Hour {
 			return fmt.Errorf("%w: last message to this recipient was %s ago; minimum spacing is %dh", ErrContactRule, now.Sub(last).Round(time.Minute), p.MinHoursPerContact)
@@ -327,6 +346,18 @@ func normCompany(v string) string {
 func (s *Store) CheckList(c Config, list []ListContact, allow func(string) bool) ([]ListVerdict, error) {
 	if len(list) == 0 || len(list) > 500 {
 		return nil, errors.New("1..500 contacts per call")
+	}
+	for i, contact := range list {
+		identified := false
+		for _, value := range []string{contact.Email, contact.Phone, contact.Handle, contact.Recipient, contact.Company} {
+			if strings.TrimSpace(value) != "" {
+				identified = true
+				break
+			}
+		}
+		if !identified {
+			return nil, fmt.Errorf("contact row %d requires an email, phone, handle, recipient or company", i+1)
+		}
 	}
 	scan, e := ScanBrain(Config{Mode: c.Mode, Root: c.Root, Namespace: c.Namespace, Mappings: c.Mappings, RequireType: c.RequireType, Access: c.Access})
 	if e != nil {
@@ -396,7 +427,10 @@ func (s *Store) CheckList(c Config, list []ListContact, allow func(string) bool)
 		}
 		for _, k := range keys {
 			var n int
-			if tx.QueryRow("SELECT count(*) FROM contact_optouts WHERE recipient_key=?", k).Scan(&n) == nil && n > 0 {
+			if err := tx.QueryRow("SELECT count(*) FROM contact_optouts WHERE recipient_key=?", k).Scan(&n); err != nil {
+				return nil, err
+			}
+			if n > 0 {
 				set("opted_out", "asked not to be contacted", "")
 			}
 			if t, ok := recent[k]; ok {
@@ -425,4 +459,31 @@ func (s *Store) CheckList(c Config, list []ListContact, allow func(string) bool)
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// Validate the assignment at both acceptance and dispatch so arbitrary tags cannot
+// manufacture experiment evidence.
+func checkExperimentTags(tx *sql.Tx, in ActionInput) error {
+	t := in.Tags
+	if t == nil || t.ExperimentID == "" && t.Variant == "" {
+		return nil
+	}
+	if t.ExperimentID == "" || t.Variant == "" {
+		return errors.New("experiment_id and variant must be supplied together")
+	}
+	x, err := experimentFrom(tx, t.ExperimentID)
+	if err != nil {
+		return err
+	}
+	if x.State != "running" {
+		return errors.New("experiment is " + x.State)
+	}
+	var assigned string
+	if err := tx.QueryRow("SELECT variant FROM experiment_assignments WHERE experiment_id=? AND contact_key=?", x.ID, recipientKey(in.Recipient)).Scan(&assigned); err != nil || assigned != t.Variant {
+		return errors.New("experiment variant must match the CRM assignment for this recipient; use learning assign first")
+	}
+	if t.Segment != x.Input.Segment {
+		return errors.New("experiment segment must match its definition")
+	}
+	return nil
 }

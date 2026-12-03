@@ -9,8 +9,8 @@ import (
 var ErrNotVisible = errors.New("record not found or not visible")
 
 // Resolve references under the same write lock as execution. A concurrent handoff
-// cannot change authority between a preflight check and mutation. Completed keys
-// are replayed before this check, while transport scopes still apply to every call.
+// cannot change authority between a preflight check and mutation. New outbound
+// and learning commands also recheck visibility before returning cached results.
 func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error {
 	if access == nil {
 		return nil
@@ -47,6 +47,20 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		}
 		return nil
 	}
+	// Learning references also inherit their source opportunity visibility.
+	checkLearningSource := func(id string) error {
+		if id == "" {
+			return nil
+		}
+		if err := checkSource(id); err != nil {
+			return err
+		}
+		src, err := sourceMetaFrom(tx, id)
+		if err != nil {
+			return ErrNotVisible
+		}
+		return checkDeal(src.OpportunityID)
+	}
 	id := ""
 	evidence := []Evidence{}
 	switch {
@@ -54,6 +68,36 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		id = in.NPS.OpportunityID
 		if e := checkSource(in.NPS.SourceID); e != nil {
 			return e
+		}
+	case in.Takeover != nil:
+		id = in.Takeover.OpportunityID
+	case in.OptOut != nil:
+		if e := checkLearningSource(in.OptOut.SourceID); e != nil {
+			return e
+		}
+	case in.Response != nil:
+		v, e := actionFrom(tx, in.Response.ActionID)
+		if e != nil {
+			return ErrNotVisible
+		}
+		id = v.Input.OpportunityID
+		if e := checkLearningSource(in.Response.SourceID); e != nil {
+			return e
+		}
+	case in.Review != nil:
+		if e := checkLearningSource(in.Review.SourceID); e != nil {
+			return e
+		}
+		src, e := sourceMetaFrom(tx, in.Review.SourceID)
+		if e != nil {
+			return ErrNotVisible
+		}
+		if e := checkDeal(src.OpportunityID); e != nil {
+			return e
+		}
+		id = firstNonEmptyS(in.Review.OpportunityID, src.OpportunityID)
+		for _, sc := range in.Review.Scores {
+			evidence = append(evidence, sc.Evidence...)
 		}
 	case in.Opportunity != nil:
 		id = in.Opportunity.ID
