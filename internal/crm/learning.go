@@ -94,7 +94,7 @@ func twoProportionP(a, b Rate) float64 {
 		return 1
 	}
 	z := math.Abs(float64(a.Hits)/float64(a.N)-float64(b.Hits)/float64(b.N)) / se
-	return round4(math.Erfc(z / math.Sqrt2))
+	return math.Erfc(z / math.Sqrt2)
 }
 
 // ---------- Responses ----------
@@ -126,6 +126,22 @@ func recordResponse(tx *sql.Tx, actor string, in ResponseInput, now time.Time) (
 			return nil, errors.New("at must be RFC3339")
 		}
 		at = t.UTC()
+	}
+	if at.After(now) {
+		return nil, errors.New("response time cannot be in the future")
+	}
+	var firstDispatch time.Time
+	for _, attempt := range a.Attempts {
+		started, err := time.Parse(time.RFC3339Nano, attempt.Started)
+		if err != nil {
+			return nil, errors.New("action has an invalid dispatch timestamp")
+		}
+		if firstDispatch.IsZero() || started.Before(firstDispatch) {
+			firstDispatch = started
+		}
+	}
+	if at.Before(firstDispatch) {
+		return nil, errors.New("response time cannot precede dispatch")
 	}
 	if in.SourceID != "" {
 		if _, e = sourceFrom(tx, in.SourceID); e != nil {
@@ -441,7 +457,7 @@ func (s *Store) ExperimentResults(c Config, allow func(string) bool, id string) 
 		r := ExperimentResult{Experiment: x, Decision: "collecting"}
 		control := wilson(counts[x.Input.Variants[0]][1], counts[x.Input.Variants[0]][0])
 		ready, full := true, true
-		best, bestP := "", 1.0
+		best := 0
 		for i, v := range x.Input.Variants {
 			st := VariantStat{Variant: v, Rate: wilson(counts[v][1], counts[v][0])}
 			if st.Rate.N < min {
@@ -452,32 +468,41 @@ func (s *Store) ExperimentResults(c Config, allow func(string) bool, id string) 
 			}
 			if i > 0 {
 				st.PValue = twoProportionP(st.Rate, control)
-				if st.PValue < bestP {
-					best, bestP = v, st.PValue
-				}
+
 			}
 			r.Variants = append(r.Variants, st)
+			if float64(st.Rate.Hits)/float64(max(st.Rate.N, 1)) > float64(r.Variants[best].Rate.Hits)/float64(max(r.Variants[best].Rate.N, 1)) {
+				best = i
+			}
 		}
-		// Bonferroni over the non-control variants keeps false winners rare.
-		alpha := 0.05 / float64(len(x.Input.Variants)-1)
+		// A winner must outperform every other variant, not merely differ from
+		// control. Correct for all pairwise comparisons, including selection.
+		comparisons := len(r.Variants) * (len(r.Variants) - 1) / 2
+		alpha := 0.05 / float64(comparisons)
+		winner := r.Variants[best]
+		winsAll, worstP := true, 0.0
+		for i, candidate := range r.Variants {
+			if i == best {
+				continue
+			}
+			p := twoProportionP(winner.Rate, candidate.Rate)
+			worstP = math.Max(worstP, p)
+			if winner.Rate.Hits*candidate.Rate.N <= candidate.Rate.Hits*winner.Rate.N || p >= alpha {
+				winsAll = false
+			}
+		}
 		switch {
 		case !ready:
 			r.Note = fmt.Sprintf("Need at least %d sends per variant before deciding.", min)
-		case bestP < alpha:
-			winner := best
-			for _, st := range r.Variants {
-				if st.Variant == best && st.Rate.Rate < control.Rate {
-					winner = x.Input.Variants[0]
-				}
-			}
+		case winsAll:
 			r.Decision = "winner"
-			r.Experiment.Winner = winner
-			r.Note = fmt.Sprintf("%s wins on %s (p=%.4f < %.4f). Association within this experiment's audience.", winner, x.Input.Metric, bestP, alpha)
+			r.Experiment.Winner = winner.Variant
+			r.Note = fmt.Sprintf("%s outperforms every other variant on %s (largest pairwise p=%.4f < %.4f, Bonferroni corrected). Association within this experiment's audience.", winner.Variant, x.Input.Metric, worstP, alpha)
 		case full:
 			r.Decision = "no_difference"
-			r.Note = "Max sample reached without a significant difference; keep the simpler variant."
+			r.Note = "Max sample reached without a unique winner over every alternative; pairwise differences may still exist. Keep the simpler variant."
 		default:
-			r.Note = fmt.Sprintf("No significant difference yet (best p=%.4f, needs < %.4f).", bestP, alpha)
+			r.Note = fmt.Sprintf("No variant significantly outperforms every alternative (largest p for the leading variant=%.4f, needs < %.4f).", worstP, alpha)
 		}
 		out = append(out, r)
 	}
@@ -608,11 +633,11 @@ func (s *Store) ICP(c Config, allow func(string) bool) (ICPReport, error) {
 			seg.Lift = round4(seg.WinRate.Rate / r.Overall.Rate)
 		}
 		rest := wilson(total.won-g.won, total.n-g.n)
-		if seg.WinRate.Low95 > rest.High95 {
+		if rest.N >= min && seg.WinRate.Low95 > rest.High95 {
 			seg.Kind = "icp"
 			r.ICP = append(r.ICP, seg)
 			r.SearchHints = append(r.SearchHints, k[0]+" = "+k[1])
-		} else if seg.WinRate.High95 < rest.Low95 {
+		} else if rest.N >= min && seg.WinRate.High95 < rest.Low95 {
 			seg.Kind = "anti_icp"
 			r.AntiICP = append(r.AntiICP, seg)
 		}
@@ -644,10 +669,18 @@ func (s *Store) Fit(c Config, allow func(string) bool, attrs map[string]string, 
 	if e != nil {
 		return f, e
 	}
+	if icp.Overall.Hits == 0 {
+		f.Reasons = append(f.Reasons, "No won opportunities in the comparison data; score is neutral.")
+		return f, nil
+	}
 	logSum := 0.0
 	for _, seg := range icp.Segments {
-		if v, ok := attrs[seg.Attribute]; ok && strings.EqualFold(v, seg.Value) && seg.Lift > 0 {
-			logSum += math.Log(seg.Lift)
+		if v, ok := attrs[seg.Attribute]; ok && strings.EqualFold(v, seg.Value) {
+			// Jeffreys smoothing keeps zero-win evidence finite instead of
+			// discarding precisely the strongest observed negative evidence.
+			segmentRate := (float64(seg.WinRate.Hits) + 0.5) / (float64(seg.WinRate.N) + 1)
+			overallRate := (float64(icp.Overall.Hits) + 0.5) / (float64(icp.Overall.N) + 1)
+			logSum += math.Log(segmentRate / overallRate)
 			f.Known++
 			f.Reasons = append(f.Reasons, fmt.Sprintf("%s=%s wins %.0f%% vs %.0f%% overall (n=%d)", seg.Attribute, seg.Value, seg.WinRate.Rate*100, icp.Overall.Rate*100, seg.WinRate.N))
 		}
@@ -773,26 +806,55 @@ func saveReview(tx *sql.Tx, c Config, actor string, in ReviewInput, now time.Tim
 			}
 		}
 	}
-	r = Review{ID: newID(), SourceID: src.ID, OpportunityID: opp, Scores: in.Scores, Metrics: conversationMetrics(c, body), Summary: in.Summary, Actor: actor, At: now.Format(time.RFC3339Nano), Status: "agent_assessment; quotes_checked; about the conversation, not the person"}
+	id := newID()
+	err := tx.QueryRow("SELECT id FROM conversation_reviews WHERE source_id=?", src.ID).Scan(&id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return r, err
+	}
+	r = Review{ID: id, SourceID: src.ID, OpportunityID: opp, Scores: in.Scores, Metrics: conversationMetrics(c, body), Summary: in.Summary, Actor: actor, At: now.Format(time.RFC3339Nano), Status: "agent_assessment; quotes_checked; about the conversation, not the person"}
 	raw, _ := json.Marshal(r)
 	_, e = tx.Exec("INSERT INTO conversation_reviews(id,source_id,opportunity_id,payload) VALUES(?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET opportunity_id=excluded.opportunity_id,payload=excluded.payload", r.ID, r.SourceID, r.OpportunityID, raw)
 	return r, e
 }
 
-func (s *Store) reviews(allow func(string) bool) ([]Review, error) {
-	rows, e := s.DB.Query("SELECT payload FROM conversation_reviews")
+func (s *Store) reviews(allow func(string) bool, sourceVisible ...func(Source) bool) ([]Review, error) {
+	// Load metadata in the same query: never load transcript bodies, and omit
+	// reviews whose source has been removed. Source visibility is independent
+	// of the opportunity's ownership boundary.
+	rows, e := s.DB.Query("SELECT r.id,r.source_id,r.payload,s.payload FROM conversation_reviews r JOIN sources s ON s.id=r.source_id")
 	if e != nil {
 		return nil, e
 	}
 	defer rows.Close()
 	out := []Review{}
 	for rows.Next() {
-		var raw []byte
+		var id, sourceID string
+		var raw, sourceRaw []byte
 		var r Review
-		if e = rows.Scan(&raw); e != nil {
+		var source Source
+		if e = rows.Scan(&id, &sourceID, &raw, &sourceRaw); e != nil {
 			return nil, e
 		}
-		if json.Unmarshal(raw, &r) == nil && (allow == nil || allow(r.OpportunityID)) {
+		if e = json.Unmarshal(raw, &r); e != nil {
+			return nil, e
+		}
+		if e = json.Unmarshal(sourceRaw, &source); e != nil {
+			return nil, e
+		}
+		if r.ID != id || r.SourceID != sourceID || source.ID != sourceID {
+			return nil, errors.New("review/source identity mismatch")
+		}
+		if allow != nil && (!allow(r.OpportunityID) || source.OpportunityID != "" && !allow(source.OpportunityID)) {
+			continue
+		}
+		visible := true
+		for _, canSee := range sourceVisible {
+			if canSee != nil && !canSee(source) {
+				visible = false
+				break
+			}
+		}
+		if visible {
 			out = append(out, r)
 		}
 	}
@@ -810,14 +872,17 @@ type Benchmark struct {
 	Note     string               `json:"note"`
 }
 
-func (s *Store) ConversationBenchmark(c Config, allow func(string) bool) (Benchmark, error) {
+func (s *Store) ConversationBenchmark(c Config, allow func(string) bool, sourceVisible ...func(Source) bool) (Benchmark, error) {
 	b := Benchmark{Criteria: []CriterionBenchmark{}}
-	rs, e := s.reviews(allow)
+	rs, e := s.reviews(allow, sourceVisible...)
 	if e != nil {
 		return b, e
 	}
 	cats := map[string]string{}
-	deals, _ := s.Deals()
+	deals, err := s.Deals()
+	if err != nil {
+		return b, err
+	}
 	for _, d := range deals {
 		cats[d.ID] = categoryOf(d)
 	}
@@ -871,8 +936,8 @@ var coachText = map[string]string{
 }
 
 // Coach compares one reviewed conversation with the won-deal benchmark.
-func (s *Store) Coach(c Config, allow func(string) bool, sourceID string) (map[string]any, error) {
-	rs, e := s.reviews(allow)
+func (s *Store) Coach(c Config, allow func(string) bool, sourceID string, sourceVisible ...func(Source) bool) (map[string]any, error) {
+	rs, e := s.reviews(allow, sourceVisible...)
 	if e != nil {
 		return nil, e
 	}
@@ -885,7 +950,7 @@ func (s *Store) Coach(c Config, allow func(string) bool, sourceID string) (map[s
 	if mine == nil {
 		return nil, errors.New("no review for this source; save one with op=review first")
 	}
-	b, e := s.ConversationBenchmark(c, allow)
+	b, e := s.ConversationBenchmark(c, allow, sourceVisible...)
 	if e != nil {
 		return nil, e
 	}
@@ -913,7 +978,7 @@ func (s *Store) Coach(c Config, allow func(string) bool, sourceID string) (map[s
 
 // ---------- Weekly learning report ----------
 
-func (s *Store) WeeklyLearning(c Config, allow func(string) bool, now time.Time) (map[string]any, error) {
+func (s *Store) WeeklyLearning(c Config, allow func(string) bool, now time.Time, sourceVisible ...func(Source) bool) (map[string]any, error) {
 	week := func(from, to time.Time) (Rate, Rate, error) {
 		xs, e := sentActions(s, allow, from)
 		if e != nil {
@@ -962,7 +1027,7 @@ func (s *Store) WeeklyLearning(c Config, allow func(string) bool, now time.Time)
 	if e != nil {
 		return nil, e
 	}
-	bench, e := s.ConversationBenchmark(c, allow)
+	bench, e := s.ConversationBenchmark(c, allow, sourceVisible...)
 	if e != nil {
 		return nil, e
 	}

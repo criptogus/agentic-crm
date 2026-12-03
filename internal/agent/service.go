@@ -1477,7 +1477,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		case "benchmark":
-			v, e := s.Store.ConversationBenchmark(s.Brain, allow)
+			v, e := s.Store.ConversationBenchmark(s.Brain, allow, s.canSeeSource)
 			if e != nil {
 				return storage(e)
 			}
@@ -1486,13 +1486,13 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if src, e := s.Store.Source(a.SourceID); e != nil || !s.canSeeSource(src) {
 				return failure("not_found", "source not found or not visible to you", "Coach conversations you can read.")
 			}
-			v, e := s.Store.Coach(s.Brain, allow, a.SourceID)
+			v, e := s.Store.Coach(s.Brain, allow, a.SourceID, s.canSeeSource)
 			if e != nil {
 				return invalid(e)
 			}
 			data = v
 		case "weekly":
-			v, e := s.Store.WeeklyLearning(s.Brain, allow, now())
+			v, e := s.Store.WeeklyLearning(s.Brain, allow, now(), s.canSeeSource)
 			if e != nil {
 				return storage(e)
 			}
