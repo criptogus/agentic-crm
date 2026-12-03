@@ -191,3 +191,19 @@ func TestEventsHideOtherTeamsRecords(t *testing.T) {
 		}
 	}
 }
+
+func TestModulesAndSearchFields(t *testing.T) {
+	base := phase0Fixture(t)
+	base.Brain.Modules = map[string]bool{"outbound": false}
+	if r := base.Call("crm_actions", []byte(`{}`)); r.OK || r.Error.Code != "module_disabled" {
+		t.Fatal("disabled module answered", r)
+	}
+	if r := base.Call("crm_reports", []byte(`{}`)); !r.OK && r.Error.Code == "module_disabled" {
+		t.Fatal("enabled module blocked")
+	}
+	r := base.Call("crm_search", []byte(`{"query":"Ana","fields":["role","phone","industry"]}`))
+	out := dump(r)
+	if !strings.Contains(out, `"role":"CFO"`) || strings.Contains(out, "Private body") {
+		t.Fatal(out)
+	}
+}

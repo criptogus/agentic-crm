@@ -60,3 +60,21 @@ func validateAccess(a AccessPolicy) error {
 	}
 	return nil
 }
+
+var KnownModules = []string{"intelligence", "outbound", "tasks", "backups", "reports"}
+
+// ModuleOn reports whether an optional module is enabled (default on).
+func (c Config) ModuleOn(name string) bool {
+	if v, ok := c.Modules[name]; ok {
+		return v
+	}
+	return true
+}
+func validateModules(m map[string]bool) error {
+	for k := range m {
+		if !has(KnownModules, k) {
+			return errors.New("unknown module " + k + "; known: intelligence, outbound, tasks, backups, reports")
+		}
+	}
+	return nil
+}

@@ -55,10 +55,11 @@ type StatusInput struct {
 }
 
 type Search struct {
-	Query  string `json:"query,omitempty"`
-	Kind   string `json:"kind,omitempty" jsonschema:"Optional filter: person, organization or playbook"`
-	Limit  int    `json:"limit,omitempty"`
-	Offset int    `json:"offset,omitempty"`
+	Query  string   `json:"query,omitempty"`
+	Kind   string   `json:"kind,omitempty" jsonschema:"Optional filter: person, organization or playbook"`
+	Fields []string `json:"fields,omitempty" jsonschema:"Metadata fields to include in each result (e.g. role, company, tier); omit for the bare summary"`
+	Limit  int      `json:"limit,omitempty"`
+	Offset int      `json:"offset,omitempty"`
 }
 
 type Reference struct {
@@ -178,11 +179,12 @@ type BackupsInput struct {
 }
 
 type EntitySummary struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	Source   string `json:"source"`
-	Revision string `json:"revision"`
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Kind     string         `json:"kind"`
+	Source   string         `json:"source"`
+	Revision string         `json:"revision"`
+	Fields   map[string]any `json:"fields,omitempty"`
 }
 
 type EntityContext struct {
@@ -434,7 +436,13 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) {
 	}
 }
 
+// Tools owned by optional modules (config.json modules).
+var toolModule = map[string]string{"crm_insights": "intelligence", "crm_signals": "intelligence", "crm_actions": "outbound", "crm_tasks": "tasks", "crm_backups": "backups", "crm_reports": "reports"}
+
 func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Result {
+	if m := toolModule[name]; m != "" && !s.Brain.ModuleOn(m) {
+		return failure("module_disabled", "module "+m+" is disabled in config.json", "Ask the owner to enable it under modules, or work without it.")
+	}
 	invalid := func(e error) Result {
 		return failure("invalid_input", e.Error(), "Correct the arguments; do not repeat the same invalid request.")
 	}
@@ -550,6 +558,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		if e := decode(raw, &a); e != nil {
 			return invalid(e)
 		}
+		if len(a.Fields) > 20 {
+			return invalid(errors.New("at most 20 fields"))
+		}
 		if len(a.Query) > 1000 {
 			return invalid(errors.New("query exceeds 1000 bytes"))
 		}
@@ -567,7 +578,20 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				continue
 			}
 			if q == "" || strings.Contains(strings.ToLower(x.Name+" "+x.Content), q) {
-				found = append(found, EntitySummary{x.ID, x.Name, x.Kind, x.Source, x.Revision})
+				sum := EntitySummary{ID: x.ID, Name: x.Name, Kind: x.Kind, Source: x.Source, Revision: x.Revision}
+				if len(a.Fields) > 0 {
+					meta := x.Metadata
+					if s.Principal == nil || s.Principal.Brain == nil || len(s.Principal.Brain.Fields) == 0 {
+						meta = safeMetadata(meta)
+					}
+					sum.Fields = map[string]any{}
+					for _, f := range a.Fields {
+						if v, ok := meta[f]; ok {
+							sum.Fields[f] = v
+						}
+					}
+				}
+				found = append(found, sum)
 			}
 		}
 		start, end, e := bounds(Page{a.Limit, a.Offset}, len(found))

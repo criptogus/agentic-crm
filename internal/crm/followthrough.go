@@ -33,6 +33,11 @@ type ExecutionPolicy struct {
 	AutoApprove             []string `json:"auto_approve,omitempty"`
 	ApprovalHours           int      `json:"approval_hours,omitempty"`
 	RequireSeparateApprover bool     `json:"require_separate_approver,omitempty"`
+	// External approval authorities (e.g. a one-time token issued by another
+	// system or a signature tool). When RequireExternalAuthority is set, every
+	// approval must cite one of them and its reference.
+	ExternalAuthorities      []string `json:"external_authorities,omitempty"`
+	RequireExternalAuthority bool     `json:"require_external_authority,omitempty"`
 }
 
 var Channels = map[string]bool{
@@ -435,10 +440,12 @@ type Attempt struct {
 }
 
 type Approval struct {
-	Actor    string `json:"actor"`
-	Decision string `json:"decision"`
-	Note     string `json:"note,omitempty"`
-	At       string `json:"at"`
+	Actor        string `json:"actor"`
+	Decision     string `json:"decision"`
+	Note         string `json:"note,omitempty"`
+	Authority    string `json:"authority,omitempty"`
+	AuthorityRef string `json:"authority_ref,omitempty"`
+	At           string `json:"at"`
 }
 
 type Action struct {
@@ -770,10 +777,12 @@ func cancelAction(tx *sql.Tx, in CancelInput, now time.Time) (Action, error) {
 }
 
 type GrantInput struct {
-	ActionID    string `json:"action_id"`
-	PayloadHash string `json:"payload_hash" jsonschema:"Exact payload_hash shown to the human"`
-	Decision    string `json:"decision" jsonschema:"approve or reject"`
-	Note        string `json:"note,omitempty" jsonschema:"Human confirmation summary (required when relaying the human's answer directly in GrokBot)"`
+	ActionID     string `json:"action_id"`
+	PayloadHash  string `json:"payload_hash" jsonschema:"Exact payload_hash shown to the human"`
+	Decision     string `json:"decision" jsonschema:"approve or reject"`
+	Note         string `json:"note,omitempty" jsonschema:"Human confirmation summary (required when relaying the human's answer directly in GrokBot)"`
+	Authority    string `json:"authority,omitempty" jsonschema:"External approval authority configured by the owner (execution.external_authorities)"`
+	AuthorityRef string `json:"authority_ref,omitempty" jsonschema:"Reference issued by that authority (token ID, signature ID); never a secret"`
 }
 
 func grantApproval(tx *sql.Tx, c Config, actor string, in GrantInput, now time.Time) (Action, error) {
@@ -802,6 +811,19 @@ func grantApproval(tx *sql.Tx, c Config, actor string, in GrantInput, now time.T
 			return a, ErrApproval
 		}
 	}
+	if in.Authority != "" || in.AuthorityRef != "" {
+		ok := false
+		for _, v := range c.Execution.ExternalAuthorities {
+			if v == in.Authority {
+				ok = true
+			}
+		}
+		if !ok || strings.TrimSpace(in.AuthorityRef) == "" || len(in.AuthorityRef) > 300 {
+			return a, errors.New("authority must be one of execution.external_authorities and authority_ref is required (max 300)")
+		}
+	} else if c.Execution.RequireExternalAuthority && in.Decision == "approve" {
+		return a, ErrApproval
+	}
 	switch in.Decision {
 	case "approve":
 		a.State = "ready"
@@ -810,7 +832,7 @@ func grantApproval(tx *sql.Tx, c Config, actor string, in GrantInput, now time.T
 	default:
 		return a, errors.New("decision must be approve or reject")
 	}
-	a.Approval = &Approval{Actor: actor, Decision: in.Decision, Note: strings.TrimSpace(in.Note), At: now.Format(time.RFC3339Nano)}
+	a.Approval = &Approval{Actor: actor, Decision: in.Decision, Note: strings.TrimSpace(in.Note), Authority: in.Authority, AuthorityRef: strings.TrimSpace(in.AuthorityRef), At: now.Format(time.RFC3339Nano)}
 	a.Updated = now.Format(time.RFC3339Nano)
 	a.LeaseToken = ""
 	return a, putAction(tx, a, false)

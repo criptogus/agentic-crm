@@ -73,20 +73,20 @@ func TestGrokBotDirectApprovalSeparateApproverAndDispatchReceipt(t *testing.T) {
 		t.Fatal("dispatched without approval", e)
 	}
 	// Self-relay without human confirmation note is rejected.
-	if _, e = s.Execute("sales", c, Command{Key: "no-note", Operation: "grant_approval", Grant: &GrantInput{act.ID, act.PayloadHash, "approve", ""}}); !errors.Is(e, ErrApproval) {
+	if _, e = s.Execute("sales", c, Command{Key: "no-note", Operation: "grant_approval", Grant: &GrantInput{ActionID: act.ID, PayloadHash: act.PayloadHash, Decision: "approve", Note: ""}}); !errors.Is(e, ErrApproval) {
 		t.Fatal("self approval without human confirmation note accepted", e)
 	}
 	// Strict mode blocks self-relay even with a note.
 	strict := c
 	strict.Execution.RequireSeparateApprover = true
-	if _, e = s.Execute("sales", strict, Command{Key: "strict-self", Operation: "grant_approval", Grant: &GrantInput{act.ID, act.PayloadHash, "approve", "human said yes"}}); !errors.Is(e, ErrSelfGrant) {
+	if _, e = s.Execute("sales", strict, Command{Key: "strict-self", Operation: "grant_approval", Grant: &GrantInput{ActionID: act.ID, PayloadHash: act.PayloadHash, Decision: "approve", Note: "human said yes"}}); !errors.Is(e, ErrSelfGrant) {
 		t.Fatal("require_separate_approver ignored", e)
 	}
 	// Default GrokBot mode accepts human confirmation note bound to exact payload_hash.
-	if _, e = s.Execute("sales", c, Command{Key: "wrong-hash", Operation: "grant_approval", Grant: &GrantInput{act.ID, digest("other"), "approve", "human said yes"}}); !errors.Is(e, ErrApproval) {
+	if _, e = s.Execute("sales", c, Command{Key: "wrong-hash", Operation: "grant_approval", Grant: &GrantInput{ActionID: act.ID, PayloadHash: digest("other"), Decision: "approve", Note: "human said yes"}}); !errors.Is(e, ErrApproval) {
 		t.Fatal("approval not bound to payload", e)
 	}
-	if _, e = s.Execute("sales", c, Command{Key: "yes", Operation: "grant_approval", Grant: &GrantInput{act.ID, act.PayloadHash, "approve", "Human approved in GrokBot Telegram"}}); e != nil {
+	if _, e = s.Execute("sales", c, Command{Key: "yes", Operation: "grant_approval", Grant: &GrantInput{ActionID: act.ID, PayloadHash: act.PayloadHash, Decision: "approve", Note: "Human approved in GrokBot Telegram"}}); e != nil {
 		t.Fatal(e)
 	}
 	disp, e := exec[DispatchResult](t, s, "sales", c, Command{Key: "go", Operation: "begin_dispatch", Dispatch: &DispatchInput{act.ID, act.PayloadHash}})

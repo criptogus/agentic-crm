@@ -39,6 +39,12 @@ behind their own scope, audit every read and refusal, answer data subject export
 erasure requests, and run agents with no file access to the CRM
 (`crm mcp --remote`). [Privacy and isolation](docs/PRIVACY-AND-ISOLATION.md).
 
+## Try it next to what you have
+
+Import Markdown or CSV with a suggested schema, run in shadow with a divergence
+report, keep legacy tools working with a fallback shim, and promote only when the
+numbers say so. [Adoption guide](docs/ADOPTION.md).
+
 ## Start an agent workspace
 
 Requires Go 1.27+ to build from source (no Python runtime required for operation):

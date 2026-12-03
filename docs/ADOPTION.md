@@ -1,0 +1,80 @@
+# Adopting the CRM next to what you already have
+
+Alpha 0.12 lets a company try the CRM without migrating anything: connect or import
+what exists, run in shadow, measure divergence, then decide. Every command here is an
+owner command run as the OS owner; agents cannot run them.
+
+## 1. Import with a suggested schema
+
+```sh
+crm import-suggest --markdown ~/vault/Pipeline/Deals > plan.json   # or --csv deals.csv --id-column id
+```
+
+The CRM reads every record and proposes: which columns are title, stage, amount,
+currency, owner, due date and next action; a pipeline built from the distinct stage
+values with open/won/lost guessed from their names; typed custom fields (date,
+number, boolean, enum or text) for the remaining columns. Contact and sensitive
+columns (phone, email, documents, passwords) are never proposed as fields: keep them
+in the brain. Review `plan.json`, copy `suggested_schema` into `config.json` →
+`schema`, adjust `stage_map`, `owner_map` (source owner → agent ID) and
+`amount_scale`, then:
+
+```sh
+crm import --workspace ~/crm --plan plan.json            # dry run: create/update/unchanged/errors
+crm import --workspace ~/crm --plan plan.json --apply    # idempotent upsert by external_ref
+```
+
+Each opportunity keeps `external_ref` (`md:<path>` or `csv:<id>`). Re-running only
+touches changed records and only the fields the plan maps.
+
+## 2. Shadow mode
+
+```sh
+crm shadow-report --workspace ~/crm --plan plan.json
+```
+
+Compares the source (the truth during a pilot) with the CRM: `missing_in_crm`,
+`missing_in_source` and `differs` with each field's source and CRM values, plus a
+divergence rate. Run it daily during the pilot; re-import to converge.
+
+## 3. Coexistence with legacy tools
+
+[`examples/coexistence/lookup_shim.py`](../examples/coexistence/lookup_shim.py) keeps an
+existing lookup command working: `CRM_BACKEND=legacy` (default) changes nothing;
+`CRM_BACKEND=agentic` asks the CRM first and falls back to the legacy command on error,
+timeout or no result, logging every fallback. `--stats` prints the fallback rate to
+decide on promotion (for example below 2% over two weeks).
+
+## 4. Stable identity
+
+Notes without an `id` are identified by path, so renaming a file changes their
+identity. `crm assign-ids --workspace ~/crm` lists them; `--apply` writes a random ID
+into each note's frontmatter (only that line). External brains also need
+`--allow-external`, because the CRM otherwise never writes to them. `type` values with
+or without quotes are accepted.
+
+## 5. Approval from another system
+
+When another system already authorizes sends (a one-time token, a signature tool),
+configure it in `config.json`:
+
+```json
+"execution": {"external_authorities": ["donna"], "require_external_authority": true}
+```
+
+Approvals then must cite `authority` and `authority_ref` (`crm_actions op=approve`);
+both are stored on the action. The reference is an identifier, never a secret.
+
+## 6. Smaller surface
+
+- `modules` in `config.json` turns off optional tool groups (`intelligence`,
+  `outbound`, `tasks`, `backups`, `reports`); disabled tools are not even listed to
+  agents. Everything is on by default.
+- `crm_search` takes `fields` to return only the metadata needed, saving tokens.
+- `crm doctor` works with a policy too and reports notes without IDs, duplicate IDs,
+  modules and opportunity owners missing from the policy.
+
+## 7. Install without Go
+
+Tagged releases publish binaries for Linux, macOS (Intel, Apple silicon) and Windows
+with a `SHA256SUMS` file. Download, verify, then `crm setup`.

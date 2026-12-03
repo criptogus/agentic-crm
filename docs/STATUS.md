@@ -1,7 +1,20 @@
-# Implementation status — alpha 0.11
+# Implementation status — alpha 0.12
 
 Primary client: AI agents (GrokBot). Product language: English. Optional browser
 console: local inspection/debugging, never required for operation.
+
+## Implemented in alpha 0.12 (adoption)
+
+- `crm import-suggest` (Markdown or CSV) proposes field mapping, a pipeline with
+  open/won/lost categories and typed fields; sensitive columns excluded.
+- `crm import` dry run / `--apply`: idempotent upsert by `external_ref`.
+- `crm shadow-report`: field-level divergence between source and CRM.
+- `crm assign-ids`: stable IDs written into notes (external brains need consent).
+- External approval authorities (`execution.external_authorities`).
+- Optional `modules`; `crm_search fields`; `doctor` with identity and policy health,
+  available in policy mode.
+- Coexistence shim example with fallback rate; release workflow with binaries.
+- Guide: [ADOPTION.md](ADOPTION.md).
 
 ## Implemented in alpha 0.11 (privacy, LGPD, isolation)
 
