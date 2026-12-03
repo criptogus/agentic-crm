@@ -11,9 +11,13 @@ import (
 // Policy files are owner-controlled. Tokens identify a principal; tool arguments
 // cannot choose an identity. This is not isolation from the host OS owner.
 type Principal struct {
-	ID          string            `json:"id"`
-	TokenSHA256 string            `json:"token_sha256"`
-	Role        string            `json:"role,omitempty"`
+	ID          string `json:"id"`
+	TokenSHA256 string `json:"token_sha256"`
+	Role        string `json:"role,omitempty"`
+	Person      string `json:"person,omitempty"`
+	Team        string `json:"team,omitempty"`
+	Visibility  string `json:"visibility,omitempty"`
+	directory   map[string]Member
 	Scopes      map[string]string `json:"scopes"`
 }
 type Policy struct {
@@ -40,6 +44,9 @@ func LoadPolicy(path string) (*Policy, error) {
 		if !expandRole(&p.Principals[i]) {
 			return nil, errors.New("unknown role: " + p.Principals[i].Role)
 		}
+		if e := normalizeVisibility(&p.Principals[i]); e != nil {
+			return nil, e
+		}
 		v := p.Principals[i]
 		b, e := hex.DecodeString(v.TokenSHA256)
 		if v.ID == "" || v.ID == "local-owner" || ids[v.ID] || e != nil || len(b) != 32 || hashes[string(b)] {
@@ -64,6 +71,10 @@ func (p *Policy) Authenticate(token string) (*Principal, error) {
 		b, _ := hex.DecodeString(v.TokenSHA256)
 		if subtle.ConstantTimeCompare(sum[:], b) == 1 {
 			copy := v
+			copy.directory = map[string]Member{}
+			for i := range p.Principals {
+				copy.directory[p.Principals[i].ID] = p.Principals[i].member()
+			}
 			return &copy, nil
 		}
 	}
@@ -122,6 +133,10 @@ func toolScope(name string) string {
 	case "crm_list_actions":
 		return "actions:read"
 	case "crm_fulfillment":
+		return "commitments:read"
+	case "crm_directory":
+		return "health:read"
+	case "crm_scoreboard":
 		return "commitments:read"
 	case "crm_schema":
 		return "health:read"

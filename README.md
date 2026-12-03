@@ -25,6 +25,14 @@ raise alerts (renewals, trials, proposal validity). Agents coordinate in real ti
 with `crm_wait_events` and optional loopback webhooks, and read a full timeline and
 stage history. [Schema, real-time and history](docs/SCHEMA-AND-REALTIME.md).
 
+## Many people, one CRM
+
+Agents belong to people and teams, and each sees only its own, its team's or
+everything, as the owner configures. Meeting transcripts can stay private while the
+promises in them are tracked by the team; handoffs between people are recorded; and
+scoreboards show pipeline and follow-through per person and team.
+[People, teams and visibility](docs/PEOPLE-AND-TEAMS.md).
+
 ## Company playbooks, guardrails and voice
 
 Any agent can author a company's playbook, guardrails and tone of voice with the
@@ -95,6 +103,7 @@ installation still require validation; MCP protocol tests are not proof of that.
 | `crm_list_actions` | Planned messages, approval state, dispatch attempts and receipts |
 | `crm_fulfillment` | On-time rate, overdue promises, unknown outcomes, pending approvals |
 | `crm_roles` / `crm_whoami` | Multi-agent role presets and the caller's effective scopes |
+| `crm_directory` / `crm_scoreboard` | Agents with their person and team; pipeline and follow-through per agent, person or team |
 | `crm_schema` | Owner-configured pipelines, stages (open/won/lost) and typed custom fields |
 | `crm_wait_events` | Wait up to 30 s for new events (handoffs, plans, outcomes) instead of polling |
 | `crm_timeline` | One chronological history per opportunity or account |

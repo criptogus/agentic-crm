@@ -59,6 +59,7 @@ type SourceInput struct {
 	OccurredAt  string `json:"occurred_at" jsonschema:"RFC3339 timestamp of the meeting or message"`
 	Language    string `json:"language,omitempty"`
 	Text        string `json:"text" jsonschema:"Verbatim transcript or message text, max 200000 bytes"`
+	Visibility  string `json:"visibility,omitempty" jsonschema:"private (your person only), team (default) or shared (everyone in the workspace)"`
 }
 type Source struct {
 	ID          string `json:"id"`
@@ -70,6 +71,7 @@ type Source struct {
 	Revision    string `json:"revision"`
 	Bytes       int    `json:"bytes"`
 	Actor       string `json:"actor"`
+	Visibility  string `json:"visibility"`
 	Created     string `json:"created_at"`
 	Text        string `json:"text,omitempty"`
 }
@@ -87,6 +89,12 @@ func recordSource(tx *sql.Tx, actor string, in SourceInput, now time.Time) (Sour
 	if _, e := time.Parse(time.RFC3339, in.OccurredAt); e != nil {
 		return out, errors.New("occurred_at must be RFC3339")
 	}
+	if in.Visibility == "" {
+		in.Visibility = "team"
+	}
+	if in.Visibility != "private" && in.Visibility != "team" && in.Visibility != "shared" {
+		return out, errors.New("visibility must be private, team or shared")
+	}
 	rev := digest(in.Text)
 	var raw []byte
 	e := tx.QueryRow("SELECT payload FROM sources WHERE external_ref=? AND revision=?", in.ExternalRef, rev).Scan(&raw)
@@ -98,7 +106,7 @@ func recordSource(tx *sql.Tx, actor string, in SourceInput, now time.Time) (Sour
 	if !errors.Is(e, sql.ErrNoRows) {
 		return out, e
 	}
-	out = Source{ID: newID(), Kind: in.Kind, ExternalRef: in.ExternalRef, Title: in.Title, OccurredAt: in.OccurredAt, Language: in.Language, Revision: rev, Bytes: len(in.Text), Actor: actor, Created: now.Format(time.RFC3339Nano), Text: in.Text}
+	out = Source{ID: newID(), Kind: in.Kind, ExternalRef: in.ExternalRef, Title: in.Title, OccurredAt: in.OccurredAt, Language: in.Language, Revision: rev, Bytes: len(in.Text), Actor: actor, Visibility: in.Visibility, Created: now.Format(time.RFC3339Nano), Text: in.Text}
 	raw, _ = json.Marshal(out)
 	if _, e = tx.Exec("INSERT INTO sources(id,external_ref,revision,payload) VALUES(?,?,?,?)", out.ID, out.ExternalRef, rev, raw); e != nil {
 		return out, e
@@ -640,6 +648,11 @@ type FulfillmentReport struct {
 }
 
 func (s *Store) Fulfillment(now time.Time) (FulfillmentReport, error) {
+	return s.FulfillmentFor(now, nil)
+}
+
+// FulfillmentFor limits the report to opportunities allowed by the filter (nil = all).
+func (s *Store) FulfillmentFor(now time.Time, allow func(opportunityID string) bool) (FulfillmentReport, error) {
 	r := FulfillmentReport{AsOf: now.Format(time.RFC3339), Commitments: map[string]int{}, ByOwner: map[string]map[string]int{"us": {}, "them": {}}, Actions: map[string]int{}, Attention: []AttentionItem{}, OnTimeDefinition: "fulfilled on or before due / (fulfilled with a due date + open past due). Commitments without a due date are excluded. Unknown outcomes are not counted as delivered."}
 	cms, e := s.Commitments()
 	if e != nil {
@@ -648,6 +661,9 @@ func (s *Store) Fulfillment(now time.Time) (FulfillmentReport, error) {
 	today := now.Format("2006-01-02")
 	var onTime, denom int
 	for _, cm := range cms {
+		if allow != nil && !allow(cm.OpportunityID) {
+			continue
+		}
 		bucket := cm.State
 		if cm.State == "open" && cm.Due != "" && cm.Due < today {
 			bucket = "overdue"
@@ -677,6 +693,9 @@ func (s *Store) Fulfillment(now time.Time) (FulfillmentReport, error) {
 		return r, e
 	}
 	for _, a := range acts {
+		if allow != nil && !allow(a.Input.OpportunityID) {
+			continue
+		}
 		r.Actions[a.State]++
 		switch a.State {
 		case "unknown":

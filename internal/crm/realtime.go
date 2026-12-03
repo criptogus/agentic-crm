@@ -143,6 +143,11 @@ type TimelineItem struct {
 // Timeline merges everything recorded about one opportunity, or every opportunity
 // linked to an entity, newest first.
 func (s *Store) Timeline(opportunityID, entityID string, limit int) ([]TimelineItem, error) {
+	return s.TimelineFor(opportunityID, entityID, limit, nil)
+}
+
+// TimelineFor omits opportunities the filter rejects (nil = all).
+func (s *Store) TimelineFor(opportunityID, entityID string, limit int, allow func(string) bool) ([]TimelineItem, error) {
 	if (opportunityID == "") == (entityID == "") {
 		return nil, errors.New("give exactly one of opportunity_id or entity_id")
 	}
@@ -158,7 +163,7 @@ func (s *Store) Timeline(opportunityID, entityID string, limit int) ([]TimelineI
 	}
 	ids := map[string]Deal{}
 	for _, d := range deals {
-		if d.ID == opportunityID || (entityID != "" && d.EntityID == entityID) {
+		if (d.ID == opportunityID || (entityID != "" && d.EntityID == entityID)) && (allow == nil || allow(d.ID)) {
 			ids[d.ID] = d
 		}
 	}
@@ -182,6 +187,19 @@ func (s *Store) Timeline(opportunityID, entityID string, limit int) ([]TimelineI
 				summary = "Stage " + from + " → " + to + " (" + p + ")"
 			}
 			out = append(out, TimelineItem{At: at, Kind: "stage", OpportunityID: id, Summary: summary})
+		}
+		rows.Close()
+		rows, e = s.DB.Query("SELECT from_owner,to_owner,actor,at FROM owner_history WHERE deal_id=? ORDER BY id", id)
+		if e != nil {
+			return nil, e
+		}
+		for rows.Next() {
+			var from, to, actor, at string
+			if e = rows.Scan(&from, &to, &actor, &at); e != nil {
+				rows.Close()
+				return nil, e
+			}
+			out = append(out, TimelineItem{At: at, Kind: "handoff", OpportunityID: id, Actor: actor, Summary: firstNonEmpty(from, "unassigned") + " → " + firstNonEmpty(to, "unassigned")})
 		}
 		rows.Close()
 	}

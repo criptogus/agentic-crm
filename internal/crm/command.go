@@ -147,6 +147,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 			return result, e
 		}
 		checked := *in.Opportunity
+		checked.lastActor = actor
 		if e = applySchema(c.Effective(), &checked); e != nil {
 			return result, e
 		}
@@ -277,4 +278,10 @@ func (s *Store) Events(after int64, limit int) ([]Event, error) {
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// HasCommand reports whether this actor already completed a command with this key.
+func (s *Store) HasCommand(actor, key string) bool {
+	var n int
+	return s.DB.QueryRow("SELECT count(*) FROM commands WHERE actor=? AND key=?", actor, key).Scan(&n) == nil && n > 0
 }

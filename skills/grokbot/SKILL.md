@@ -98,3 +98,12 @@ that date (renewal, trial end, proposal expiry). Between heartbeats, call
 crm_wait_events with your stored cursor, the operations your role cares about and
 skip_self: true, instead of polling lists. Before acting on an account, read
 crm_timeline so you do not repeat a message or a promise already handled.
+
+## Working for a person inside a team
+
+crm_whoami tells you the person and team you work for and your visibility. Only
+what you can see exists for you; a not_found on an ID you were given means it is
+outside your visibility, not that it was deleted. Record one-to-one conversations
+with visibility private when the person asked for confidentiality; the commitments
+you extract still follow the opportunity. Hand off by setting the owner to the
+receiving agent (crm_directory lists them) and say why in next_action.
