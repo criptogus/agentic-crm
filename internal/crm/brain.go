@@ -32,6 +32,7 @@ type Config struct {
 	Backup     *BackupPolicy   `json:"backup,omitempty"`
 	Access     AccessPolicy    `json:"access,omitempty"`
 	Modules    map[string]bool `json:"modules,omitempty" jsonschema:"Optional modules: intelligence, outbound, tasks, backups, reports; all on unless set false"`
+	Language   string          `json:"language,omitempty" jsonschema:"en (default) or pt-BR for agent-facing recovery guidance"`
 	Contact    *ContactPolicy  `json:"contact,omitempty"`
 	Learning   LearningPolicy  `json:"learning,omitempty"`
 	// View is set per caller by the agent layer: it hides or projects entities.
@@ -165,6 +166,9 @@ func LoadConfig(path string) (Config, error) {
 	if e = validateModules(c.Modules); e != nil {
 		return c, e
 	}
+	if c.Language != "" && c.Language != "en" && c.Language != "pt-BR" {
+		return c, errors.New("language must be en or pt-BR")
+	}
 	if e = validateContact(c.Contact); e != nil {
 		return c, e
 	}
@@ -263,7 +267,7 @@ func readCachedNote(root *os.Root, rootKey, relPath string, info fs.FileInfo) ca
 		}
 	}
 	brainCacheMu.Lock()
-	if len(brainCache) > 25000 {
+	if len(brainCache) > 250000 {
 		brainCache = map[string]cachedNote{}
 	}
 	stored := entry

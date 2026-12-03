@@ -240,3 +240,18 @@ func TestOutboundAndLearningTools(t *testing.T) {
 		t.Fatal("lead_gen created an experiment")
 	}
 }
+
+func TestRecoveryInPortuguese(t *testing.T) {
+	s := setup(t)
+	s.Brain.Language = "pt-BR"
+	s.Principal = &Principal{ID: "x", Scopes: map[string]string{}}
+	r := s.Call("crm_search", []byte(`{}`))
+	if r.OK || r.Error.Code != "forbidden" || !strings.Contains(r.Error.Recovery, "permissão") {
+		t.Fatal(dump(r))
+	}
+	for code := range recoveryPT {
+		if strings.TrimSpace(recoveryPT[code]) == "" {
+			t.Fatal(code)
+		}
+	}
+}

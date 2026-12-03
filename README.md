@@ -1,103 +1,70 @@
 # Agentic CRM
 
-**Copy-and-paste installation prompt:** [Ask GrokBot to install, integrate your second brain and validate](prompts/GROKBOT-INSTALL-AND-VALIDATE.md).
+**A CRM that AI agents operate, and that proves what was promised got done.**
+One Go binary + SQLite, self-hosted, Apache-2.0, alpha `0.14`. Works with any MCP
+client: GrokBot, Claude Code, Codex and others ([adapters](adapters/README.md)).
 
-**A CRM built for AI agents.** Agents discover capabilities, retrieve source-backed
-context, manage opportunities and coordinate follow-through via 16 typed MCP tools,
-3 MCP resources, JSON CLI or loopback HTTP. No browser, manual form entry or
-human-operated pipeline is required.
+- **Follow-through with proof** — promises from meetings become commitments backed by
+  exact quotes; messages need approval of the exact text, are sent once, and close
+  with a receipt (or an honest *unknown*).
+- **Many agents, many people** — roles, opportunity owners, handoffs, own/team/all
+  visibility, per-agent slices of the brain, read audit and LGPD requests.
+- **Outbound that learns** — contact rules, opt-outs and human takeover enforced at
+  send time; list checks, A/B tests, ideal customer profile and conversation coaching.
+- **No connectors inside.** Your agent reads meetings and sends messages with its own
+  tools; the CRM keeps state, evidence and rules.
 
-Connect an existing second brain through a read-only adapter, or use the native
-Markdown brain. Single Go binary + SQLite (`modernc.org/sqlite`, zero CGO).
-Self-hosted. Apache-2.0. Alpha `0.10`.
+## Install
 
-## Follow-through: promised → done, with proof
+Download a [release](https://github.com/criptogus/agentic-crm/releases) for your
+system (check `SHA256SUMS`) or build with Go 1.27+: `go build -o bin/crm ./cmd/crm`.
 
-The CRM tracks every commitment from the meeting where it was made to the receipt
-that proves it was kept. It has **no connectors**: GrokBot reads meetings and sends
-messages with its own tools (`email`, `whatsapp`, `x`, `telegram`, `slack`, `discord`,
-`linkedin`, `sms`, `call`, `meeting`), while the CRM enforces exact-quote evidence,
-payload-bound approval, single dispatch and honest outcomes (including *unknown*).
-
-When outbound approval is enabled, **GrokBot asks the human directly in chat**,
-records the human's decision (`crm_actions` `op=approve` with `payload_hash` and
-confirmation `note`), and dispatches once. Organizations needing strict two-identity
-separation can enable `execution.require_separate_approver`.
-[Follow-through and multi-agent guide](docs/FOLLOW-THROUGH.md).
-
-## Event-driven wake-up (zero idle LLM polling)
-
-The local `crm work` daemon monitors deterministic automation rules, activates due
-scheduled actions, rotates encrypted backups and wakes GrokBot over loopback
-(`wake.url`) **only when open signals, ready actions or attention items exist**.
-When the pipeline is quiet, zero LLM tokens are spent.
-
-## Privacy, LGPD and isolation
-
-Give each agent only the folders, tags and fields it needs, keep confidential notes
-behind their own scope, audit every read and refusal, answer data subject export and
-erasure requests, and run agents with no file access to the CRM
-(`crm mcp --remote`). [Privacy and isolation](docs/PRIVACY-AND-ISOLATION.md).
-
-## Outbound that learns
-
-Agents prospect with Apollo, Clay or anything else; the CRM refuses sends outside the
-recipient's hours, over daily caps, to opted-out people or on conversations a human
-took over, checks lists before outreach, runs A/B tests it assigns itself, finds the
-ideal customer profile from closed deals and coaches conversations against what won.
-[Outbound and learning](docs/OUTBOUND-AND-LEARNING.md).
-
-## Try it next to what you have
-
-Import Markdown or CSV with a suggested schema, run in shadow with a divergence
-report, keep legacy tools working with a fallback shim, and promote only when the
-numbers say so. [Adoption guide](docs/ADOPTION.md).
-
-## Start an agent workspace
-
-Requires Go 1.27+ to build from source (no Python runtime required for operation):
+## Three commands
 
 ```sh
-go build -trimpath -o bin/crm ./cmd/crm
-./bin/crm setup --workspace "$HOME/.local/share/agentic-crm"
+crm setup --workspace ~/crm --agents leads:lead_gen,sdr:sdr:Ana:sales,closer:sales:Ana:sales,ops:crm_manager:Gus
+crm doctor --workspace ~/crm          # brain, identities, modules and policy health
+crm work --workspace ~/crm            # background worker (setup starts it for you)
 ```
 
-`crm setup` copies the binary into the workspace, generates mode-`0600` credentials,
-writes standalone `mcp.json` (using `--token-file`), starts `crm work` and verifies
-its heartbeat.
+`setup` creates the workspace, one token file and MCP config per agent
+(`tokens/<agent>.mcp.json`), and starts the worker. Register that config in your agent
+runtime and call `crm_status` first.
 
-## Streamlined MCP surface (16 tools + 3 resources)
+## Three starting roles
 
-### Resources
-- `crm://status` — Capabilities, caller identity/scopes, readiness and automation rules
-- `crm://schema` — Configured pipelines, stage categories (`open`/`won`/`lost`) and typed custom fields
-- `crm://playbooks` — Active `PLAYBOOK`, `GUARDRAILS` and `VOICE` documents from the brain
+| Need | Role preset | Can |
+|---|---|---|
+| Read | `lead_gen` or a principal with `*:read` scopes | Search, read context and reports |
+| Write | `sdr`, `sales` | Opportunities, sources, commitments, plan and send actions, learning |
+| Approve / manage | `crm_manager` (or `approver`) | Reassign, approve, audit, backups |
 
-### Tools
+Finer control (scopes, person/team visibility, brain projections) lives in
+`policy.json` — see [people and teams](docs/PEOPLE-AND-TEAMS.md) and
+[privacy](docs/PRIVACY-AND-ISOLATION.md).
 
-| Tool | Purpose |
+## Guides
+
+| Topic | Guide |
 |---|---|
-| `crm_status` | Capabilities, `whoami`, readiness, schema, automation rules, roles and directory |
-| `crm_search` | Search cached brain entities (`person`, `organization`, `playbook`) with revisions |
-| `crm_get_entity` | Read bounded entity/playbook Markdown (up to 8,000 runes) and safe metadata |
-| `crm_save_entity` | Idempotent create/update of native entities and playbooks with `expected_revision` |
-| `crm_list_opportunities` | Paginated opportunities by `owner`/`pipeline`/`category` or `rank_priority=true` |
-| `crm_get_context` | All-in-one context reader: opportunity brief (entities, contacts, meetings, open commitments, recent actions, timeline), entity timeline or verbatim source |
-| `crm_save_opportunity` | Idempotent create/update with optimistic version check, `contact_ids[]`, custom fields and handoff |
-| `crm_sources` | List source metadata (`op=list`) or ingest verbatim transcripts/messages (`op=record`) |
-| `crm_commitments` | List (`op=list`), extract exact-quote promises (`op=save`) or resolve with proof (`op=resolve`) |
-| `crm_actions` | Unified immediate & scheduled actions: `list`, `plan` (`scheduled_for` + `task`), `approve`, `dispatch`, `outcome` or `cancel` |
-| `crm_tasks` | List (`op=list`) or save (`op=save`) canonical native tasks; read-only external JSON bridge |
-| `crm_signals` | List (`op=list`), acknowledge (`op=ack`) or run a bounded worker cycle (`op=run_cycle`) |
-| `crm_insights` | List (`op=list`), reserve (`op=reserve`) or 1-step save (`op=save`; token/cost usage optional, unused reservations refunded) |
-| `crm_reports` | `summary` (analytics + fulfillment), `analytics`, `fulfillment`, `scoreboard` or `pipeline_history` |
-| `crm_events` | Cursor-based audit & instant pub/sub event wait (`timeout_seconds` up to 30s) |
-| `crm_backups` | Encrypted `age` backup `status`, `run` or `record_upload` verification |
+| Follow-through, approvals, receipts | [FOLLOW-THROUGH](docs/FOLLOW-THROUGH.md) |
+| Pipelines, fields, real-time events, history | [SCHEMA-AND-REALTIME](docs/SCHEMA-AND-REALTIME.md) |
+| People, teams, visibility | [PEOPLE-AND-TEAMS](docs/PEOPLE-AND-TEAMS.md) |
+| Privacy, LGPD, isolated mode | [PRIVACY-AND-ISOLATION](docs/PRIVACY-AND-ISOLATION.md) |
+| Import, shadow mode, coexistence | [ADOPTION](docs/ADOPTION.md) |
+| Outbound rules and learning | [OUTBOUND-AND-LEARNING](docs/OUTBOUND-AND-LEARNING.md) |
+| Encrypted backups | [BACKUPS](docs/BACKUPS.md) |
+| Every tool, op and scope | [REFERENCE](docs/REFERENCE.md) (generated) |
+| What exists today | [STATUS](docs/STATUS.md) · [CHANGELOG](CHANGELOG.md) |
 
-## Verify and contribute
+Agent skills: [playbook-author](skills/playbook-author/SKILL.md) ·
+[outbound-operator](skills/outbound-operator/SKILL.md) ·
+[backup-operator](skills/backup-operator/SKILL.md) · [GrokBot](adapters/README.md).
+
+## Verify
 
 ```sh
-python3 scripts/verify.py
+go test ./... && python3 scripts/verify.py
 ```
 
-[GrokBot setup](GROKBOT.md) · [Operating skill](skills/grokbot/SKILL.md) · [PRD](docs/PRD.md) · [Implementation status](docs/STATUS.md) · [Backups](docs/BACKUPS.md) · [Security](SECURITY.md)
+[Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [PRD](docs/PRD.md)

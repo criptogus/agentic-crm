@@ -65,6 +65,14 @@ func run() error {
 	if cmd == "subject-export" || cmd == "subject-erase" {
 		return ownerSubject(cmd, os.Args[2:])
 	}
+	if cmd == "reference" {
+		ref, err := agent.ToolReference()
+		if err != nil {
+			return err
+		}
+		fmt.Print(ref)
+		return nil
+	}
 	if cmd == "import-suggest" || cmd == "import" || cmd == "shadow-report" || cmd == "assign-ids" {
 		return ownerData(cmd, os.Args[2:])
 	}

@@ -1,88 +1,44 @@
-# Implementation status — alpha 0.13
+# Status — alpha 0.14
 
-Primary client: AI agents (GrokBot). Product language: English. Optional browser
-console: local inspection/debugging, never required for operation.
+What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
+what is planned is in the [PRD](PRD.md).
 
-## Implemented in alpha 0.13 (outbound and learning)
+## Works today
 
-- Contact rules (`contact`): recipient-time-zone hours and weekdays, daily cap per
-  agent, spacing and weekly cap per recipient, reply exemption; checked at plan and
-  dispatch. Opt-outs (hashed, any format, cancel pending) and human takeovers always on.
-- `crm_contacts`: rules, list check (opted_out, customer, open_opportunity,
-  recently_contacted, ok), opt-out, takeover.
-- `crm_learning`: message tags and responses, performance by dimension with Wilson
-  intervals, CRM-assigned sticky A/B variants with Bonferroni-corrected decisions,
-  ICP/anti-ICP and fit score (protected attributes refused), conversation reviews with
-  quote-checked rubric plus deterministic metrics, won-vs-lost benchmark, coaching and
-  weekly learning report. 18 tools. Schema v11.
-- Guide: [OUTBOUND-AND-LEARNING.md](OUTBOUND-AND-LEARNING.md); agent skill
-  `skills/outbound-operator`.
+| Area | Capability | Guide |
+|---|---|---|
+| Agent surface | 18 MCP tools + 3 resources, JSON CLI, loopback HTTP; idempotent writes with keys | [REFERENCE](REFERENCE.md) |
+| Knowledge | Native Markdown brain or read-only external brain; stable IDs; cached scans | [ADOPTION](ADOPTION.md) |
+| Pipeline | Owner-defined pipelines, open/won/lost stages, typed custom fields, post-sale pipelines, date alerts | [SCHEMA-AND-REALTIME](SCHEMA-AND-REALTIME.md) |
+| Follow-through | Sources, exact-quote commitments, planned and scheduled actions, payload-bound approval (in chat, separate approver or external authority), single dispatch, receipts, fulfillment report | [FOLLOW-THROUGH](FOLLOW-THROUGH.md) |
+| Multi-agent | Roles, owners, handoffs, person/team/own visibility, scoreboards, event wake-ups | [PEOPLE-AND-TEAMS](PEOPLE-AND-TEAMS.md) |
+| Privacy | Access levels, confidential scope, per-agent brain projections, read audit, LGPD export/erase, isolated mode | [PRIVACY-AND-ISOLATION](PRIVACY-AND-ISOLATION.md) |
+| Adoption | Import with suggested schema, shadow divergence report, coexistence shim, release binaries | [ADOPTION](ADOPTION.md) |
+| Outbound | Contact hours, caps, spacing, opt-outs, human takeover, list checks | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
+| Learning | Message performance, A/B tests, ICP and fit, conversation reviews, benchmark, coaching, weekly report | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
+| Operations | Encrypted rotated backups, verify/restore, doctor, modules, pt-BR recovery guidance | [BACKUPS](BACKUPS.md) |
 
-## Implemented in alpha 0.12 (adoption)
+## Measured performance
 
-- `crm import-suggest` (Markdown or CSV) proposes field mapping, a pipeline with
-  open/won/lost categories and typed fields; sensitive columns excluded.
-- `crm import` dry run / `--apply`: idempotent upsert by `external_ref`.
-- `crm shadow-report`: field-level divergence between source and CRM.
-- `crm assign-ids`: stable IDs written into notes (external brains need consent).
-- External approval authorities (`execution.external_authorities`).
-- Optional `modules`; `crm_search fields`; `doctor` with identity and policy health,
-  available in policy mode.
-- Coexistence shim example with fallback rate; release workflow with binaries.
-- Guide: [ADOPTION.md](ADOPTION.md).
+`CRM_VOLUME=1 go test ./internal/crm -run Volume -v` on a 4-core cloud container,
+synthetic data, December 2026:
 
-## Implemented in alpha 0.11 (privacy, LGPD, isolation)
+| Size | Brain scan cold / cached | List opportunities | Analytics | LGPD export |
+|---|---|---|---|---|
+| 50,000 notes, 20,000 opportunities | 1.27 s / 0.18 s | 66 ms | 77 ms | 0.27 s |
+| 100,000 notes, 50,000 opportunities | 2.50 s / 0.40 s | 173 ms | 202 ms | 0.51 s |
 
-- Configurable `access` levels: blocked, confidential (scope `brain:read_confidential`)
-  and hidden statuses; quoted `type` values accepted.
-- Per-agent brain projections in `policy.json` (`allow_folders`, `deny_tags`,
-  `fields`) applied at every brain read, with no data copies.
-- Read audit of record reads and refusals, `crm_reports kind=access_audit`.
-- Event metadata filtered by the opportunity of each record and entity visibility.
-- `crm subject-export` / `crm subject-erase` for LGPD/GDPR requests.
-- Isolated mode: `crm mcp|call --remote URL --token-file` forwards to `crm serve`
-  without touching workspace files.
-- Scope × tool matrix test over every tool and operation. Schema v10.
-- Guide: [PRIVACY-AND-ISOLATION.md](PRIVACY-AND-ISOLATION.md).
+Figures depend on disk and CPU; rerun on your hardware before relying on them.
 
-## Implemented in alpha 0.10 (GrokBot streamline)
+## Boundaries
 
-- **16 typed MCP tools + 3 MCP resources** (`crm://status`, `crm://schema`,
-  `crm://playbooks`), replacing the fragmented 35-tool + 20-subcommand surface.
-- **Unified `Actions` lifecycle**: merges legacy `Drafts` and `Jobs` into `actions`
-  (schema v9). Actions support immediate planning or `scheduled_for` + canonical
-  `task` revalidation, durable worker leases, retries/backoff, cancellation with
-  strict team visibility checks, approval, single-dispatch tokens and receipts.
-- **Direct human-in-the-loop approval inside GrokBot**: by default, agents with
-  `approvals:grant` (`sdr`, `sales`, `crm_manager`) ask the human directly in chat
-  and record confirmation via `crm_actions` `op=approve` with `payload_hash` and a
-  mandatory `note` (`auto_approve: ["*"]` skips gates; `require_separate_approver`
-  enables strict two-identity separation).
-- **Event-driven GrokBot wake-up**: `crm work` delivers deduplicated loopback wake
-  digests (`wake.url`, `cooldown_seconds`) only when open signals, ready actions or
-  attention items exist — zero idle LLM polling.
-- **Rich opportunity context & B2B contacts**: `Deal.contact_ids[]` alongside
-  `entity_id`; `Source.opportunity_id` & `entity_ids[]` with separate SQLite `body`
-  column (metadata lists never load transcripts into RAM); `crm_get_context` returns
-  opportunity, linked entities/contacts, recent meetings/messages, open commitments,
-  recent actions and timeline in one call.
-- **Idempotent native entity & playbook writes**: `crm_save_entity` creates and
-  updates `person`, `organization` and `playbook` Markdown notes with `(actor, key)`
-  idempotency and `expected_revision` checks; `ScanBrain` caches unchanged files by
-  `(mtime, size)`.
-- **Expanded channels**: `email`, `whatsapp`, `sms`, `linkedin`, `x`, `telegram`,
-  `slack`, `discord`, `call`, `meeting`, `other`.
-- **Flexible reasoning insights**: 1-step `save` or 2-step `reserve` + `save`;
-  `used_tokens` and `cost_micros` are optional, and unused reservations are refunded.
-- **Zero-Python runtime operation**: native `crm setup` and `--token-file` (mode
-  `0600` enforced in Go); `context.Context` cancellation + instant pub/sub wakeup in
-  `crm_events`.
-- **Encrypted `age` backups & restore**: consistent `VACUUM INTO` snapshots, manifest
-  checksums, rotation and `crm verify-backup` / `crm restore` validated on schema v9.
-
-## Current boundaries
-
-- No built-in external connectors or LLM client: GrokBot supplies model inference and
-  channel connectors.
-- External Markdown brains and external JSON task snapshots remain read-only.
-- Single-host loopback security boundary; not a public multi-tenant cloud service.
+- No connectors and no LLM client inside: the agent runtime supplies models and
+  channels. Receipts are reported by the agent, not verified with the provider.
+- External brains and external task snapshots are read-only (except `assign-ids` with
+  explicit owner consent).
+- One workspace per company. Visibility and projections are organizational
+  boundaries for authenticated agents, not encryption; use isolated mode to keep
+  agents away from the files.
+- Not a hosted multi-tenant service; plain HTTP only on loopback.
+- Learning findings are associations within your own data and need minimum samples.
+- No forecasting, account hierarchy or record-merge workflow yet.

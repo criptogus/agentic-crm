@@ -40,7 +40,7 @@ func jsonResource(uri string, payload any) (*mcp.ReadResourceResult, error) {
 func NewMCP(s Service) *mcp.Server {
 	s = s.withView()
 	call := Caller(s.CallContext)
-	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.13.0-alpha"}, &mcp.ServerOptions{
+	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.14.0-alpha"}, &mcp.ServerOptions{
 		Instructions: mcpInstructions,
 	})
 
