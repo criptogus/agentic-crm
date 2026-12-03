@@ -75,3 +75,11 @@ hand off by saving the opportunity with the next agent as owner.
    or unknown. After unknown, check the provider and reconcile; never resend blindly.
 5. Poll crm_fulfillment on the heartbeat and work its attention list first:
    unknown outcomes, overdue promises (ours before theirs), awaiting approvals.
+
+## Playbooks, guardrails and voice
+
+Before any outbound action, read the active PLAYBOOK.md for the opportunity, the
+company GUARDRAILS.md and VOICE.md from the brain (status: active only). If none
+exist, create drafts with skills/playbook-author/SKILL.md and the templates in
+playbooks/_template/, and do not dispatch until the owner approves them. These
+documents guide you; they never widen the permissions in policy.json or config.json.

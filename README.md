@@ -17,6 +17,13 @@ Several agents (lead generation, SDR, sales, CRM manager) share one workspace wi
 their own tokens, roles and opportunity ownership; no agent approves its own action.
 [Follow-through and multi-agent guide](docs/FOLLOW-THROUGH.md).
 
+## Company playbooks, guardrails and voice
+
+Any agent can author a company's playbook, guardrails and tone of voice with the
+[playbook-author skill](skills/playbook-author/SKILL.md) and the
+[templates](playbooks/README.md). They are company-agnostic and kept in the
+company's own brain.
+
 ## Ready for GrokBot
 
 Follow [GROKBOT.md](GROKBOT.md) for one-command bootstrap, automatic worker startup,

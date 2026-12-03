@@ -54,3 +54,5 @@
 - Multi-agent: role presets, `crm_roles`, `crm_whoami`, opportunity `owner`, handoff and
   `opportunities:manage`; bootstrap `--agents id:role,...` issues per-agent tokens and MCP configs.
 - Schema v5. The CRM still sends nothing and contains no connectors.
+- Company-agnostic playbook authoring: `skills/playbook-author` method and
+  `playbooks/_template` (PLAYBOOK, GUARDRAILS, VOICE) for any company and any agent.
