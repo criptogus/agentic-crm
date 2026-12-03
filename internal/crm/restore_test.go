@@ -76,7 +76,7 @@ func sealedRestoreFixture(t *testing.T, entries []restoreEntry, breakTrailer boo
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(sealed.Bytes())
-	m := Manifest{File: filepath.Base(file), Created: "2026-01-01T00:00:00Z", SchemaVersion: 8, Bytes: int64(sealed.Len()), SHA256: hex.EncodeToString(hash[:]), Encryption: "age X25519", Recipients: 1}
+	m := Manifest{File: filepath.Base(file), Created: "2026-01-01T00:00:00Z", SchemaVersion: SchemaVersion, Bytes: int64(sealed.Len()), SHA256: hex.EncodeToString(hash[:]), Encryption: "age X25519", Recipients: 1}
 	raw, _ := json.Marshal(m)
 	if err = os.WriteFile(file+".json", raw, 0600); err != nil {
 		t.Fatal(err)
@@ -152,7 +152,7 @@ func TestVerifyBackupRequiresValidManifest(t *testing.T) {
 				case "wrong size":
 					changed.Bytes++
 				case "wrong schema":
-					changed.SchemaVersion = 9
+					changed.SchemaVersion = SchemaVersion + 1
 				}
 				raw, _ := json.Marshal(changed)
 				os.WriteFile(file+".json", raw, 0600)
@@ -224,7 +224,7 @@ func TestCheckDBRejectsMissingWrongSchemaAndMissingTables(t *testing.T) {
 		t.Fatal("check created missing db")
 	}
 	_, s, _, _ := backupWorkspace(t)
-	if _, err := s.DB.Exec("PRAGMA user_version=9"); err != nil {
+	if _, err := s.DB.Exec("PRAGMA user_version=10"); err != nil {
 		t.Fatal(err)
 	}
 	// VACUUM INTO gives a closed, WAL-independent fixture.
@@ -235,7 +235,7 @@ func TestCheckDBRejectsMissingWrongSchemaAndMissingTables(t *testing.T) {
 	if _, err := checkDB(snapshot); err == nil || !strings.Contains(err.Error(), "unsupported") {
 		t.Fatal(err)
 	}
-	if _, err := s.DB.Exec("PRAGMA user_version=8; DROP TABLE deals"); err != nil {
+	if _, err := s.DB.Exec("PRAGMA user_version=9; DROP TABLE deals"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot = filepath.Join(t.TempDir(), "incomplete.db")

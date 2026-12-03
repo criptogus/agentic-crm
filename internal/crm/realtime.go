@@ -1,9 +1,8 @@
 package crm
 
-// Real-time coordination and history built only from data already recorded:
-// the ordered command_events ledger, stage_history, commitments, actions and
-// sources. Nothing here calls the network except owner-configured loopback
-// webhooks, which carry event metadata only (no source text or payloads).
+// Real-time coordination, event-driven GrokBot wake-ups and history built from
+// recorded state. Loopback webhooks and wake endpoints never expose source text
+// or accept redirects/non-loopback addresses.
 
 import (
 	"bytes"
@@ -15,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -27,14 +27,14 @@ type EventFilter struct {
 	RecordIDs  []string `json:"record_ids,omitempty"`
 	SkipActor  string   `json:"skip_actor,omitempty" jsonschema:"Ignore events written by this actor (usually yourself)"`
 }
+
 type EventBatch struct {
 	Events []Event `json:"events"`
 	Cursor int64   `json:"cursor" jsonschema:"Pass as after on the next call; advances past filtered-out events too"`
 }
 
-// FilteredEvents scans forward from the cursor and returns up to limit matches.
-// The cursor advances over skipped events so a waiting agent never rescans them.
 func (s *Store) FilteredEvents(f EventFilter) (EventBatch, error) { return filteredEvents(s.DB, f) }
+
 func filteredEvents(q eventQuerier, f EventFilter) (EventBatch, error) {
 	if f.Limit == 0 {
 		f.Limit = 50
@@ -65,6 +65,7 @@ func filteredEvents(q eventQuerier, f EventFilter) (EventBatch, error) {
 	}
 	return out, nil
 }
+
 func set(list []string) map[string]bool {
 	m := map[string]bool{}
 	for _, v := range list {
@@ -73,11 +74,36 @@ func set(list []string) map[string]bool {
 	return m
 }
 
-// ---------- Loopback webhooks ----------
+// ---------- Loopback webhooks & Event-driven GrokBot Wake ----------
 
 type Webhook struct {
 	URL        string   `json:"url"`
 	Operations []string `json:"operations,omitempty"`
+}
+
+// WakePolicy configures `crm work` to wake GrokBot over loopback HTTP only when
+// open signals or fulfillment attention items exist, avoiding idle LLM polling.
+type WakePolicy struct {
+	URL             string `json:"url"`
+	CooldownSeconds int    `json:"cooldown_seconds,omitempty"`
+}
+
+type WakeDigest struct {
+	Contract     string          `json:"contract"`
+	Kind         string          `json:"kind"`
+	At           string          `json:"at"`
+	Fingerprint  string          `json:"fingerprint"`
+	OpenSignals  int             `json:"open_signals"`
+	ReadyActions int             `json:"ready_actions"`
+	Attention    []AttentionItem `json:"attention"`
+}
+
+func validateLoopbackURL(rawURL string) error {
+	u, e := url.Parse(rawURL)
+	if e != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1") || u.User != nil {
+		return errors.New("url must be http on loopback (127.0.0.1, localhost or ::1); expose nothing publicly")
+	}
+	return nil
 }
 
 func validateWebhooks(list []Webhook) error {
@@ -90,20 +116,27 @@ func validateWebhooks(list []Webhook) error {
 			return errors.New("duplicate webhook URL")
 		}
 		seen[w.URL] = true
-		u, e := url.Parse(w.URL)
-		if e != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1") || u.User != nil {
-			return errors.New("webhook url must be http on loopback (127.0.0.1, localhost or ::1); expose nothing publicly")
+		if err := validateLoopbackURL(w.URL); err != nil {
+			return errors.New("webhook " + err.Error())
 		}
 	}
 	return nil
 }
 
-// DeliverWebhooks posts new matching events to each loopback URL, at least once,
-// in order. A failed POST stops that URL for this round; the cursor is kept.
-func (s *Store) DeliverWebhooks(c Config, client *http.Client) (int, error) {
-	if err := validateWebhooks(c.Webhooks); err != nil {
-		return 0, err
+func validateWake(w *WakePolicy) error {
+	if w == nil {
+		return nil
 	}
+	if err := validateLoopbackURL(w.URL); err != nil {
+		return errors.New("wake " + err.Error())
+	}
+	if w.CooldownSeconds < 0 || w.CooldownSeconds > 86400 {
+		return errors.New("wake cooldown_seconds must be 0..86400")
+	}
+	return nil
+}
+
+func loopbackClient(client *http.Client) (*http.Client, *http.Transport, time.Duration) {
 	timeout := 5 * time.Second
 	if client != nil && client.Timeout > 0 && client.Timeout < timeout {
 		timeout = client.Timeout
@@ -118,12 +151,20 @@ func (s *Store) DeliverWebhooks(c Config, client *http.Client) (int, error) {
 		}
 		ip := net.ParseIP(host)
 		if ip == nil || !ip.IsLoopback() {
-			return nil, errors.New("webhook destination must be loopback")
+			return nil, errors.New("destination must be loopback")
 		}
 		return (&net.Dialer{Timeout: timeout}).DialContext(ctx, network, net.JoinHostPort(host, port))
 	}}
+	safe := &http.Client{Timeout: timeout, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return safe, transport, timeout
+}
+
+func (s *Store) DeliverWebhooks(c Config, client *http.Client) (int, error) {
+	if err := validateWebhooks(c.Webhooks); err != nil {
+		return 0, err
+	}
+	safeClient, transport, timeout := loopbackClient(client)
 	defer transport.CloseIdleConnections()
-	safeClient := &http.Client{Timeout: timeout, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	sent := 0
 	for _, w := range c.Webhooks {
 		n, err := func() (int, error) {
@@ -148,7 +189,7 @@ func (s *Store) DeliverWebhooks(c Config, client *http.Client) (int, error) {
 			}
 			cursor := after
 			for _, ev := range batch.Events {
-				body, _ := json.Marshal(map[string]any{"contract": "agentic-crm/v1", "event": ev})
+				body, _ := json.Marshal(map[string]any{"contract": "agentic-crm/v2", "event": ev})
 				req, e := http.NewRequestWithContext(ctx, http.MethodPost, w.URL, bytes.NewReader(body))
 				if e != nil {
 					return delivered, e
@@ -180,8 +221,96 @@ func (s *Store) DeliverWebhooks(c Config, client *http.Client) (int, error) {
 			return sent, err
 		}
 	}
-
 	return sent, nil
+}
+
+// DeliverWake sends a loopback wake digest to GrokBot only when actionable work
+// exists (open signals, ready actions or attention items) and either the work
+// fingerprint changed or the cooldown elapsed. Idle workspaces generate zero traffic.
+func (s *Store) DeliverWake(c Config, now time.Time, client *http.Client) (bool, error) {
+	if c.Wake == nil {
+		return false, nil
+	}
+	if err := validateWake(c.Wake); err != nil {
+		return false, err
+	}
+	signals, err := s.Signals()
+	if err != nil {
+		return false, err
+	}
+	sigIDs := []string{}
+	for _, sg := range signals {
+		if sg.State == "open" {
+			sigIDs = append(sigIDs, sg.ID)
+		}
+	}
+	sort.Strings(sigIDs)
+	rep, err := s.Fulfillment(now)
+	if err != nil {
+		return false, err
+	}
+	ready := rep.Actions["ready"]
+	if len(sigIDs) == 0 && len(rep.Attention) == 0 && ready == 0 {
+		return false, nil
+	}
+	parts := append([]string{}, sigIDs...)
+	for _, a := range rep.Attention {
+		parts = append(parts, a.Kind+":"+a.ID)
+	}
+	fp := digest(strings.Join(parts, "|"))
+	cooldown := c.Wake.CooldownSeconds
+	if cooldown == 0 {
+		cooldown = 900
+	}
+
+	safeClient, transport, timeout := loopbackClient(client)
+	defer transport.CloseIdleConnections()
+
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec("UPDATE wake_state SET sent_at=sent_at WHERE 0"); err != nil {
+		return false, err
+	}
+	var prevFP string
+	var prevSent int64
+	err = tx.QueryRow("SELECT fingerprint,sent_at FROM wake_state WHERE url=?", c.Wake.URL).Scan(&prevFP, &prevSent)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	if err == nil && prevFP == fp && now.Unix()-prevSent < int64(cooldown) {
+		return false, nil
+	}
+	payload, _ := json.Marshal(WakeDigest{
+		Contract:     "agentic-crm/v2",
+		Kind:         "wake",
+		At:           now.UTC().Format(time.RFC3339Nano),
+		Fingerprint:  fp,
+		OpenSignals:  len(sigIDs),
+		ReadyActions: ready,
+		Attention:    rep.Attention,
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Wake.URL, bytes.NewReader(payload))
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := safeClient.Do(req)
+	if err != nil {
+		return false, nil
+	}
+	resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return false, nil
+	}
+	if _, err = tx.Exec("INSERT INTO wake_state(url,fingerprint,sent_at) VALUES(?,?,?) ON CONFLICT(url) DO UPDATE SET fingerprint=excluded.fingerprint,sent_at=excluded.sent_at", c.Wake.URL, fp, now.Unix()); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
 }
 
 // ---------- Timeline ----------
@@ -189,20 +318,38 @@ func (s *Store) DeliverWebhooks(c Config, client *http.Client) (int, error) {
 type TimelineItem struct {
 	At            string `json:"at"`
 	Kind          string `json:"kind"`
-	OpportunityID string `json:"opportunity_id"`
+	OpportunityID string `json:"opportunity_id,omitempty"`
 	RefID         string `json:"ref_id,omitempty"`
 	Actor         string `json:"actor,omitempty"`
 	Summary       string `json:"summary"`
 }
 
-// Timeline merges everything recorded about one opportunity, or every opportunity
-// linked to an entity, newest first.
 func (s *Store) Timeline(opportunityID, entityID string, limit int) ([]TimelineItem, error) {
-	return s.TimelineFor(opportunityID, entityID, limit, nil)
+	return s.TimelineFor(opportunityID, entityID, limit, nil, nil)
 }
 
-// TimelineFor omits opportunities the filter rejects (nil = all).
-func (s *Store) TimelineFor(opportunityID, entityID string, limit int, allow func(string) bool) ([]TimelineItem, error) {
+func hasEntityLink(d Deal, entityID string) bool {
+	if d.EntityID == entityID {
+		return true
+	}
+	for _, cid := range d.ContactIDs {
+		if cid == entityID {
+			return true
+		}
+	}
+	return false
+}
+
+func sourceHasEntity(src Source, entityID string) bool {
+	for _, cid := range src.EntityIDs {
+		if cid == entityID {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) TimelineFor(opportunityID, entityID string, limit int, allow func(string) bool, canSeeSource func(Source) bool) ([]TimelineItem, error) {
 	if (opportunityID == "") == (entityID == "") {
 		return nil, errors.New("give exactly one of opportunity_id or entity_id")
 	}
@@ -218,7 +365,7 @@ func (s *Store) TimelineFor(opportunityID, entityID string, limit int, allow fun
 	}
 	ids := map[string]Deal{}
 	for _, d := range deals {
-		if (d.ID == opportunityID || (entityID != "" && d.EntityID == entityID)) && (allow == nil || allow(d.ID)) {
+		if (d.ID == opportunityID || (entityID != "" && hasEntityLink(d, entityID))) && (allow == nil || allow(d.ID)) {
 			ids[d.ID] = d
 		}
 	}
@@ -262,12 +409,12 @@ func (s *Store) TimelineFor(opportunityID, entityID string, limit int, allow fun
 	if e != nil {
 		return nil, e
 	}
-	sources := map[string]bool{}
+	sourceToOpp := map[string]string{}
 	for _, c := range cms {
 		if _, ok := ids[c.OpportunityID]; !ok {
 			continue
 		}
-		sources[c.SourceID] = true
+		sourceToOpp[c.SourceID] = c.OpportunityID
 		out = append(out, TimelineItem{At: c.Created, Kind: "commitment", OpportunityID: c.OpportunityID, RefID: c.ID, Actor: c.Actor, Summary: "Promise (" + c.Owner + "): " + c.Description + dueText(c.Due)})
 		if c.State != "open" {
 			out = append(out, TimelineItem{At: c.Updated, Kind: "commitment_" + c.State, OpportunityID: c.OpportunityID, RefID: c.ID, Summary: c.Resolution})
@@ -278,8 +425,20 @@ func (s *Store) TimelineFor(opportunityID, entityID string, limit int, allow fun
 		return nil, e
 	}
 	for _, src := range srcs {
-		if sources[src.ID] {
-			out = append(out, TimelineItem{At: src.OccurredAt, Kind: "source_" + src.Kind, RefID: src.ID, Actor: src.Actor, Summary: firstNonEmpty(src.Title, src.ExternalRef)})
+		if canSeeSource != nil && !canSeeSource(src) {
+			continue
+		}
+		oppID := sourceToOpp[src.ID]
+		if src.OpportunityID != "" {
+			if _, ok := ids[src.OpportunityID]; ok {
+				oppID = src.OpportunityID
+			}
+		}
+		if oppID == "" && entityID != "" && sourceHasEntity(src, entityID) {
+			oppID = opportunityID
+		}
+		if oppID != "" || (entityID != "" && sourceHasEntity(src, entityID)) {
+			out = append(out, TimelineItem{At: src.OccurredAt, Kind: "source_" + src.Kind, OpportunityID: oppID, RefID: src.ID, Actor: src.Actor, Summary: firstNonEmpty(src.Title, src.ExternalRef)})
 		}
 	}
 	acts, e := s.Actions()
@@ -306,12 +465,14 @@ func (s *Store) TimelineFor(opportunityID, entityID string, limit int, allow fun
 	}
 	return out, nil
 }
+
 func dueText(d string) string {
 	if d == "" {
 		return ""
 	}
 	return " (due " + d + ")"
 }
+
 func firstNonEmpty(a, b string) string {
 	if a != "" && a != ": " {
 		return a
@@ -330,11 +491,10 @@ type StageStats struct {
 	ReachedWon     int      `json:"reached_won" jsonschema:"Opportunities that entered this stage and later reached a won stage"`
 }
 
-// PipelineHistory derives stage throughput and dwell time from recorded
-// transitions since a date. History starts when schema v6 was installed.
 func (s *Store) PipelineHistory(since time.Time) ([]StageStats, error) {
 	return s.PipelineHistoryFor(since, nil)
 }
+
 func (s *Store) PipelineHistoryFor(since time.Time, allow func(string) bool) ([]StageStats, error) {
 	rows, e := s.DB.Query("SELECT deal_id,pipeline,to_stage,category,at FROM stage_history ORDER BY deal_id,id")
 	if e != nil {
@@ -403,7 +563,6 @@ func (s *Store) PipelineHistoryFor(since time.Time, allow func(string) bool) ([]
 			}
 		}
 	}
-
 	out := []StageStats{}
 	for _, a := range stats {
 		if a.n > 0 {

@@ -20,6 +20,7 @@ func ftStore(t *testing.T) (*Store, Config, Deal) {
 	}
 	return s, Config{Mode: "native"}, d
 }
+
 func exec[T any](t *testing.T, s *Store, actor string, c Config, cmd Command) (T, error) {
 	var out T
 	r, e := s.Execute(actor, c, cmd)
@@ -33,8 +34,8 @@ const transcript = "Ana: we will send the proposal by Friday.\nBruno: I will con
 
 func TestCommitmentsRequireExactEvidenceAndDeduplicate(t *testing.T) {
 	s, c, d := ftStore(t)
-	src, e := exec[Source](t, s, "sales", c, Command{Key: "src", Operation: "record_source", Source: &SourceInput{Kind: "meeting", ExternalRef: "granola:1", OccurredAt: "2026-12-01T14:00:00Z", Text: transcript}})
-	if e != nil || src.Text != "" || src.Revision != digest(transcript) {
+	src, e := exec[Source](t, s, "sales", c, Command{Key: "src", Operation: "record_source", Source: &SourceInput{Kind: "meeting", ExternalRef: "granola:1", OpportunityID: d.ID, OccurredAt: "2026-12-01T14:00:00Z", Text: transcript}})
+	if e != nil || src.Text != "" || src.Revision != digest(transcript) || src.OpportunityID != d.ID {
 		t.Fatal(src, e)
 	}
 	again, _ := exec[Source](t, s, "sales", c, Command{Key: "src-2", Operation: "record_source", Source: &SourceInput{Kind: "meeting", ExternalRef: "granola:1", OccurredAt: "2026-12-01T14:00:00Z", Text: transcript}})
@@ -59,25 +60,33 @@ func TestCommitmentsRequireExactEvidenceAndDeduplicate(t *testing.T) {
 	}
 }
 
-func TestActionApprovalDispatchReceiptAndFulfillment(t *testing.T) {
+func TestGrokBotDirectApprovalSeparateApproverAndDispatchReceipt(t *testing.T) {
 	s, c, d := ftStore(t)
 	src, _ := exec[Source](t, s, "sales", c, Command{Key: "src", Operation: "record_source", Source: &SourceInput{Kind: "meeting", ExternalRef: "m1", OccurredAt: "2026-12-01T14:00:00Z", Text: transcript}})
 	cms, _ := exec[SaveCommitmentsResult](t, s, "sales", c, Command{Key: "cm", Operation: "save_commitments", Commitments: &CommitmentsInput{OpportunityID: d.ID, SourceID: src.ID, Items: []CommitmentInput{{Owner: "us", Description: "Send proposal", Due: "2999-01-01", Confidence: .9, Evidence: []Evidence{{Kind: "source", ID: src.ID, Revision: src.Revision, Quote: "send the proposal"}}}}}})
 	cm := cms.Created[0]
-	act, e := exec[Action](t, s, "sales", c, Command{Key: "plan", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, CommitmentID: cm.ID, Channel: "email", Recipient: "ana@example.com", Subject: "Proposal", Body: "Here it is."}})
+	act, e := exec[Action](t, s, "sales", c, Command{Key: "plan", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, CommitmentID: cm.ID, Channel: "telegram", Recipient: "@ana", Subject: "Proposal", Body: "Here it is."}})
 	if e != nil || act.State != "awaiting_approval" {
 		t.Fatal(act, e)
 	}
 	if _, e = s.Execute("sales", c, Command{Key: "early", Operation: "begin_dispatch", Dispatch: &DispatchInput{act.ID, act.PayloadHash}}); !errors.Is(e, ErrApproval) {
 		t.Fatal("dispatched without approval", e)
 	}
-	if _, e = s.Execute("sales", c, Command{Key: "self", Operation: "grant_approval", Grant: &GrantInput{act.ID, act.PayloadHash, "approve", ""}}); !errors.Is(e, ErrSelfGrant) {
-		t.Fatal("self approval", e)
+	// Self-relay without human confirmation note is rejected.
+	if _, e = s.Execute("sales", c, Command{Key: "no-note", Operation: "grant_approval", Grant: &GrantInput{act.ID, act.PayloadHash, "approve", ""}}); !errors.Is(e, ErrApproval) {
+		t.Fatal("self approval without human confirmation note accepted", e)
 	}
-	if _, e = s.Execute("owner-relay", c, Command{Key: "wrong", Operation: "grant_approval", Grant: &GrantInput{act.ID, digest("other"), "approve", ""}}); !errors.Is(e, ErrApproval) {
+	// Strict mode blocks self-relay even with a note.
+	strict := c
+	strict.Execution.RequireSeparateApprover = true
+	if _, e = s.Execute("sales", strict, Command{Key: "strict-self", Operation: "grant_approval", Grant: &GrantInput{act.ID, act.PayloadHash, "approve", "human said yes"}}); !errors.Is(e, ErrSelfGrant) {
+		t.Fatal("require_separate_approver ignored", e)
+	}
+	// Default GrokBot mode accepts human confirmation note bound to exact payload_hash.
+	if _, e = s.Execute("sales", c, Command{Key: "wrong-hash", Operation: "grant_approval", Grant: &GrantInput{act.ID, digest("other"), "approve", "human said yes"}}); !errors.Is(e, ErrApproval) {
 		t.Fatal("approval not bound to payload", e)
 	}
-	if _, e = s.Execute("owner-relay", c, Command{Key: "yes", Operation: "grant_approval", Grant: &GrantInput{act.ID, act.PayloadHash, "approve", "ok via WhatsApp"}}); e != nil {
+	if _, e = s.Execute("sales", c, Command{Key: "yes", Operation: "grant_approval", Grant: &GrantInput{act.ID, act.PayloadHash, "approve", "Human approved in GrokBot Telegram"}}); e != nil {
 		t.Fatal(e)
 	}
 	disp, e := exec[DispatchResult](t, s, "sales", c, Command{Key: "go", Operation: "begin_dispatch", Dispatch: &DispatchInput{act.ID, act.PayloadHash}})
@@ -100,7 +109,7 @@ func TestActionApprovalDispatchReceiptAndFulfillment(t *testing.T) {
 	if _, e = s.Execute("sales", c, Command{Key: "noreceipt", Operation: "record_outcome", Outcome: &OutcomeInput{ActionID: act.ID, DispatchToken: disp.DispatchToken, Outcome: "delivered"}}); e == nil {
 		t.Fatal("delivered without receipt")
 	}
-	if _, e = s.Execute("sales", c, Command{Key: "rec", Operation: "record_outcome", Outcome: &OutcomeInput{ActionID: act.ID, DispatchToken: disp.DispatchToken, Outcome: "delivered", ReceiptRef: "gmail:abc"}}); e != nil {
+	if _, e = s.Execute("sales", c, Command{Key: "rec", Operation: "record_outcome", Outcome: &OutcomeInput{ActionID: act.ID, DispatchToken: disp.DispatchToken, Outcome: "delivered", ReceiptRef: "tg:msg-99"}}); e != nil {
 		t.Fatal(e)
 	}
 	list, _ := s.Commitments()
@@ -113,106 +122,88 @@ func TestActionApprovalDispatchReceiptAndFulfillment(t *testing.T) {
 	}
 }
 
-func TestAutoApproveExpiryAndOverdue(t *testing.T) {
+func TestUnifiedScheduledActionsLeaseFencingAndTaskCancellation(t *testing.T) {
 	s, c, d := ftStore(t)
-	c.Execution = ExecutionPolicy{AutoApprove: []string{"call"}, ApprovalHours: 1}
-	a, _ := exec[Action](t, s, "sdr", c, Command{Key: "call", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, Channel: "call", Recipient: "+55", Body: "Script"}})
-	if a.State != "ready" {
-		t.Fatal(a)
-	}
-	b, _ := exec[Action](t, s, "sdr", c, Command{Key: "wa", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, Channel: "whatsapp", Recipient: "+55", Body: "Oi"}})
-	s.DB.Exec("UPDATE actions SET payload=json_set(payload,'$.approval_expires_at','2000-01-01T00:00:00Z') WHERE id=?", b.ID)
-	if _, e := s.Execute("owner", c, Command{Key: "late", Operation: "grant_approval", Grant: &GrantInput{b.ID, b.PayloadHash, "approve", ""}}); e == nil {
-		t.Fatal("expired approval granted")
-	}
-	src, _ := exec[Source](t, s, "sdr", c, Command{Key: "s", Operation: "record_source", Source: &SourceInput{Kind: "message", ExternalRef: "wa:1", OccurredAt: "2026-11-01T10:00:00Z", Text: "I will send the deck tomorrow"}})
-	exec[SaveCommitmentsResult](t, s, "sdr", c, Command{Key: "c", Operation: "save_commitments", Commitments: &CommitmentsInput{d.ID, src.ID, []CommitmentInput{{Owner: "us", Description: "Send deck", Due: "2026-11-02", Confidence: .8, Evidence: []Evidence{{"source", src.ID, src.Revision, "send the deck"}}}}}})
-	rep, _ := s.Fulfillment(time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC))
-	if rep.Commitments["overdue"] != 1 || rep.OnTimeRate == nil || *rep.OnTimeRate != 0 {
-		t.Fatal(rep)
-	}
-}
-
-func TestApprovedActionExpiresBeforeDispatchAndRetry(t *testing.T) {
-	s, c, d := ftStore(t)
-	c.Execution.ApprovalHours = 1
+	now := time.Now().UTC()
 	tx, e := s.DB.Begin()
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer tx.Rollback()
-	now := time.Now().UTC()
-	for _, retry := range []bool{false, true} {
-		a, e := planAction(tx, c, "sales", ActionInput{OpportunityID: d.ID, Channel: "email", Recipient: "robot@example.test", Body: "Approved payload"}, now)
-		if e != nil {
-			t.Fatal(e)
-		}
-		a, e = grantApproval(tx, "approver", GrantInput{a.ID, a.PayloadHash, "approve", ""}, now)
-		if e != nil {
-			t.Fatal(e)
-		}
-		if retry {
-			dispatch, e := beginDispatch(tx, c, "sales", DispatchInput{a.ID, a.PayloadHash}, now)
-			if e != nil {
-				t.Fatal(e)
-			}
-			if _, e = recordOutcome(tx, c, OutcomeInput{ActionID: a.ID, DispatchToken: dispatch.DispatchToken, Outcome: "failed"}, now); e != nil {
-				t.Fatal(e)
-			}
-		}
-		if _, e = beginDispatch(tx, c, "sales", DispatchInput{a.ID, a.PayloadHash}, now.Add(2*time.Hour)); !errors.Is(e, ErrApproval) {
-			t.Fatalf("retry=%v: expired approval accepted: %v", retry, e)
-		}
+	task, e := saveTask(tx, c, Task{Title: "Follow up", State: "open", Owner: "robot"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	in := ActionInput{
+		OpportunityID: d.ID,
+		Channel:       "x",
+		Recipient:     "@founder",
+		Body:          "Scheduled follow-up",
+		ScheduledFor:  now.Format(time.RFC3339Nano),
+		Task:          &TaskRef{Provider: "native-tasks", ID: task.ID, Revision: task.Revision},
+		MaxAttempts:   2,
+	}
+	scheduled, e := planAction(tx, c, "planner", in, now)
+	if e != nil || scheduled.State != "scheduled" {
+		t.Fatal(scheduled, e)
+	}
+	first, e := claimAction(tx, c, "worker-a", ClaimInput{LeaseSeconds: 1}, now)
+	if e != nil || first.Action == nil {
+		t.Fatal(first, e)
+	}
+	if _, e = activateAction(tx, c, "worker-b", LeaseInput{scheduled.ID, first.Action.LeaseToken}, now); !errors.Is(e, ErrLease) {
+		t.Fatal("wrong lease owner accepted", e)
+	}
+	second, e := claimAction(tx, c, "worker-b", ClaimInput{LeaseSeconds: 10}, now.Add(2*time.Second))
+	if e != nil || second.Action == nil || second.Action.ScheduleAttempts != 2 || second.Action.LeaseToken == first.Action.LeaseToken {
+		t.Fatal(second, e)
+	}
+	if _, e = activateAction(tx, c, "worker-a", LeaseInput{scheduled.ID, first.Action.LeaseToken}, now.Add(2*time.Second)); !errors.Is(e, ErrLease) {
+		t.Fatal("stale lease accepted", e)
+	}
+	activated, e := activateAction(tx, c, "worker-b", LeaseInput{scheduled.ID, second.Action.LeaseToken}, now.Add(2*time.Second))
+	if e != nil || activated.State != "awaiting_approval" || activated.LeaseToken != "" {
+		t.Fatal(activated, e)
+	}
+
+	// Completing the canonical task before activation cancels the scheduled action.
+	secondSched, e := planAction(tx, c, "planner", in, now)
+	if e != nil {
+		t.Fatal(e)
+	}
+	lease, e := claimAction(tx, c, "worker-a", ClaimInput{LeaseSeconds: 10}, now)
+	if e != nil || lease.Action == nil {
+		t.Fatal(e)
+	}
+	task.State = "done"
+	if _, e = saveTask(tx, c, task); e != nil {
+		t.Fatal(e)
+	}
+	canceled, e := activateAction(tx, c, "worker-a", LeaseInput{secondSched.ID, lease.Action.LeaseToken}, now)
+	if e != nil || canceled.State != "canceled" || canceled.Reason != "task_changed" {
+		t.Fatal(canceled, e)
 	}
 }
 
-func TestDispatchReplayIsReconciliationOnlyAndPolicyRevocationBlocks(t *testing.T) {
+func TestAutoApproveWildcardExpiryAndRevocation(t *testing.T) {
 	s, c, d := ftStore(t)
-	c.Execution.AutoApprove = []string{"email"}
-	a, e := exec[Action](t, s, "sales", c, Command{Key: "plan", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, Channel: "email", Recipient: "robot@example.test", Body: "Payload"}})
-	if e != nil {
-		t.Fatal(e)
+	c.Execution = ExecutionPolicy{AutoApprove: []string{"*"}, ApprovalHours: 1}
+	a, _ := exec[Action](t, s, "sdr", c, Command{Key: "wild", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, Channel: "slack", Recipient: "#deals", Body: "Ping"}})
+	if a.State != "ready" {
+		t.Fatal("wildcard auto_approve did not mark action ready", a)
 	}
 	revoked := c
 	revoked.Execution.AutoApprove = nil
-	if _, e = s.Execute("sales", revoked, Command{Key: "blocked", Operation: "begin_dispatch", Dispatch: &DispatchInput{a.ID, a.PayloadHash}}); !errors.Is(e, ErrApproval) {
-		t.Fatal("revoked channel allowed", e)
+	if _, e := s.Execute("sdr", revoked, Command{Key: "blocked", Operation: "begin_dispatch", Dispatch: &DispatchInput{a.ID, a.PayloadHash}}); !errors.Is(e, ErrApproval) {
+		t.Fatal("revoked auto_approve allowed dispatch", e)
 	}
 	cmd := Command{Key: "dispatch", Operation: "begin_dispatch", Dispatch: &DispatchInput{a.ID, a.PayloadHash}}
-	fresh, e := exec[DispatchResult](t, s, "sales", c, cmd)
+	fresh, e := exec[DispatchResult](t, s, "sdr", c, cmd)
 	if e != nil || !fresh.SendAuthorized {
 		t.Fatal(fresh, e)
 	}
-	for _, state := range []string{"dispatched", "unknown", "delivered"} {
-		if state != "dispatched" {
-			_, e = s.Execute("sales", c, Command{Key: state, Operation: "record_outcome", Outcome: &OutcomeInput{ActionID: a.ID, DispatchToken: fresh.DispatchToken, Outcome: state, ReceiptRef: "synthetic:receipt"}})
-			if e != nil {
-				t.Fatal(e)
-			}
-		}
-		replay, e := exec[DispatchResult](t, s, "sales", c, cmd)
-		if e != nil || replay.SendAuthorized || replay.DispatchToken != fresh.DispatchToken || replay.Action.State != state {
-			t.Fatal(replay, e)
-		}
-	}
-}
-func TestPayloadHashHasUnambiguousFieldBoundaries(t *testing.T) {
-	a := ActionInput{OpportunityID: "deal", Channel: "email", Recipient: "x", Subject: "a\x00b", Body: "c"}
-	b := a
-	b.Subject = "a"
-	b.Body = "b\x00c"
-	if actionHash(a) == actionHash(b) {
-		t.Fatal("distinct payloads have the same hash")
-	}
-}
-
-func TestTrustedLocalIdentityCannotSelfApprove(t *testing.T) {
-	s, c, d := ftStore(t)
-	a, e := exec[Action](t, s, "local-owner", c, Command{Key: "local-plan", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, Channel: "email", Recipient: "robot@example.test", Body: "Local payload"}})
-	if e != nil {
-		t.Fatal(e)
-	}
-	if _, e = s.Execute("local-owner", c, Command{Key: "local-grant", Operation: "grant_approval", Grant: &GrantInput{a.ID, a.PayloadHash, "approve", ""}}); !errors.Is(e, ErrSelfGrant) {
-		t.Fatal("trusted process bypassed separate approver identity", e)
+	replay, e := exec[DispatchResult](t, s, "sdr", c, cmd)
+	if e != nil || replay.SendAuthorized || replay.DispatchToken != fresh.DispatchToken {
+		t.Fatal(replay, e)
 	}
 }

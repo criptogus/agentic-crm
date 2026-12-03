@@ -3,11 +3,12 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"github.com/criptogus/agentic-crm/internal/crm"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/criptogus/agentic-crm/internal/crm"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func setup(t *testing.T) Service {
@@ -27,35 +28,38 @@ func setup(t *testing.T) Service {
 	t.Cleanup(func() { s.DB.Close() })
 	return Service{Store: s, Brain: c}
 }
+
 func TestHeadlessAgentJourney(t *testing.T) {
 	s := setup(t)
 	call := func(name string, v any) Result { b, _ := json.Marshal(v); return s.Call(name, b) }
-	r := call("crm_create_entity", EntityInput{"person", "Alex Example"})
+	r := call("crm_save_entity", SaveEntityCall{Key: "e1", Entity: crm.SaveEntityInput{Kind: "person", Name: "Alex Example", Metadata: map[string]string{"email": "alex@example.test"}}})
 	if !r.OK {
 		t.Fatal(r)
 	}
-	entity := r.Data.(crm.Entity)
+	var entity crm.Entity
+	json.Unmarshal(r.Data.(crm.CommandResult).Value, &entity)
+
 	r = call("crm_search", Search{Query: "Alex", Limit: 1})
 	if !r.OK || r.Data.(PageResult).Total != 1 {
 		t.Fatal(r)
 	}
 	d := crm.Deal{Title: "Agent pilot", EntityID: entity.ID, Stage: "lead", Currency: "USD"}
-	r = call("crm_save_opportunity", d)
+	r = call("crm_save_opportunity", SaveOpportunityCall{Key: "d1", Opportunity: d})
 	if !r.OK {
 		t.Fatal(r)
 	}
-	d = r.Data.(crm.Deal)
+	json.Unmarshal(r.Data.(crm.CommandResult).Value, &d)
 	old := d
 	d.Stage = "proposal"
-	if r = call("crm_save_opportunity", d); !r.OK {
+	if r = call("crm_save_opportunity", SaveOpportunityCall{Key: "d2", Opportunity: d}); !r.OK {
 		t.Fatal(r)
 	}
-	r = call("crm_save_opportunity", old)
+	r = call("crm_save_opportunity", SaveOpportunityCall{Key: "d-stale", Opportunity: old})
 	if r.OK || r.Error.Code != "conflict" || r.Error.Retryable {
 		t.Fatal(r)
 	}
-	r = call("crm_create_draft", crm.Draft{DealID: d.ID, Recipient: "alex@example.test", Body: "Scope ready"})
-	if !r.OK || r.Data.(crm.Draft).Status != "draft" {
+	r = call("crm_actions", ActionsInput{Op: "plan", Key: "a1", Plan: &crm.ActionInput{OpportunityID: d.ID, Channel: "x", Recipient: "@alex", Body: "Scope ready"}})
+	if !r.OK {
 		t.Fatal(r)
 	}
 	r = call("crm_search", Search{Limit: 101})
@@ -63,16 +67,17 @@ func TestHeadlessAgentJourney(t *testing.T) {
 		t.Fatal(r)
 	}
 	s.Brain.Mode = "markdown"
-	r = call("crm_create_entity", EntityInput{"person", "Must not write"})
+	r = call("crm_save_entity", SaveEntityCall{Key: "e-ro", Entity: crm.SaveEntityInput{Kind: "person", Name: "Must not write"}})
 	if r.OK || r.Error.Code != "read_only" {
 		t.Fatal(r)
 	}
-	r = call("crm_save_opportunity", crm.Deal{Title: "Invalid link", EntityID: "missing", Stage: "lead", Currency: "USD"})
+	r = call("crm_save_opportunity", SaveOpportunityCall{Key: "bad-link", Opportunity: crm.Deal{Title: "Invalid link", EntityID: "missing", Stage: "lead", Currency: "USD"}})
 	if r.OK {
 		t.Fatal("unknown entity accepted")
 	}
 }
-func TestMCPDiscoveryAndCalls(t *testing.T) {
+
+func TestMCPDiscoveryResourcesAndCalls(t *testing.T) {
 	s := setup(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -90,12 +95,22 @@ func TestMCPDiscoveryAndCalls(t *testing.T) {
 	}
 	defer cs.Close()
 	list, e := cs.ListTools(ctx, nil)
-	if e != nil || len(list.Tools) != len(Names) {
-		t.Fatal(list, e)
+	if e != nil || len(list.Tools) != len(Names) || len(Names) != 16 {
+		t.Fatal(list, e, len(Names))
 	}
 	for _, tool := range list.Tools {
 		if tool.InputSchema == nil {
 			t.Fatal("missing tool schema")
+		}
+	}
+	resList, e := cs.ListResources(ctx, nil)
+	if e != nil || len(resList.Resources) != 3 {
+		t.Fatal("expected 3 MCP resources", resList, e)
+	}
+	for _, uri := range []string{"crm://status", "crm://schema", "crm://playbooks"} {
+		rr, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: uri})
+		if err != nil || len(rr.Contents) != 1 || rr.Contents[0].Text == "" {
+			t.Fatalf("resource %s failed: %v %+v", uri, err, rr)
 		}
 	}
 	for _, c := range []struct {
@@ -103,10 +118,10 @@ func TestMCPDiscoveryAndCalls(t *testing.T) {
 		args      map[string]any
 		wantError bool
 	}{
-		{"crm_capabilities", map[string]any{}, false},
-		{"crm_create_entity", map[string]any{"kind": "person", "name": "Alex Example"}, false},
+		{"crm_status", map[string]any{}, false},
+		{"crm_save_entity", map[string]any{"key": "mcp-e1", "entity": map[string]any{"kind": "person", "name": "Alex Example"}}, false},
 		{"crm_search", map[string]any{"query": "Alex", "limit": 1}, false},
-		{"crm_save_opportunity", map[string]any{"title": "MCP pilot", "stage": "lead", "currency": "USD"}, false},
+		{"crm_save_opportunity", map[string]any{"key": "mcp-d1", "opportunity": map[string]any{"title": "MCP pilot", "stage": "lead", "currency": "USD"}}, false},
 		{"crm_search", map[string]any{"limit": 101}, true},
 	} {
 		result, e := cs.CallTool(ctx, &mcp.CallToolParams{Name: c.name, Arguments: c.args})
@@ -118,6 +133,7 @@ func TestMCPDiscoveryAndCalls(t *testing.T) {
 		}
 	}
 }
+
 func TestPaginationAndInput(t *testing.T) {
 	s := setup(t)
 	for _, name := range []string{"A", "B", "C"} {
@@ -136,7 +152,7 @@ func TestPaginationAndInput(t *testing.T) {
 		t.Fatal(r)
 	}
 	for _, raw := range []string{`null`, `{"unknown":true}`, `{} {}`} {
-		r = s.Call("crm_capabilities", []byte(raw))
+		r = s.Call("crm_status", []byte(raw))
 		if r.OK {
 			t.Fatal(raw)
 		}

@@ -35,7 +35,7 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		if id == "" || access.canSeeSource == nil {
 			return nil
 		}
-		v, e := sourceFrom(tx, id)
+		v, e := sourceMetaFrom(tx, id)
 		if errors.Is(e, sql.ErrNoRows) {
 			return ErrNotVisible
 		}
@@ -54,10 +54,8 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		id = in.Opportunity.ID
 	case in.Reserve != nil:
 		id = in.Reserve.OpportunityID
-	case in.Draft != nil:
-		id = in.Draft.DealID
-	case in.Schedule != nil:
-		id = in.Schedule.Draft.DealID
+	case in.Source != nil:
+		id = in.Source.OpportunityID
 	case in.Commitments != nil:
 		id = in.Commitments.OpportunityID
 		if e := checkSource(in.Commitments.SourceID); e != nil {
@@ -83,19 +81,23 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		}
 		id = v.OpportunityID
 	case in.Insight != nil:
-		var raw []byte
-		var v ReasoningRun
-		e := tx.QueryRow("SELECT payload FROM reasoning_runs WHERE id=?", in.Insight.RunID).Scan(&raw)
-		if errors.Is(e, sql.ErrNoRows) {
-			return ErrNotVisible
+		if in.Insight.RunID != "" {
+			var raw []byte
+			var v ReasoningRun
+			e := tx.QueryRow("SELECT payload FROM reasoning_runs WHERE id=?", in.Insight.RunID).Scan(&raw)
+			if errors.Is(e, sql.ErrNoRows) {
+				return ErrNotVisible
+			}
+			if e != nil {
+				return e
+			}
+			if e = json.Unmarshal(raw, &v); e != nil {
+				return e
+			}
+			id = v.Request.OpportunityID
+		} else {
+			id = in.Insight.OpportunityID
 		}
-		if e != nil {
-			return e
-		}
-		if e = json.Unmarshal(raw, &v); e != nil {
-			return e
-		}
-		id = v.Request.OpportunityID
 		evidence = in.Insight.Evidence
 	case in.Resolve != nil:
 		v, e := commitmentFrom(tx, in.Resolve.ID)
@@ -116,14 +118,13 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		actionID = in.Dispatch.ActionID
 	case in.Outcome != nil:
 		actionID = in.Outcome.ActionID
+	case in.Cancel != nil:
+		actionID = in.Cancel.ID
 	}
 	if actionID != "" {
 		v, e := actionFrom(tx, actionID)
-		if errors.Is(e, sql.ErrNoRows) {
-			return ErrNotVisible
-		}
 		if e != nil {
-			return e
+			return ErrNotVisible
 		}
 		id = v.Input.OpportunityID
 	}

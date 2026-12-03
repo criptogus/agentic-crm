@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go.yaml.in/yaml/v3"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+
+	"go.yaml.in/yaml/v3"
 )
 
 type Mapping struct {
@@ -20,11 +22,13 @@ type Mapping struct {
 	NameField string `json:"name_field"`
 	IDField   string `json:"id_field"`
 }
+
 type Config struct {
 	Automation  Limits          `json:"automation,omitempty"`
 	Execution   ExecutionPolicy `json:"execution,omitempty"`
 	Schema      *Schema         `json:"schema,omitempty"`
 	Webhooks    []Webhook       `json:"webhooks,omitempty"`
+	Wake        *WakePolicy     `json:"wake,omitempty"`
 	Backup      *BackupPolicy   `json:"backup,omitempty"`
 	dir         string
 	Tasks       TaskProvider `json:"tasks,omitempty"`
@@ -34,6 +38,7 @@ type Config struct {
 	Namespace   string       `json:"namespace"`
 	Mappings    []Mapping    `json:"mappings"`
 }
+
 type Entity struct {
 	ID       string         `json:"id"`
 	Kind     string         `json:"kind"`
@@ -43,6 +48,7 @@ type Entity struct {
 	Content  string         `json:"content"`
 	Metadata map[string]any `json:"metadata"`
 }
+
 type Scan struct {
 	Entities []Entity `json:"entities"`
 	Issues   []string `json:"issues"`
@@ -50,7 +56,47 @@ type Scan struct {
 	Mode     string   `json:"mode"`
 }
 
+type SaveEntityInput struct {
+	ID               string            `json:"id,omitempty" jsonschema:"Opaque entity ID when updating an existing native entity; omit to create"`
+	ExpectedRevision string            `json:"expected_revision,omitempty" jsonschema:"Required current SHA-256 revision when updating an existing native entity"`
+	Kind             string            `json:"kind" jsonschema:"person, organization or playbook"`
+	Name             string            `json:"name"`
+	Body             string            `json:"body,omitempty" jsonschema:"Optional Markdown body text, max 200000 bytes"`
+	Metadata         map[string]string `json:"metadata,omitempty" jsonschema:"Optional frontmatter string fields (email, phone, role, company, website, status, owner_approved_at)"`
+}
+
+type cachedNote struct {
+	modNano  int64
+	size     int64
+	revision string
+	body     string
+	meta     map[string]any
+	issue    string
+	skip     bool
+}
+
+var (
+	brainCacheMu sync.Mutex
+	brainCache   = map[string]cachedNote{}
+)
+
+func cloneMeta(in map[string]any) map[string]any {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
 func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+
+func validMappingKind(kind string) bool {
+	return kind == "person" || kind == "organization" || kind == "playbook"
+}
+
 func LoadConfig(path string) (Config, error) {
 	var c Config
 	b, e := os.ReadFile(path)
@@ -75,7 +121,7 @@ func LoadConfig(path string) (Config, error) {
 		return c, e
 	}
 	for _, m := range c.Mappings {
-		if !fs.ValidPath(m.Folder) || m.Folder == "." || strings.HasPrefix(m.Folder, ".") || strings.Contains(m.Folder, "SECRETS") || (m.Kind != "person" && m.Kind != "organization") {
+		if !fs.ValidPath(m.Folder) || m.Folder == "." || strings.HasPrefix(m.Folder, ".") || strings.Contains(m.Folder, "SECRETS") || !validMappingKind(m.Kind) {
 			return c, errors.New("invalid mapping")
 		}
 	}
@@ -104,15 +150,44 @@ func LoadConfig(path string) (Config, error) {
 	if e = validateWebhooks(c.Webhooks); e != nil {
 		return c, e
 	}
+	if e = validateWake(c.Wake); e != nil {
+		return c, e
+	}
 	c.dir = filepath.Dir(path)
 	if e = validateBackup(c.Backup, c.dir); e != nil {
 		return c, e
 	}
 	return c, nil
 }
+
 func NativeConfig(root string) Config {
-	return Config{Mode: "native", Root: root, Namespace: "native", Mappings: []Mapping{{"people", "person", "title", "id"}, {"organizations", "organization", "title", "id"}}}
+	return Config{
+		Mode:      "native",
+		Root:      root,
+		Namespace: "native",
+		Mappings: []Mapping{
+			{"people", "person", "title", "id"},
+			{"organizations", "organization", "title", "id"},
+			{"playbooks", "playbook", "title", "id"},
+		},
+	}
 }
+
+func (c Config) effectiveMappings() []Mapping {
+	if c.Mode != "native" {
+		return c.Mappings
+	}
+	for _, m := range c.Mappings {
+		if m.Kind == "playbook" {
+			return c.Mappings
+		}
+	}
+	if st, err := os.Stat(filepath.Join(c.Root, "playbooks")); err == nil && st.IsDir() {
+		return append(append([]Mapping{}, c.Mappings...), Mapping{"playbooks", "playbook", "title", "id"})
+	}
+	return c.Mappings
+}
+
 func Init(dir string) error {
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return e
@@ -131,7 +206,57 @@ func Init(dir string) error {
 	return os.WriteFile(p, b, 0600)
 }
 
-// ScanBrain reads only explicit mappings. Symlinks are never followed. No cache of external contents is persisted.
+func readCachedNote(root *os.Root, rootKey, relPath string, info fs.FileInfo) cachedNote {
+	cacheKey := rootKey + "\x00" + relPath
+	modNano := info.ModTime().UnixNano()
+	size := info.Size()
+	brainCacheMu.Lock()
+	if hit, ok := brainCache[cacheKey]; ok && hit.modNano == modNano && hit.size == size {
+		hit.meta = cloneMeta(hit.meta)
+		brainCacheMu.Unlock()
+		return hit
+	}
+	brainCacheMu.Unlock()
+
+	var entry cachedNote
+	entry.modNano = modNano
+	entry.size = size
+	b, err := root.ReadFile(relPath)
+	if err != nil {
+		entry.issue = relPath + ": read failed"
+		return entry
+	}
+	s := strings.ReplaceAll(string(b), "\r\n", "\n")
+	if !strings.HasPrefix(s, "---\n") {
+		entry.skip = true
+	} else {
+		parts := strings.SplitN(s[4:], "\n---", 2)
+		if len(parts) != 2 {
+			entry.issue = relPath + ": invalid frontmatter"
+		} else {
+			meta := map[string]any{}
+			if yaml.Unmarshal([]byte(parts[0]), &meta) != nil {
+				entry.issue = relPath + ": invalid YAML"
+			} else {
+				entry.revision = digest(string(b))
+				entry.body = strings.TrimSpace(parts[1])
+				entry.meta = meta
+			}
+		}
+	}
+	brainCacheMu.Lock()
+	if len(brainCache) > 25000 {
+		brainCache = map[string]cachedNote{}
+	}
+	stored := entry
+	stored.meta = cloneMeta(entry.meta)
+	brainCache[cacheKey] = stored
+	brainCacheMu.Unlock()
+	return entry
+}
+
+// ScanBrain reads only explicit mappings. Symlinks are never followed.
+// Unchanged files reuse parsed metadata/revisions keyed by (mtime, size).
 func ScanBrain(c Config) (Scan, error) {
 	out := Scan{Entities: []Entity{}, Issues: []string{}, ReadOnly: c.Mode != "native", Mode: c.Mode}
 	root, e := os.OpenRoot(c.Root)
@@ -140,7 +265,12 @@ func ScanBrain(c Config) (Scan, error) {
 	}
 	defer root.Close()
 	seen := map[string]bool{}
-	for _, m := range c.Mappings {
+	for _, m := range c.effectiveMappings() {
+		if _, statErr := root.Stat(m.Folder); statErr != nil {
+			if c.Mode == "native" && m.Kind == "playbook" && errors.Is(statErr, fs.ErrNotExist) {
+				continue
+			}
+		}
 		e = fs.WalkDir(root.FS(), m.Folder, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				out.Issues = append(out.Issues, p+": unavailable")
@@ -163,33 +293,25 @@ func ScanBrain(c Config) (Scan, error) {
 				out.Issues = append(out.Issues, p+": unreadable or larger than 1 MiB")
 				return nil
 			}
-			b, err := root.ReadFile(p)
-			if err != nil {
-				out.Issues = append(out.Issues, p+": read failed")
+			parsed := readCachedNote(root, c.Root, p, info)
+			if parsed.issue != "" {
+				out.Issues = append(out.Issues, parsed.issue)
 				return nil
 			}
-			s := strings.ReplaceAll(string(b), "\r\n", "\n")
-			if !strings.HasPrefix(s, "---\n") {
+			if parsed.skip {
 				return nil
 			}
-			parts := strings.SplitN(s[4:], "\n---", 2)
-			if len(parts) != 2 {
-				out.Issues = append(out.Issues, p+": invalid frontmatter")
-				return nil
-			}
-			meta := map[string]any{}
-			if yaml.Unmarshal([]byte(parts[0]), &meta) != nil {
-				out.Issues = append(out.Issues, p+": invalid YAML")
-				return nil
-			}
+			meta := parsed.meta
 			if status, _ := meta["status"].(string); status == "archived" || status == "superseded" {
 				return nil
 			}
 			if class, _ := meta["confidentiality"].(string); class == "restricted" || class == "secret" {
 				return nil
 			}
-			if typ, _ := meta["type"].(string); (typ != "" || c.RequireType) && typ != m.Kind && !(m.Kind == "organization" && typ == "company") {
-				return nil // A meeting/report inside a company folder is not a company entity.
+			typ, _ := meta["type"].(string)
+			validType := typ == m.Kind || (m.Kind == "organization" && typ == "company") || (m.Kind == "playbook" && (typ == "guardrails" || typ == "voice"))
+			if (typ != "" || c.RequireType) && !validType {
+				return nil
 			}
 			name, _ := meta[m.NameField].(string)
 			if name == "" {
@@ -211,7 +333,7 @@ func ScanBrain(c Config) (Scan, error) {
 				return nil
 			}
 			seen[id] = true
-			out.Entities = append(out.Entities, Entity{id, m.Kind, name, p, digest(string(b)), strings.TrimSpace(parts[1]), meta})
+			out.Entities = append(out.Entities, Entity{id, m.Kind, name, p, parsed.revision, parsed.body, meta})
 			return nil
 		})
 		if e != nil {
@@ -221,37 +343,147 @@ func ScanBrain(c Config) (Scan, error) {
 	sort.Slice(out.Entities, func(i, j int) bool { return out.Entities[i].Name < out.Entities[j].Name })
 	return out, nil
 }
+
+var allowedEntityMeta = map[string]bool{
+	"email": true, "phone": true, "role": true, "company": true, "website": true,
+	"linkedin": true, "x": true, "telegram": true, "status": true,
+	"owner_approved_at": true, "version": true, "doc_kind": true,
+}
+
 func CreateEntity(c Config, kind, name string) (Entity, error) {
+	return SaveEntity(c, SaveEntityInput{Kind: kind, Name: name})
+}
+
+func SaveEntity(c Config, in SaveEntityInput) (Entity, error) {
 	if c.Mode != "native" {
 		return Entity{}, errors.New("read_only: external brains cannot be modified")
 	}
-	name = strings.TrimSpace(name)
+	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > 200 {
 		return Entity{}, errors.New("name required, max 200 characters")
 	}
-	var folder string
-	for _, m := range c.Mappings {
-		if m.Kind == kind {
-			folder = m.Folder
+	if len(in.Body) > 200000 {
+		return Entity{}, errors.New("body max 200000 bytes")
+	}
+	var mapping *Mapping
+	for _, m := range c.effectiveMappings() {
+		if m.Kind == in.Kind {
+			cp := m
+			mapping = &cp
+			break
 		}
 	}
-	if folder == "" {
-		return Entity{}, errors.New("invalid kind")
+	if mapping == nil {
+		return Entity{}, errors.New("invalid kind; expected person, organization or playbook")
 	}
-	id := newID()
-	meta := map[string]any{"id": id, "type": kind, "title": name, "status": "active"}
+	for k, v := range in.Metadata {
+		if !allowedEntityMeta[k] || len(v) > 500 {
+			return Entity{}, fmt.Errorf("unsupported or oversized metadata field %q", k)
+		}
+		if k == "status" && v != "active" && v != "draft" && v != "archived" {
+			return Entity{}, errors.New("metadata status must be active, draft or archived")
+		}
+	}
+
+	if in.ID == "" {
+		if in.ExpectedRevision != "" {
+			return Entity{}, errors.New("new entity must omit expected_revision")
+		}
+		rawID := newID()
+		meta := map[string]any{"id": rawID, "type": in.Kind, "title": name, "status": "active"}
+		for k, v := range in.Metadata {
+			if strings.TrimSpace(v) != "" {
+				meta[k] = strings.TrimSpace(v)
+			}
+		}
+		b, e := yaml.Marshal(meta)
+		if e != nil {
+			return Entity{}, e
+		}
+		bodyText := "# " + name
+		if strings.TrimSpace(in.Body) != "" {
+			bodyText = strings.TrimSpace(in.Body)
+		}
+		content := "---\n" + string(b) + "---\n\n" + bodyText + "\n"
+		if e = os.MkdirAll(filepath.Join(c.Root, mapping.Folder), 0700); e != nil {
+			return Entity{}, e
+		}
+		root, e := os.OpenRoot(c.Root)
+		if e != nil {
+			return Entity{}, e
+		}
+		defer root.Close()
+		path := mapping.Folder + "/" + rawID + ".md"
+		f, e := root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if e != nil {
+			return Entity{}, e
+		}
+		_, e = f.WriteString(content)
+		if e == nil {
+			e = f.Sync()
+		}
+		ce := f.Close()
+		if e != nil {
+			return Entity{}, e
+		}
+		if ce != nil {
+			return Entity{}, ce
+		}
+		return Entity{c.Namespace + ":" + rawID, in.Kind, name, path, digest(content), bodyText, meta}, nil
+	}
+
+	if strings.TrimSpace(in.ExpectedRevision) == "" {
+		return Entity{}, errors.New("expected_revision required when updating an entity")
+	}
+	scan, e := ScanBrain(c)
+	if e != nil {
+		return Entity{}, e
+	}
+	var current *Entity
+	for i := range scan.Entities {
+		if scan.Entities[i].ID == in.ID {
+			current = &scan.Entities[i]
+			break
+		}
+	}
+	if current == nil {
+		return Entity{}, ErrNotVisible
+	}
+	if current.Kind != in.Kind {
+		return Entity{}, errors.New("entity kind cannot be changed")
+	}
+	if current.Revision != in.ExpectedRevision {
+		return Entity{}, ErrConflict
+	}
+	meta := cloneMeta(current.Metadata)
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	meta["title"] = name
+	meta["type"] = in.Kind
+	for k, v := range in.Metadata {
+		if strings.TrimSpace(v) == "" {
+			delete(meta, k)
+		} else {
+			meta[k] = strings.TrimSpace(v)
+		}
+	}
 	b, e := yaml.Marshal(meta)
 	if e != nil {
 		return Entity{}, e
 	}
-	content := "---\n" + string(b) + "---\n\n# " + name + "\n"
+	bodyText := current.Content
+	if strings.TrimSpace(in.Body) != "" {
+		bodyText = strings.TrimSpace(in.Body)
+	}
+	content := "---\n" + string(b) + "---\n\n" + bodyText + "\n"
 	root, e := os.OpenRoot(c.Root)
 	if e != nil {
 		return Entity{}, e
 	}
 	defer root.Close()
-	path := folder + "/" + id + ".md"
-	f, e := root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	tmpPath := current.Source + ".tmp." + newID()
+	f, e := root.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if e != nil {
 		return Entity{}, e
 	}
@@ -260,13 +492,18 @@ func CreateEntity(c Config, kind, name string) (Entity, error) {
 		e = f.Sync()
 	}
 	ce := f.Close()
-	if e != nil {
-		return Entity{}, e
-	}
-	if ce != nil {
+	if e != nil || ce != nil {
+		_ = root.Remove(tmpPath)
+		if e != nil {
+			return Entity{}, e
+		}
 		return Entity{}, ce
 	}
-	return Entity{c.Namespace + ":" + id, kind, name, path, digest(content), fmt.Sprintf("# %s", name), meta}, nil
+	if e = root.Rename(tmpPath, current.Source); e != nil {
+		_ = root.Remove(tmpPath)
+		return Entity{}, e
+	}
+	return Entity{current.ID, current.Kind, name, current.Source, digest(content), bodyText, meta}, nil
 }
 
 // Workspace is the folder that holds config.json (and normally crm.db).

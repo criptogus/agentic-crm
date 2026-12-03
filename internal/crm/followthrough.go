@@ -1,10 +1,9 @@
 package crm
 
-// Follow-through: the CRM records what was promised, what the agent did about
-// it and how it ended. It owns no connectors. The host agent ingests meetings and
-// messages, executes deliveries through its own tools, and reports receipts here.
-// The CRM enforces evidence, payload-bound approvals, single dispatch and honest
-// outcome accounting, including "unknown".
+// Follow-through & unified scheduled actions: the CRM records what was promised,
+// schedules or prepares actions, gates approval (asked directly by the GrokBot
+// agent to the human, or via a separate approver when configured), enforces
+// single dispatch and records honest outcomes including "unknown".
 
 import (
 	"crypto/rand"
@@ -22,26 +21,35 @@ import (
 var (
 	ErrApproval   = errors.New("action is not approved for this exact payload")
 	ErrDispatched = errors.New("action already dispatched; record or reconcile its outcome instead of sending again")
-	ErrSelfGrant  = errors.New("an agent cannot approve its own action")
+	ErrSelfGrant  = errors.New("separate approver identity required by workspace policy")
+	ErrLease      = errors.New("lease is expired, stale or owned by another agent")
 )
 
 // ExecutionPolicy is owner-controlled configuration. Channels listed in
-// AutoApprove skip the approval gate; everything else requires a grant.
+// AutoApprove (or "*") skip the approval gate; everything else requires approval.
+// By default (RequireSeparateApprover=false), the GrokBot agent asks the human
+// directly in chat and records the human's decision with a confirmation note.
 type ExecutionPolicy struct {
-	AutoApprove   []string `json:"auto_approve,omitempty"`
-	ApprovalHours int      `json:"approval_hours,omitempty"`
+	AutoApprove             []string `json:"auto_approve,omitempty"`
+	ApprovalHours           int      `json:"approval_hours,omitempty"`
+	RequireSeparateApprover bool     `json:"require_separate_approver,omitempty"`
 }
 
-var Channels = map[string]bool{"email": true, "whatsapp": true, "sms": true, "linkedin": true, "call": true, "meeting": true, "other": true}
+var Channels = map[string]bool{
+	"email": true, "whatsapp": true, "sms": true, "linkedin": true,
+	"x": true, "telegram": true, "slack": true, "discord": true,
+	"call": true, "meeting": true, "other": true,
+}
 
 func (c Config) needsApproval(channel string) bool {
 	for _, v := range c.Execution.AutoApprove {
-		if v == channel {
+		if v == "*" || v == channel {
 			return false
 		}
 	}
 	return true
 }
+
 func (c Config) approvalWindow() time.Duration {
 	h := c.Execution.ApprovalHours
 	if h <= 0 {
@@ -53,30 +61,35 @@ func (c Config) approvalWindow() time.Duration {
 // ---------- Sources ----------
 
 type SourceInput struct {
-	Kind        string `json:"kind" jsonschema:"meeting, email, message, call or note"`
-	ExternalRef string `json:"external_ref" jsonschema:"Stable ID in the host system (e.g. transcript or message ID)"`
-	Title       string `json:"title,omitempty"`
-	OccurredAt  string `json:"occurred_at" jsonschema:"RFC3339 timestamp of the meeting or message"`
-	Language    string `json:"language,omitempty"`
-	Text        string `json:"text" jsonschema:"Verbatim transcript or message text, max 200000 bytes"`
-	Visibility  string `json:"visibility,omitempty" jsonschema:"private (your person only), team (default) or shared (everyone in the workspace)"`
-}
-type Source struct {
-	ID          string `json:"id"`
-	Kind        string `json:"kind"`
-	ExternalRef string `json:"external_ref"`
-	Title       string `json:"title,omitempty"`
-	OccurredAt  string `json:"occurred_at"`
-	Language    string `json:"language,omitempty"`
-	Revision    string `json:"revision"`
-	Bytes       int    `json:"bytes"`
-	Actor       string `json:"actor"`
-	Visibility  string `json:"visibility"`
-	Created     string `json:"created_at"`
-	Text        string `json:"text,omitempty"`
+	Kind          string   `json:"kind" jsonschema:"meeting, email, message, call or note"`
+	ExternalRef   string   `json:"external_ref" jsonschema:"Stable ID in the host system (e.g. transcript or message ID)"`
+	OpportunityID string   `json:"opportunity_id,omitempty" jsonschema:"Optional linked opportunity ID"`
+	EntityIDs     []string `json:"entity_ids,omitempty" jsonschema:"Optional linked entity IDs"`
+	Title         string   `json:"title,omitempty"`
+	OccurredAt    string   `json:"occurred_at" jsonschema:"RFC3339 timestamp of the meeting or message"`
+	Language      string   `json:"language,omitempty"`
+	Text          string   `json:"text" jsonschema:"Verbatim transcript or message text, max 200000 bytes"`
+	Visibility    string   `json:"visibility,omitempty" jsonschema:"private (your person only), team (default) or shared (everyone in the workspace)"`
 }
 
-func recordSource(tx *sql.Tx, actor string, in SourceInput, now time.Time) (Source, error) {
+type Source struct {
+	ID            string   `json:"id"`
+	Kind          string   `json:"kind"`
+	ExternalRef   string   `json:"external_ref"`
+	OpportunityID string   `json:"opportunity_id,omitempty"`
+	EntityIDs     []string `json:"entity_ids,omitempty"`
+	Title         string   `json:"title,omitempty"`
+	OccurredAt    string   `json:"occurred_at"`
+	Language      string   `json:"language,omitempty"`
+	Revision      string   `json:"revision"`
+	Bytes         int      `json:"bytes"`
+	Actor         string   `json:"actor"`
+	Visibility    string   `json:"visibility"`
+	Created       string   `json:"created_at"`
+	Text          string   `json:"text,omitempty"`
+}
+
+func recordSource(tx *sql.Tx, c Config, actor string, in SourceInput, now time.Time) (Source, error) {
 	var out Source
 	switch in.Kind {
 	case "meeting", "email", "message", "call", "note":
@@ -88,6 +101,20 @@ func recordSource(tx *sql.Tx, actor string, in SourceInput, now time.Time) (Sour
 	}
 	if _, e := time.Parse(time.RFC3339, in.OccurredAt); e != nil {
 		return out, errors.New("occurred_at must be RFC3339")
+	}
+	if in.OpportunityID != "" {
+		if _, e := dealFrom(tx, in.OpportunityID); e != nil {
+			return out, errors.New("opportunity not found")
+		}
+	}
+	entityIDs, err := normalizeContacts(in.EntityIDs)
+	if err != nil {
+		return out, err
+	}
+	if len(entityIDs) > 0 {
+		if err = ValidateLink(c, Deal{ContactIDs: entityIDs}); err != nil {
+			return out, err
+		}
 	}
 	if in.Visibility == "" {
 		in.Visibility = "team"
@@ -106,22 +133,48 @@ func recordSource(tx *sql.Tx, actor string, in SourceInput, now time.Time) (Sour
 	if !errors.Is(e, sql.ErrNoRows) {
 		return out, e
 	}
-	out = Source{ID: newID(), Kind: in.Kind, ExternalRef: in.ExternalRef, Title: in.Title, OccurredAt: in.OccurredAt, Language: in.Language, Revision: rev, Bytes: len(in.Text), Actor: actor, Visibility: in.Visibility, Created: now.Format(time.RFC3339Nano), Text: in.Text}
+	out = Source{
+		ID: newID(), Kind: in.Kind, ExternalRef: in.ExternalRef,
+		OpportunityID: in.OpportunityID, EntityIDs: entityIDs,
+		Title: in.Title, OccurredAt: in.OccurredAt, Language: in.Language,
+		Revision: rev, Bytes: len(in.Text), Actor: actor, Visibility: in.Visibility,
+		Created: now.Format(time.RFC3339Nano),
+	}
 	raw, _ = json.Marshal(out)
-	if _, e = tx.Exec("INSERT INTO sources(id,external_ref,revision,payload) VALUES(?,?,?,?)", out.ID, out.ExternalRef, rev, raw); e != nil {
+	if _, e = tx.Exec("INSERT INTO sources(id,external_ref,revision,payload,body) VALUES(?,?,?,?,?)", out.ID, out.ExternalRef, rev, raw, in.Text); e != nil {
 		return out, e
 	}
-	out.Text = ""
 	return out, nil
 }
-func sourceFrom(q snapshotQuery, id string) (Source, error) {
+
+func sourceMetaFrom(q snapshotQuery, id string) (Source, error) {
 	var raw []byte
 	var s Source
 	if e := q.QueryRow("SELECT payload FROM sources WHERE id=?", id).Scan(&raw); e != nil {
 		return s, e
 	}
-	return s, json.Unmarshal(raw, &s)
+	e := json.Unmarshal(raw, &s)
+	s.Text = ""
+	return s, e
 }
+
+func sourceFrom(q snapshotQuery, id string) (Source, error) {
+	var raw []byte
+	var body string
+	var s Source
+	if e := q.QueryRow("SELECT payload,body FROM sources WHERE id=?", id).Scan(&raw, &body); e != nil {
+		return s, e
+	}
+	if e := json.Unmarshal(raw, &s); e != nil {
+		return s, e
+	}
+	if body != "" {
+		s.Text = body
+	}
+	return s, nil
+}
+
+// Sources returns metadata only; verbatim transcripts remain in the separate body column.
 func (s *Store) Sources() ([]Source, error) {
 	rows, e := s.DB.Query("SELECT payload FROM sources ORDER BY rowid DESC")
 	if e != nil {
@@ -143,6 +196,7 @@ func (s *Store) Sources() ([]Source, error) {
 	}
 	return out, rows.Err()
 }
+
 func (s *Store) Source(id string) (Source, error) { return sourceFrom(s.DB, id) }
 
 // ---------- Commitments ----------
@@ -155,11 +209,13 @@ type CommitmentInput struct {
 	Confidence  float64    `json:"confidence"`
 	Evidence    []Evidence `json:"evidence" jsonschema:"1..4 exact quotes; kind source, opportunity or entity"`
 }
+
 type CommitmentsInput struct {
 	OpportunityID string            `json:"opportunity_id"`
 	SourceID      string            `json:"source_id"`
 	Items         []CommitmentInput `json:"items"`
 }
+
 type Commitment struct {
 	ID              string     `json:"id"`
 	OpportunityID   string     `json:"opportunity_id"`
@@ -180,6 +236,7 @@ type Commitment struct {
 	Updated         string     `json:"updated_at"`
 	EpistemicStatus string     `json:"epistemic_status"`
 }
+
 type SaveCommitmentsResult struct {
 	Created    []Commitment `json:"created"`
 	Duplicates []string     `json:"duplicate_ids"`
@@ -227,8 +284,8 @@ func saveCommitments(tx *sql.Tx, c Config, actor string, in CommitmentsInput, no
 	if e != nil {
 		return res, errors.New("opportunity not found")
 	}
-	if _, e = sourceFrom(tx, in.SourceID); e != nil {
-		return res, errors.New("source not found; record_source first")
+	if _, e = sourceMetaFrom(tx, in.SourceID); e != nil {
+		return res, errors.New("source not found; record source first")
 	}
 	for _, it := range in.Items {
 		if it.Owner != "us" && it.Owner != "them" {
@@ -264,6 +321,7 @@ func saveCommitments(tx *sql.Tx, c Config, actor string, in CommitmentsInput, no
 	}
 	return res, nil
 }
+
 func putCommitment(tx *sql.Tx, cm Commitment, dedupe string, insert bool) error {
 	raw, _ := json.Marshal(cm)
 	if insert {
@@ -279,6 +337,7 @@ func putCommitment(tx *sql.Tx, cm Commitment, dedupe string, insert bool) error 
 	}
 	return nil
 }
+
 func commitmentFrom(q snapshotQuery, id string) (Commitment, error) {
 	var raw []byte
 	var cm Commitment
@@ -296,8 +355,6 @@ type ResolveCommitmentInput struct {
 	Evidence        []Evidence `json:"evidence,omitempty" jsonschema:"Required for fulfilled without a delivered action: proof quote from a recorded source"`
 }
 
-// Commitments delivered through an action are fulfilled automatically by the
-// receipt. Manual fulfillment needs its own evidence; cancellation needs a reason.
 func resolveCommitment(tx *sql.Tx, c Config, in ResolveCommitmentInput, now time.Time) (Commitment, error) {
 	cm, e := commitmentFrom(tx, in.ID)
 	if e != nil {
@@ -330,6 +387,7 @@ func resolveCommitment(tx *sql.Tx, c Config, in ResolveCommitmentInput, now time
 	cm.State, cm.Resolution, cm.Version, cm.Updated = in.State, in.Resolution, cm.Version+1, now.Format(time.RFC3339Nano)
 	return cm, putCommitment(tx, cm, "", false)
 }
+
 func (s *Store) Commitments() ([]Commitment, error) {
 	rows, e := s.DB.Query("SELECT payload FROM commitments ORDER BY rowid DESC")
 	if e != nil {
@@ -351,17 +409,21 @@ func (s *Store) Commitments() ([]Commitment, error) {
 	return out, rows.Err()
 }
 
-// ---------- Actions: approval, single dispatch, receipts ----------
+// ---------- Unified Actions (immediate, scheduled, approval, single dispatch, receipts) ----------
 
 type ActionInput struct {
-	OpportunityID string `json:"opportunity_id"`
-	CommitmentID  string `json:"commitment_id,omitempty"`
-	Channel       string `json:"channel" jsonschema:"email, whatsapp, sms, linkedin, call, meeting or other"`
-	Recipient     string `json:"recipient"`
-	Subject       string `json:"subject,omitempty"`
-	Body          string `json:"body"`
-	Rationale     string `json:"rationale,omitempty"`
+	OpportunityID string   `json:"opportunity_id"`
+	CommitmentID  string   `json:"commitment_id,omitempty"`
+	Channel       string   `json:"channel" jsonschema:"email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other"`
+	Recipient     string   `json:"recipient"`
+	Subject       string   `json:"subject,omitempty"`
+	Body          string   `json:"body"`
+	Rationale     string   `json:"rationale,omitempty"`
+	ScheduledFor  string   `json:"scheduled_for,omitempty" jsonschema:"Optional RFC3339 timestamp to schedule activation by crm work"`
+	Task          *TaskRef `json:"task,omitempty" jsonschema:"Optional canonical task reference revalidated before activation"`
+	MaxAttempts   int      `json:"max_attempts,omitempty" jsonschema:"Bounded worker activation retries (1..10, default 3 when scheduled)"`
 }
+
 type Attempt struct {
 	Token      string `json:"-"`
 	TokenHash  string `json:"token_sha256"`
@@ -371,30 +433,80 @@ type Attempt struct {
 	Detail     string `json:"detail,omitempty"`
 	Recorded   string `json:"recorded_at,omitempty"`
 }
+
 type Approval struct {
 	Actor    string `json:"actor"`
 	Decision string `json:"decision"`
 	Note     string `json:"note,omitempty"`
 	At       string `json:"at"`
 }
+
 type Action struct {
-	ID            string      `json:"id"`
-	Input         ActionInput `json:"payload"`
-	PayloadHash   string      `json:"payload_hash"`
-	State         string      `json:"state"`
-	NeedsApproval bool        `json:"needs_approval"`
-	ApprovalBy    string      `json:"approval_expires_at,omitempty"`
-	Approval      *Approval   `json:"approval,omitempty"`
-	Attempts      []Attempt   `json:"attempts"`
-	Actor         string      `json:"actor"`
-	Created       string      `json:"created_at"`
-	Updated       string      `json:"updated_at"`
+	ID               string      `json:"id"`
+	Input            ActionInput `json:"payload"`
+	PayloadHash      string      `json:"payload_hash"`
+	State            string      `json:"state"`
+	NeedsApproval    bool        `json:"needs_approval"`
+	ApprovalBy       string      `json:"approval_expires_at,omitempty"`
+	Approval         *Approval   `json:"approval,omitempty"`
+	Attempts         []Attempt   `json:"attempts"`
+	Due              string      `json:"due,omitempty"`
+	MaxAttempts      int         `json:"max_attempts,omitempty"`
+	ScheduleAttempts int         `json:"schedule_attempts,omitempty"`
+	LeaseOwner       string      `json:"lease_owner,omitempty"`
+	LeaseToken       string      `json:"lease_token,omitempty"`
+	LeaseUntil       string      `json:"lease_until,omitempty"`
+	Reason           string      `json:"reason,omitempty"`
+	Actor            string      `json:"actor"`
+	Created          string      `json:"created_at"`
+	Updated          string      `json:"updated_at"`
+}
+
+type ClaimInput struct {
+	LeaseSeconds int `json:"lease_seconds"`
+}
+
+type LeaseInput struct {
+	ID    string `json:"id"`
+	Token string `json:"token"`
+}
+
+type RetryInput struct {
+	ID     string `json:"id"`
+	Token  string `json:"token"`
+	Reason string `json:"reason"`
+}
+
+type CancelInput struct {
+	ID string `json:"id"`
+}
+
+type ClaimResult struct {
+	Action *Action `json:"action"`
 }
 
 func actionHash(in ActionInput) string {
 	payload, _ := json.Marshal([]string{in.OpportunityID, in.CommitmentID, in.Channel, in.Recipient, in.Subject, in.Body})
 	return digest(string(payload))
 }
+
+func clearActionLease(a *Action) {
+	a.LeaseOwner = ""
+	a.LeaseToken = ""
+	a.LeaseUntil = ""
+}
+
+func taskReady(tx *sql.Tx, c Config, ref TaskRef, now time.Time) error {
+	t, e := readTask(tx, c, ref, now)
+	if e != nil {
+		return e
+	}
+	if t.State != "open" || t.Revision != ref.Revision {
+		return ErrTaskChanged
+	}
+	return nil
+}
+
 func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Time) (Action, error) {
 	var a Action
 	if !Channels[in.Channel] {
@@ -416,7 +528,40 @@ func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Tim
 		}
 	}
 	ts := now.Format(time.RFC3339Nano)
-	a = Action{ID: newID(), Input: in, PayloadHash: actionHash(in), NeedsApproval: c.needsApproval(in.Channel), Attempts: []Attempt{}, Actor: actor, Created: ts, Updated: ts}
+	a = Action{
+		ID: newID(), Input: in, PayloadHash: actionHash(in),
+		NeedsApproval: c.needsApproval(in.Channel),
+		Attempts:      []Attempt{}, Actor: actor, Created: ts, Updated: ts,
+	}
+	if in.ScheduledFor != "" || in.Task != nil {
+		due := now
+		if in.ScheduledFor != "" {
+			var e error
+			due, e = time.Parse(time.RFC3339Nano, in.ScheduledFor)
+			if e != nil || due.Year() < 1970 || due.Year() > 2200 {
+				return a, errors.New("scheduled_for must be RFC3339 between 1970 and 2200")
+			}
+		}
+		maxAttempts := in.MaxAttempts
+		if maxAttempts == 0 {
+			maxAttempts = 3
+		}
+		if maxAttempts < 1 || maxAttempts > 10 {
+			return a, errors.New("max_attempts must be 1..10")
+		}
+		if in.Task != nil {
+			if e := taskReady(tx, c, *in.Task, now); e != nil {
+				return a, e
+			}
+		}
+		a.State = "scheduled"
+		a.Due = due.UTC().Format(time.RFC3339Nano)
+		a.MaxAttempts = maxAttempts
+		return a, putAction(tx, a, true)
+	}
+	if in.MaxAttempts != 0 {
+		return a, errors.New("max_attempts is only valid with scheduled_for or task")
+	}
 	a.State = "ready"
 	if a.NeedsApproval {
 		a.State = "awaiting_approval"
@@ -424,15 +569,31 @@ func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Tim
 	}
 	return a, putAction(tx, a, true)
 }
-func putAction(tx *sql.Tx, a Action, insert bool) error {
-	raw, _ := json.Marshal(a)
-	if insert {
-		_, e := tx.Exec("INSERT INTO actions(id,payload,state) VALUES(?,?,?)", a.ID, raw, a.State)
+
+func putAction(tx *sql.Tx, a Action, _ bool) error {
+	raw, e := json.Marshal(a)
+	if e != nil {
 		return e
 	}
-	_, e := tx.Exec("UPDATE actions SET payload=?,state=? WHERE id=?", raw, a.State, a.ID)
+	var dueNano, untilNano int64
+	if a.Due != "" {
+		t, err := time.Parse(time.RFC3339Nano, a.Due)
+		if err != nil {
+			return err
+		}
+		dueNano = t.UnixNano()
+	}
+	if a.LeaseUntil != "" {
+		t, err := time.Parse(time.RFC3339Nano, a.LeaseUntil)
+		if err != nil {
+			return err
+		}
+		untilNano = t.UnixNano()
+	}
+	_, e = tx.Exec(`INSERT INTO actions(id,payload,state,due,lease_until) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,state=excluded.state,due=excluded.due,lease_until=excluded.lease_until`, a.ID, raw, a.State, dueNano, untilNano)
 	return e
 }
+
 func actionFrom(q snapshotQuery, id string) (Action, error) {
 	var raw []byte
 	var a Action
@@ -441,6 +602,7 @@ func actionFrom(q snapshotQuery, id string) (Action, error) {
 	}
 	return a, json.Unmarshal(raw, &a)
 }
+
 func expire(a *Action, now time.Time) bool {
 	if !a.NeedsApproval || (a.State != "awaiting_approval" && a.State != "ready" && a.State != "failed") {
 		return false
@@ -453,20 +615,174 @@ func expire(a *Action, now time.Time) bool {
 	return false
 }
 
-type GrantInput struct {
-	ActionID    string `json:"action_id"`
-	PayloadHash string `json:"payload_hash" jsonschema:"Exact payload_hash shown to the approver"`
-	Decision    string `json:"decision" jsonschema:"approve or reject"`
-	Note        string `json:"note,omitempty"`
+func claimAction(tx *sql.Tx, c Config, actor string, in ClaimInput, now time.Time) (ClaimResult, error) {
+	var result ClaimResult
+	if in.LeaseSeconds < 1 || in.LeaseSeconds > 300 {
+		return result, errors.New("lease_seconds must be 1..300")
+	}
+	rows, e := tx.Query(`SELECT payload FROM actions WHERE (state='scheduled' AND due<=?) OR (state='leased' AND lease_until<=?) ORDER BY due,id LIMIT 100`, now.UnixNano(), now.UnixNano())
+	if e != nil {
+		return result, e
+	}
+	candidates := []Action{}
+	for rows.Next() {
+		var raw []byte
+		var a Action
+		if e = rows.Scan(&raw); e != nil {
+			rows.Close()
+			return result, e
+		}
+		if e = json.Unmarshal(raw, &a); e != nil {
+			rows.Close()
+			return result, e
+		}
+		candidates = append(candidates, a)
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return result, e
+	}
+	for _, a := range candidates {
+		if a.ScheduleAttempts >= a.MaxAttempts {
+			a.State = "failed"
+			a.Reason = "attempts_exhausted"
+			clearActionLease(&a)
+		} else {
+			if a.Input.Task != nil {
+				e = taskReady(tx, c, *a.Input.Task, now)
+			} else {
+				e = nil
+			}
+			if errors.Is(e, ErrTaskChanged) {
+				a.State = "canceled"
+				a.Reason = "task_changed"
+				clearActionLease(&a)
+			} else if e != nil {
+				return result, e
+			} else {
+				if e = spend(tx, now.Format("2006-01-02"), "job_attempts", 1, c.Limits().DailyJobs); e != nil {
+					return result, e
+				}
+				a.State = "leased"
+				a.ScheduleAttempts++
+				a.LeaseOwner = actor
+				a.LeaseToken = newID()
+				a.LeaseUntil = now.Add(time.Duration(in.LeaseSeconds) * time.Second).Format(time.RFC3339Nano)
+				a.Updated = now.Format(time.RFC3339Nano)
+				if e = putAction(tx, a, false); e != nil {
+					return result, e
+				}
+				result.Action = &a
+				return result, nil
+			}
+		}
+		a.Updated = now.Format(time.RFC3339Nano)
+		if e = putAction(tx, a, false); e != nil {
+			return result, e
+		}
+		if e = recordEvent(tx, actor, "action."+a.State, "", "", a.ID); e != nil {
+			return result, e
+		}
+	}
+	return result, nil
 }
 
-func grantApproval(tx *sql.Tx, actor string, in GrantInput, now time.Time) (Action, error) {
+func ownedActionLease(a Action, actor, token string, now time.Time) bool {
+	until, e := time.Parse(time.RFC3339Nano, a.LeaseUntil)
+	return e == nil && a.State == "leased" && a.LeaseOwner == actor && token != "" && a.LeaseToken == token && until.After(now)
+}
+
+func activateAction(tx *sql.Tx, c Config, actor string, in LeaseInput, now time.Time) (Action, error) {
+	a, e := actionFrom(tx, in.ID)
+	if e != nil {
+		return a, e
+	}
+	if !ownedActionLease(a, actor, in.Token, now) {
+		return a, ErrLease
+	}
+	if a.Input.Task != nil {
+		if e = taskReady(tx, c, *a.Input.Task, now); errors.Is(e, ErrTaskChanged) {
+			a.State = "canceled"
+			a.Reason = "task_changed"
+			clearActionLease(&a)
+			a.Updated = now.Format(time.RFC3339Nano)
+			return a, putAction(tx, a, false)
+		} else if e != nil {
+			return a, e
+		}
+	}
+	a.NeedsApproval = c.needsApproval(a.Input.Channel)
+	a.State = "ready"
+	if a.NeedsApproval {
+		a.State = "awaiting_approval"
+		a.ApprovalBy = now.Add(c.approvalWindow()).Format(time.RFC3339Nano)
+	}
+	clearActionLease(&a)
+	a.Updated = now.Format(time.RFC3339Nano)
+	if e = putAction(tx, a, false); e != nil {
+		return a, e
+	}
+	if e = recordEvent(tx, actor, "action.activated", "", "", a.ID); e != nil {
+		return a, e
+	}
+	return a, nil
+}
+
+func retryAction(tx *sql.Tx, actor string, in RetryInput, now time.Time) (Action, error) {
+	a, e := actionFrom(tx, in.ID)
+	if e != nil {
+		return a, e
+	}
+	if !ownedActionLease(a, actor, in.Token, now) {
+		return a, ErrLease
+	}
+	if in.Reason == "" || len(in.Reason) > 200 {
+		return a, errors.New("reason required, max 200 bytes; do not include secrets")
+	}
+	a.Reason = in.Reason
+	if a.ScheduleAttempts >= a.MaxAttempts {
+		a.State = "failed"
+	} else {
+		a.State = "scheduled"
+		a.Due = now.Add(time.Duration(1<<uint(a.ScheduleAttempts-1)) * time.Second).Format(time.RFC3339Nano)
+	}
+	clearActionLease(&a)
+	a.Updated = now.Format(time.RFC3339Nano)
+	return a, putAction(tx, a, false)
+}
+
+func cancelAction(tx *sql.Tx, in CancelInput, now time.Time) (Action, error) {
+	a, e := actionFrom(tx, in.ID)
+	if e != nil {
+		return a, e
+	}
+	switch a.State {
+	case "scheduled", "leased", "awaiting_approval", "ready":
+	default:
+		return a, ErrConflict
+	}
+	a.State = "canceled"
+	a.Reason = "explicit_cancel"
+	clearActionLease(&a)
+	a.Updated = now.Format(time.RFC3339Nano)
+	return a, putAction(tx, a, false)
+}
+
+type GrantInput struct {
+	ActionID    string `json:"action_id"`
+	PayloadHash string `json:"payload_hash" jsonschema:"Exact payload_hash shown to the human"`
+	Decision    string `json:"decision" jsonschema:"approve or reject"`
+	Note        string `json:"note,omitempty" jsonschema:"Human confirmation summary (required when relaying the human's answer directly in GrokBot)"`
+}
+
+func grantApproval(tx *sql.Tx, c Config, actor string, in GrantInput, now time.Time) (Action, error) {
 	a, e := actionFrom(tx, in.ActionID)
 	if e != nil {
 		return a, e
 	}
 	if expire(&a, now) {
-		putAction(tx, a, false)
+		_ = putAction(tx, a, false)
 		return a, errors.New("approval window expired; plan a new action")
 	}
 	if a.State != "awaiting_approval" {
@@ -475,11 +791,16 @@ func grantApproval(tx *sql.Tx, actor string, in GrantInput, now time.Time) (Acti
 	if in.PayloadHash != a.PayloadHash {
 		return a, ErrApproval
 	}
-	if actor == a.Actor {
-		return a, ErrSelfGrant
-	}
 	if len(in.Note) > 1000 {
 		return a, errors.New("note max 1000 bytes")
+	}
+	if actor == a.Actor {
+		if c.Execution.RequireSeparateApprover {
+			return a, ErrSelfGrant
+		}
+		if strings.TrimSpace(in.Note) == "" {
+			return a, ErrApproval
+		}
 	}
 	switch in.Decision {
 	case "approve":
@@ -489,8 +810,9 @@ func grantApproval(tx *sql.Tx, actor string, in GrantInput, now time.Time) (Acti
 	default:
 		return a, errors.New("decision must be approve or reject")
 	}
-	a.Approval = &Approval{Actor: actor, Decision: in.Decision, Note: in.Note, At: now.Format(time.RFC3339Nano)}
+	a.Approval = &Approval{Actor: actor, Decision: in.Decision, Note: strings.TrimSpace(in.Note), At: now.Format(time.RFC3339Nano)}
 	a.Updated = now.Format(time.RFC3339Nano)
+	a.LeaseToken = ""
 	return a, putAction(tx, a, false)
 }
 
@@ -498,6 +820,7 @@ type DispatchInput struct {
 	ActionID    string `json:"action_id"`
 	PayloadHash string `json:"payload_hash"`
 }
+
 type DispatchResult struct {
 	SendAuthorized bool   `json:"send_authorized"`
 	Action         Action `json:"action"`
@@ -505,8 +828,6 @@ type DispatchResult struct {
 	Instruction    string `json:"instruction"`
 }
 
-// beginDispatch is the single gate before the host sends anything. It succeeds
-// once per attempt; a second call while an attempt is open is refused.
 func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now time.Time) (DispatchResult, error) {
 	var r DispatchResult
 	a, e := actionFrom(tx, in.ActionID)
@@ -541,10 +862,11 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 	token := hex.EncodeToString(b[:])
 	a.Attempts = append(a.Attempts, Attempt{TokenHash: digest(token), Started: now.Format(time.RFC3339Nano)})
 	a.State, a.Updated = "dispatched", now.Format(time.RFC3339Nano)
+	a.LeaseToken = ""
 	if e = putAction(tx, a, false); e != nil {
 		return r, e
 	}
-	return DispatchResult{SendAuthorized: true, Action: a, DispatchToken: token, Instruction: "Send exactly the approved payload once through your own connector, then call record_outcome with this token. If you cannot tell whether it was sent, record outcome unknown; never resend blindly."}, nil
+	return DispatchResult{SendAuthorized: true, Action: a, DispatchToken: token, Instruction: "Send exactly the approved payload once through your own connector, then record_outcome with this token. If you cannot tell whether it was sent, record outcome unknown; never resend blindly."}, nil
 }
 
 type OutcomeInput struct {
@@ -589,6 +911,7 @@ func recordOutcome(tx *sql.Tx, c Config, in OutcomeInput, now time.Time) (Action
 	ts := now.Format(time.RFC3339Nano)
 	at.Outcome, at.ReceiptRef, at.Detail, at.Recorded = in.Outcome, in.ReceiptRef, in.Detail, ts
 	a.State, a.Updated = in.Outcome, ts
+	a.LeaseToken = ""
 	if in.Outcome == "delivered" && a.Input.CommitmentID != "" {
 		cm, e := commitmentFrom(tx, a.Input.CommitmentID)
 		if e != nil {
@@ -605,6 +928,7 @@ func recordOutcome(tx *sql.Tx, c Config, in OutcomeInput, now time.Time) (Action
 	}
 	return a, putAction(tx, a, false)
 }
+
 func (s *Store) Actions() ([]Action, error) {
 	rows, e := s.DB.Query("SELECT payload FROM actions ORDER BY rowid DESC")
 	if e != nil {
@@ -622,6 +946,7 @@ func (s *Store) Actions() ([]Action, error) {
 		if e = json.Unmarshal(raw, &v); e != nil {
 			return nil, e
 		}
+		v.LeaseToken = ""
 		expire(&v, now)
 		out = append(out, v)
 	}
@@ -637,6 +962,7 @@ type AttentionItem struct {
 	Reason        string `json:"reason"`
 	Due           string `json:"due,omitempty"`
 }
+
 type FulfillmentReport struct {
 	AsOf             string                    `json:"as_of"`
 	Commitments      map[string]int            `json:"commitments"`
@@ -651,7 +977,6 @@ func (s *Store) Fulfillment(now time.Time) (FulfillmentReport, error) {
 	return s.FulfillmentFor(now, nil)
 }
 
-// FulfillmentFor limits the report to opportunities allowed by the filter (nil = all).
 func (s *Store) FulfillmentFor(now time.Time, allow func(opportunityID string) bool) (FulfillmentReport, error) {
 	r := FulfillmentReport{AsOf: now.Format(time.RFC3339), Commitments: map[string]int{}, ByOwner: map[string]map[string]int{"us": {}, "them": {}}, Actions: map[string]int{}, Attention: []AttentionItem{}, OnTimeDefinition: "fulfilled on or before due / (fulfilled with a due date + open past due). Commitments without a due date are excluded. Unknown outcomes are not counted as delivered."}
 	cms, e := s.Commitments()
@@ -701,7 +1026,9 @@ func (s *Store) FulfillmentFor(now time.Time, allow func(opportunityID string) b
 		case "unknown":
 			r.Attention = append(r.Attention, AttentionItem{"outcome_unknown", a.ID, a.Input.OpportunityID, "Delivery outcome unknown; check the provider and reconcile before any resend", ""})
 		case "awaiting_approval":
-			r.Attention = append(r.Attention, AttentionItem{"awaiting_approval", a.ID, a.Input.OpportunityID, "Waiting for an approver on " + a.Input.Channel, ""})
+			r.Attention = append(r.Attention, AttentionItem{"awaiting_approval", a.ID, a.Input.OpportunityID, "Ask the human in GrokBot to approve or reject " + a.Input.Channel + " to " + a.Input.Recipient, ""})
+		case "ready":
+			r.Attention = append(r.Attention, AttentionItem{"ready_to_dispatch", a.ID, a.Input.OpportunityID, "Approved/ready action waiting for dispatch on " + a.Input.Channel, ""})
 		case "dispatched":
 			if t, e := time.Parse(time.RFC3339Nano, a.Updated); e == nil && now.Sub(t) > time.Hour {
 				r.Attention = append(r.Attention, AttentionItem{"dispatch_unreported", a.ID, a.Input.OpportunityID, "Dispatched over an hour ago without an outcome; record unknown or the actual result", ""})

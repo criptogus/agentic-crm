@@ -5,15 +5,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
 
 var ErrOwnership = errors.New("opportunity is owned by another agent")
-
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
+	Key         string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
+	Operation   string                  `json:"operation"`
+	Entity      *SaveEntityInput        `json:"entity,omitempty"`
+	Opportunity *Deal                   `json:"opportunity,omitempty"`
+	Task        *Task                   `json:"task,omitempty"`
 	Reserve     *ReserveInput           `json:"reserve,omitempty"`
 	Insight     *InsightInput           `json:"insight,omitempty"`
 	Monitor     *MonitorInput           `json:"monitor,omitempty"`
@@ -22,25 +28,21 @@ type Command struct {
 	Commitments *CommitmentsInput       `json:"commitments,omitempty"`
 	Resolve     *ResolveCommitmentInput `json:"resolve,omitempty"`
 	Action      *ActionInput            `json:"action,omitempty"`
+	Claim       *ClaimInput             `json:"claim,omitempty"`
+	Activate    *LeaseInput             `json:"activate,omitempty"`
+	Retry       *RetryInput             `json:"retry,omitempty"`
+	Cancel      *CancelInput            `json:"cancel,omitempty"`
 	Grant       *GrantInput             `json:"grant,omitempty"`
 	Dispatch    *DispatchInput          `json:"dispatch,omitempty"`
 	Outcome     *OutcomeInput           `json:"outcome,omitempty"`
 	Upload      *UploadInput            `json:"upload,omitempty"`
-	Key         string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
-	Operation   string                  `json:"operation" jsonschema:"Mutation name from crm_capabilities"`
-	Opportunity *Deal                   `json:"opportunity,omitempty"`
-	Draft       *Draft                  `json:"draft,omitempty"`
-	Task        *Task                   `json:"task,omitempty"`
-	Schedule    *ScheduleInput          `json:"schedule,omitempty"`
-	Claim       *ClaimInput             `json:"claim,omitempty"`
-	Finish      *LeaseInput             `json:"finish,omitempty"`
-	Retry       *RetryInput             `json:"retry,omitempty"`
-	Cancel      *CancelInput            `json:"cancel,omitempty"`
 }
+
 type CommandResult struct {
 	Value    json.RawMessage `json:"value"`
 	Replayed bool            `json:"replayed"`
 }
+
 type Event struct {
 	ID          int64  `json:"id"`
 	Actor       string `json:"actor"`
@@ -56,8 +58,6 @@ func recordEvent(tx *sql.Tx, actor, operation, key, hash, id string) error {
 	return e
 }
 
-// Execute commits the mutation, attribution and replay response together. Failed
-// commands are rolled back and do not reserve their keys. No external effects.
 func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, error) {
 	return s.execute(actor, c, in, nil)
 }
@@ -75,18 +75,45 @@ func (s *Store) ExecuteVisible(actor string, c Config, in Command, manage bool, 
 func (s *Store) ExecuteScoped(actor string, c Config, in Command, manageOpportunities bool) (CommandResult, error) {
 	return s.execute(actor, c, in, &commandAccess{manageOpportunities: manageOpportunities})
 }
+
 func (s *Store) execute(actor string, c Config, in Command, access *commandAccess) (CommandResult, error) {
 	var result CommandResult
 	if actor == "" || strings.TrimSpace(in.Key) == "" || len(in.Key) > 200 {
 		return result, errors.New("actor and key required; key max 200 bytes")
 	}
 	count := 0
-	for _, present := range []bool{in.Opportunity != nil, in.Draft != nil, in.Task != nil, in.Schedule != nil, in.Claim != nil, in.Finish != nil, in.Retry != nil, in.Cancel != nil, in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil, in.Source != nil, in.Commitments != nil, in.Resolve != nil, in.Action != nil, in.Grant != nil, in.Dispatch != nil, in.Outcome != nil, in.Upload != nil} {
+	for _, present := range []bool{
+		in.Entity != nil, in.Opportunity != nil, in.Task != nil,
+		in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil,
+		in.Source != nil, in.Commitments != nil, in.Resolve != nil,
+		in.Action != nil, in.Claim != nil, in.Activate != nil, in.Retry != nil, in.Cancel != nil,
+		in.Grant != nil, in.Dispatch != nil, in.Outcome != nil, in.Upload != nil,
+	} {
 		if present {
 			count++
 		}
 	}
-	valid := map[string]bool{"save_opportunity": in.Opportunity != nil, "create_draft": in.Draft != nil, "save_task": in.Task != nil, "schedule_job": in.Schedule != nil, "claim_job": in.Claim != nil, "finish_job": in.Finish != nil, "retry_job": in.Retry != nil, "cancel_job": in.Cancel != nil, "reserve_reasoning": in.Reserve != nil, "save_insight": in.Insight != nil, "monitor": in.Monitor != nil, "ack_signal": in.Ack != nil, "record_source": in.Source != nil, "save_commitments": in.Commitments != nil, "resolve_commitment": in.Resolve != nil, "plan_action": in.Action != nil, "grant_approval": in.Grant != nil, "begin_dispatch": in.Dispatch != nil, "record_outcome": in.Outcome != nil, "record_backup_upload": in.Upload != nil}
+	valid := map[string]bool{
+		"save_entity":          in.Entity != nil,
+		"save_opportunity":     in.Opportunity != nil,
+		"save_task":            in.Task != nil,
+		"reserve_reasoning":    in.Reserve != nil,
+		"save_insight":         in.Insight != nil,
+		"monitor":              in.Monitor != nil,
+		"ack_signal":           in.Ack != nil,
+		"record_source":        in.Source != nil,
+		"save_commitments":     in.Commitments != nil,
+		"resolve_commitment":   in.Resolve != nil,
+		"plan_action":          in.Action != nil,
+		"claim_action":         in.Claim != nil,
+		"activate_action":      in.Activate != nil,
+		"retry_action":         in.Retry != nil,
+		"cancel_action":        in.Cancel != nil,
+		"grant_approval":       in.Grant != nil,
+		"begin_dispatch":       in.Dispatch != nil,
+		"record_outcome":       in.Outcome != nil,
+		"record_backup_upload": in.Upload != nil,
+	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
 	}
@@ -120,8 +147,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 			if err != nil {
 				return result, err
 			}
-			// A replay may reconcile an old attempt after handoff, but must not
-			// reveal changes made after the opportunity became hidden.
+			current.LeaseToken = ""
 			if access == nil || access.canSeeOwner == nil {
 				prior.Action = current
 			} else {
@@ -150,7 +176,16 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	var value any
 	var id string
+	var createdEntityPath string
 	switch in.Operation {
+	case "save_entity":
+		var out Entity
+		isNew := in.Entity.ID == ""
+		out, e = SaveEntity(c, *in.Entity)
+		if e == nil && isNew && c.Root != "" && out.Source != "" {
+			createdEntityPath = filepath.Join(c.Root, filepath.FromSlash(out.Source))
+		}
+		value, id = out, out.ID
 	case "save_opportunity":
 		if access != nil {
 			if in.Opportunity.ID != "" {
@@ -177,18 +212,15 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		}
 		var out Deal
 		out, e = saveDeal(tx, checked)
-		value = out
-		id = out.ID
+		value, id = out, out.ID
 	case "reserve_reasoning":
 		var out ReasoningRun
 		out, e = reserveReasoning(tx, c, actor, *in.Reserve, time.Now().UTC())
-		value = out
-		id = out.ID
+		value, id = out, out.ID
 	case "save_insight":
 		var out Insight
 		out, e = saveInsight(tx, c, actor, *in.Insight, time.Now().UTC())
-		value = out
-		id = out.ID
+		value, id = out, out.ID
 	case "monitor":
 		var out MonitorResult
 		out, e = monitor(tx, c, actor, *in.Monitor, time.Now().UTC())
@@ -196,15 +228,14 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "ack_signal":
 		var out Signal
 		out, e = ackSignal(tx, *in.Ack, time.Now().UTC())
-		value = out
-		id = out.ID
+		value, id = out, out.ID
 	case "record_backup_upload":
 		var out Upload
 		out, e = recordUpload(tx, actor, *in.Upload, time.Now().UTC())
 		value, id = out, in.Upload.File
 	case "record_source":
 		var out Source
-		out, e = recordSource(tx, actor, *in.Source, time.Now().UTC())
+		out, e = recordSource(tx, c, actor, *in.Source, time.Now().UTC())
 		if e == nil && access != nil && access.canSeeSource != nil && !access.canSeeSource(out) {
 			e = ErrNotVisible
 		}
@@ -221,9 +252,28 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		var out Action
 		out, e = planAction(tx, c, actor, *in.Action, time.Now().UTC())
 		value, id = out, out.ID
+	case "claim_action":
+		var out ClaimResult
+		out, e = claimAction(tx, c, actor, *in.Claim, time.Now().UTC())
+		value = out
+		if out.Action != nil {
+			id = out.Action.ID
+		}
+	case "activate_action":
+		var out Action
+		out, e = activateAction(tx, c, actor, *in.Activate, time.Now().UTC())
+		value, id = out, out.ID
+	case "retry_action":
+		var out Action
+		out, e = retryAction(tx, actor, *in.Retry, time.Now().UTC())
+		value, id = out, out.ID
+	case "cancel_action":
+		var out Action
+		out, e = cancelAction(tx, *in.Cancel, time.Now().UTC())
+		value, id = out, out.ID
 	case "grant_approval":
 		var out Action
-		out, e = grantApproval(tx, actor, *in.Grant, time.Now().UTC())
+		out, e = grantApproval(tx, c, actor, *in.Grant, time.Now().UTC())
 		value, id = out, out.ID
 	case "begin_dispatch":
 		var out DispatchResult
@@ -236,61 +286,43 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "save_task":
 		var out Task
 		out, e = saveTask(tx, c, *in.Task)
-		value = out
-		id = out.ID
-	case "schedule_job":
-		var out Job
-		out, e = scheduleJob(tx, c, actor, *in.Schedule, time.Now().UTC())
-		value = out
-		id = out.ID
-	case "claim_job":
-		var out ClaimResult
-		out, e = claimJob(tx, c, actor, *in.Claim, time.Now().UTC())
-		value = out
-		if out.Job != nil {
-			id = out.Job.ID
-		}
-	case "finish_job":
-		var out Job
-		out, e = finishJob(tx, c, actor, *in.Finish, time.Now().UTC())
-		value = out
-		id = out.ID
-	case "retry_job":
-		var out Job
-		out, e = retryJob(tx, actor, *in.Retry, time.Now().UTC())
-		value = out
-		id = out.ID
-	case "cancel_job":
-		var out Job
-		out, e = cancelJob(tx, *in.Cancel)
-		value = out
-		id = out.ID
-	case "create_draft":
-		var out Draft
-		out, e = createDraft(tx, *in.Draft)
-		value = out
-		id = out.ID
+		value, id = out, out.ID
 	}
 	if e != nil {
+		if createdEntityPath != "" {
+			_ = os.Remove(createdEntityPath)
+		}
 		return result, e
 	}
 	payload, e := json.Marshal(value)
 	if e != nil {
+		if createdEntityPath != "" {
+			_ = os.Remove(createdEntityPath)
+		}
 		return result, e
 	}
 	if e = recordEvent(tx, actor, in.Operation, in.Key, hash, id); e != nil {
+		if createdEntityPath != "" {
+			_ = os.Remove(createdEntityPath)
+		}
 		return result, e
 	}
 	if _, e = tx.Exec("INSERT INTO commands(actor,key,request_hash,result) VALUES(?,?,?,?)", actor, in.Key, hash, payload); e != nil {
+		if createdEntityPath != "" {
+			_ = os.Remove(createdEntityPath)
+		}
 		return result, e
 	}
 	if e = tx.Commit(); e != nil {
+		if createdEntityPath != "" {
+			_ = os.Remove(createdEntityPath)
+		}
 		return result, e
 	}
+	s.notify()
 	return CommandResult{Value: payload}, nil
 }
 
-// Events uses an increasing cursor, not offsets, so appends cannot shift pages.
 type eventQuerier interface {
 	Query(string, ...any) (*sql.Rows, error)
 }
@@ -298,6 +330,7 @@ type eventQuerier interface {
 func (s *Store) Events(after int64, limit int) ([]Event, error) {
 	return eventsFrom(s.DB, after, limit)
 }
+
 func eventsFrom(q eventQuerier, after int64, limit int) ([]Event, error) {
 	if after < 0 || limit < 1 || limit > 100 {
 		return nil, fmt.Errorf("after must be nonnegative and limit 1..100")

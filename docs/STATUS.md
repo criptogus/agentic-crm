@@ -1,76 +1,46 @@
-# Implementation status — alpha 0.9
+# Implementation status — alpha 0.10
 
-Primary client: AI agents. Product language: English. Optional browser console:
-inspection/debugging, not a prerequisite for operation.
+Primary client: AI agents (GrokBot). Product language: English. Optional browser
+console: local inspection/debugging, never required for operation.
 
-Implemented: native Markdown brain; configurable read-only external Markdown;
-source IDs/revisions; diagnostics; SQLite opportunities with version preconditions;
-next action/date; immutable drafts; shared machine tool contract; native stdio MCP
-using the official Go SDK; JSON stdin/stdout CLI calls; local HTTP tool routes;
-capability discovery; paginated reads; bounded entity context; structured recovery
-errors; atomic actor-scoped command replay for opportunity/draft writes;
-authenticated principals with tool scopes; fail-closed allow/deny/require-approval
-evaluation; successful SQLite mutation audit; transactional schema upgrades through v5;
-native canonical tasks with revision checks; explicit read-only JSON task bridge;
-durable agent-pull draft jobs with leases, fencing, due dates, bounded retry/backoff,
-terminal failures and canonical-task revalidation; real HTTP/CLI/MCP E2E tests; evidence-backed reasoning briefs and saved agent
-assessments; transparent next-action priorities; currency-separated pipeline
-analytics; four active versioned proactive playbooks; durable signals and
-acknowledgments; workspace-wide daily reservation/job/signal budgets;
-background worker and heartbeat; bootstrap with generated MCP config and private
-credentials; optional English console; JSON export; fixtures, verification skill and CI.
+## Implemented in alpha 0.10 (GrokBot streamline)
 
-Alpha 0.6 (follow-through and multi-agent): agent-recorded sources with SHA-256
-revisions and dedupe; commitments (us/them, due, confidence) whose quotes must match
-recorded sources, opportunities or entities, deduplicated across agents; manual
-resolution with evidence; planned actions with payload hashes; owner-configurable
-auto-approve channels and approval expiry; approvals bound to the exact payload and
-refused to the planning agent; single-attempt dispatch tokens; delivered/failed/unknown
-outcomes with receipts, unknown locked until reconciled; automatic commitment
-fulfillment from delivered receipts; fulfillment report with on-time rate and an
-attention list; role presets (lead_gen, sdr, sales, crm_manager, approver, worker);
-opportunity owner with self-or-manager write rule and handoff; per-agent tokens and
-MCP configs from bootstrap; schema v5. The CRM contains no connectors by design:
-ingestion and delivery are performed by the host agent.
+- **16 typed MCP tools + 3 MCP resources** (`crm://status`, `crm://schema`,
+  `crm://playbooks`), replacing the fragmented 35-tool + 20-subcommand surface.
+- **Unified `Actions` lifecycle**: merges legacy `Drafts` and `Jobs` into `actions`
+  (schema v9). Actions support immediate planning or `scheduled_for` + canonical
+  `task` revalidation, durable worker leases, retries/backoff, cancellation with
+  strict team visibility checks, approval, single-dispatch tokens and receipts.
+- **Direct human-in-the-loop approval inside GrokBot**: by default, agents with
+  `approvals:grant` (`sdr`, `sales`, `crm_manager`) ask the human directly in chat
+  and record confirmation via `crm_actions` `op=approve` with `payload_hash` and a
+  mandatory `note` (`auto_approve: ["*"]` skips gates; `require_separate_approver`
+  enables strict two-identity separation).
+- **Event-driven GrokBot wake-up**: `crm work` delivers deduplicated loopback wake
+  digests (`wake.url`, `cooldown_seconds`) only when open signals, ready actions or
+  attention items exist — zero idle LLM polling.
+- **Rich opportunity context & B2B contacts**: `Deal.contact_ids[]` alongside
+  `entity_id`; `Source.opportunity_id` & `entity_ids[]` with separate SQLite `body`
+  column (metadata lists never load transcripts into RAM); `crm_get_context` returns
+  opportunity, linked entities/contacts, recent meetings/messages, open commitments,
+  recent actions and timeline in one call.
+- **Idempotent native entity & playbook writes**: `crm_save_entity` creates and
+  updates `person`, `organization` and `playbook` Markdown notes with `(actor, key)`
+  idempotency and `expected_revision` checks; `ScanBrain` caches unchanged files by
+  `(mtime, size)`.
+- **Expanded channels**: `email`, `whatsapp`, `sms`, `linkedin`, `x`, `telegram`,
+  `slack`, `discord`, `call`, `meeting`, `other`.
+- **Flexible reasoning insights**: 1-step `save` or 2-step `reserve` + `save`;
+  `used_tokens` and `cost_micros` are optional, and unused reservations are refunded.
+- **Zero-Python runtime operation**: native `crm setup` and `--token-file` (mode
+  `0600` enforced in Go); `context.Context` cancellation + instant pub/sub wakeup in
+  `crm_events`.
+- **Encrypted `age` backups & restore**: consistent `VACUUM INTO` snapshots, manifest
+  checksums, rotation and `crm verify-backup` / `crm restore` validated on schema v9.
 
-Alpha 0.7: owner-configured pipelines with open/won/lost stage categories (default
-pipeline preserved), typed custom fields with required/enum/money validation and
-derived categories; account pipelines for post-sale; date-field alert signals;
-filtered event cursor with 30-second long-poll and loopback webhooks delivered by the
-worker; per-opportunity and per-entity timeline; recorded stage transitions with
-dwell-time history; schema v6. Not a forecast; history begins at v6.
+## Current boundaries
 
-Alpha 0.8: agent principals with person, team and own/team/all visibility (role
-defaults; legacy policies unchanged); visibility filtering of opportunities and
-everything attached to them in reads, reports and command references; private, team
-and shared sources; recorded owner changes shown as handoffs; scoreboards per agent,
-person or team; crm_directory; bootstrap person/team; schema v7. Event metadata and
-brain entities are not visibility-filtered.
-
-Alpha 0.9: consistent snapshot backups (VACUUM INTO) with config, policy and native
-brain, encrypted with age to owner public keys; checksummed manifests; daily, weekly
-and monthly rotation; worker schedule; verify and restore into a new workspace with
-integrity check; backup status and host-reported upload receipts checked by size and
-SHA-256; backup-operator skill for Dropbox, OneDrive and Google Drive. The CRM never
-uploads; schema v8.
-
-Not implemented: forecasting; custom objects beyond opportunity fields; account hierarchy; record merge workflow; import from other CRMs; hosted GrokBot installation; provider-side receipt verification (receipts are host-reported); approval relay implementation (owner-side, outside the CRM); external brain writer; direct ops_store/vault_tasks
-adapter; source indexing; outbound executor; native-file idempotency;
-per-record authorization; model-vendor invocation inside the CRM (reasoning belongs
-to the host; evidence-backed extraction assessments are supported);
-import; remote authentication; multi-tenant isolation.
-
-The capability boundary currently denies external writes and all sends. Supported
-local operations are headless; no human approval or UI interaction is needed.
-Future automation must obey configured policy and return auditable outcomes.
-
-Remaining provider limits: path-based identity fallback, no rename reconciliation
-without IDs, full scans, 1 MiB input note limit, no performance claims. External knowledge remains authoritative; submitted insight quotes are stored
-with their source revisions in the private SQLite workspace. Native editing is currently via a local editor;
-creation and retrieval work through tools. Source text is preserved in its language.
-
-Host handoff: register generated MCP config and enable the GrokBot reasoning
-heartbeat described in GROKBOT.md. Next: live canonical-task adapter integration, then
-receipt-based external execution with unknown-outcome handling. The JSON snapshot
-bridge is not a validated live task-system connector. Native-file idempotency, complete audit coverage,
-approval grants and scoped source/record authorization remain open. See PRD.md for requirements, not claims.
+- No built-in external connectors or LLM client: GrokBot supplies model inference and
+  channel connectors.
+- External Markdown brains and external JSON task snapshots remain read-only.
+- Single-host loopback security boundary; not a public multi-tenant cloud service.

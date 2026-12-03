@@ -3,20 +3,23 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
-	"github.com/criptogus/agentic-crm/internal/agent"
-	"github.com/criptogus/agentic-crm/internal/crm"
-	"github.com/criptogus/agentic-crm/internal/web"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"io"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
+
+	"github.com/criptogus/agentic-crm/internal/agent"
+	"github.com/criptogus/agentic-crm/internal/crm"
+	"github.com/criptogus/agentic-crm/internal/web"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func main() {
@@ -25,11 +28,37 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+func readPrivateTokenFile(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", errors.New("token file must be a regular file")
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		return "", errors.New("token file must be private (mode 0600)")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	tok := strings.TrimSpace(string(raw))
+	if tok == "" {
+		return "", errors.New("agent token is empty")
+	}
+	return tok, nil
+}
+
 func run() error {
 	if len(os.Args) < 2 {
-		return fmt.Errorf("usage: crm init|mcp|call|work|serve|doctor|search|export|backup-keygen|backup|verify-backup|restore --workspace DIR [--config FILE] [--query TEXT] [--port 7331]")
+		return fmt.Errorf("usage: crm setup|init|mcp|call|work|serve|doctor|search|export|backup-keygen|backup|verify-backup|restore --workspace DIR [--token-file FILE] [--config FILE]")
 	}
 	cmd := os.Args[1]
+	if cmd == "setup" {
+		return runSetup(os.Args[2:])
+	}
 	if cmd == "backup-keygen" || cmd == "backup" || cmd == "verify-backup" || cmd == "restore" {
 		return ownerBackup(cmd, os.Args[2:])
 	}
@@ -38,13 +67,18 @@ func run() error {
 	cfg := f.String("config", "", "brain config; defaults to workspace/config.json")
 	query := f.String("query", "", "search text")
 	tool := f.String("tool", "", "tool name for call; JSON arguments are read from stdin")
-	policyPath := f.String("policy", "", "owner-controlled policy file; token from CRM_AGENT_TOKEN")
+	policyPath := f.String("policy", "", "owner-controlled policy file")
+	tokenFile := f.String("token-file", "", "mode-0600 file holding the agent token (preferred over CRM_AGENT_TOKEN)")
 	once := f.Bool("once", false, "run one worker cycle and exit")
 	interval := f.Duration("interval", 60*time.Second, "worker polling interval (1s to 1h)")
-	maxJobs := f.Int("max-jobs", 5, "maximum local draft jobs per worker cycle (1..10)")
+	maxActions := f.Int("max-actions", 5, "maximum scheduled actions per worker cycle (1..10)")
+	maxJobsAlias := f.Int("max-jobs", 0, "alias for --max-actions")
 	port := f.Int("port", 7331, "loopback port")
 	if e := f.Parse(os.Args[2:]); e != nil {
 		return e
+	}
+	if *maxJobsAlias != 0 {
+		*maxActions = *maxJobsAlias
 	}
 	if *policyPath == "" {
 		candidate := filepath.Join(*dir, "policy.json")
@@ -63,7 +97,14 @@ func run() error {
 			return err
 		}
 		if cmd != "serve" {
-			principal, err = policy.Authenticate(os.Getenv("CRM_AGENT_TOKEN"))
+			token := os.Getenv("CRM_AGENT_TOKEN")
+			if *tokenFile != "" {
+				token, err = readPrivateTokenFile(*tokenFile)
+				if err != nil {
+					return err
+				}
+			}
+			principal, err = policy.Authenticate(token)
 			if err != nil {
 				return err
 			}
@@ -113,14 +154,15 @@ func run() error {
 	defer s.DB.Close()
 	switch cmd {
 	case "work":
-		if *interval < time.Second || *interval > time.Hour || *maxJobs < 1 || *maxJobs > 10 {
-			return fmt.Errorf("interval must be 1s..1h and max-jobs 1..10")
+		if *interval < time.Second || *interval > time.Hour || *maxActions < 1 || *maxActions > 10 {
+			return fmt.Errorf("interval must be 1s..1h and max-actions 1..10")
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		svc := agent.Service{Store: s, Brain: c, Principal: principal}
+		httpClient := &http.Client{Timeout: 5 * time.Second}
 		for {
-			result := svc.Cycle(agent.CycleInput{MaxJobs: *maxJobs})
+			result := svc.Cycle(agent.CycleInput{MaxActions: *maxActions})
 			if result.OK {
 				backup := svc.ScheduledBackup(time.Now().UTC())
 				if !backup.OK {
@@ -130,8 +172,13 @@ func run() error {
 				}
 			}
 			if len(c.Webhooks) > 0 {
-				if _, err := s.DeliverWebhooks(c, &http.Client{Timeout: 5 * time.Second}); err != nil {
+				if _, err := s.DeliverWebhooks(c, httpClient); err != nil {
 					fmt.Fprintln(os.Stderr, "webhook delivery:", err)
+				}
+			}
+			if c.Wake != nil && result.OK {
+				if _, err := s.DeliverWake(c, time.Now().UTC(), httpClient); err != nil {
+					fmt.Fprintln(os.Stderr, "wake delivery:", err)
 				}
 			}
 			if e := encode(result); e != nil {
@@ -155,7 +202,9 @@ func run() error {
 			}
 		}
 	case "mcp":
-		return agent.NewMCP(agent.Service{Store: s, Brain: c, Principal: principal}).Run(context.Background(), &mcp.StdioTransport{})
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return agent.NewMCP(agent.Service{Store: s, Brain: c, Principal: principal}).Run(ctx, &mcp.StdioTransport{})
 	case "call":
 		raw, e := io.ReadAll(io.LimitReader(os.Stdin, (1<<20)+1))
 		if e != nil {
@@ -164,7 +213,9 @@ func run() error {
 		if len(raw) > 1<<20 {
 			return fmt.Errorf("arguments exceed 1 MiB")
 		}
-		result := (agent.Service{Store: s, Brain: c, Principal: principal}).Call(*tool, raw)
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		result := (agent.Service{Store: s, Brain: c, Principal: principal}).CallContext(ctx, *tool, raw)
 		if e := encode(result); e != nil {
 			return e
 		}
@@ -180,8 +231,8 @@ func run() error {
 		return encode(v)
 	case "serve":
 		addr := fmt.Sprintf("127.0.0.1:%d", *port)
-		log.Printf("Agentic CRM alpha: http://%s (local owner only; no outbound sending)", addr)
-		srv := http.Server{Addr: addr, Handler: web.HandlerWithPolicy(s, c, policy), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+		log.Printf("Agentic CRM: http://%s (local owner only; no outbound sending)", addr)
+		srv := http.Server{Addr: addr, Handler: web.HandlerWithPolicy(s, c, policy), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second}
 		return srv.ListenAndServe()
 	default:
 		return fmt.Errorf("unknown command %q", cmd)

@@ -5,11 +5,12 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
-	"github.com/criptogus/agentic-crm/internal/agent"
-	"github.com/criptogus/agentic-crm/internal/crm"
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/criptogus/agentic-crm/internal/agent"
+	"github.com/criptogus/agentic-crm/internal/crm"
 )
 
 //go:embed index.html app.js style.css
@@ -18,6 +19,7 @@ var assets embed.FS
 type principalKey struct{}
 
 func Handler(s *crm.Store, c crm.Config) http.Handler { return HandlerWithPolicy(s, c, nil) }
+
 func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Handler {
 	mux := http.NewServeMux()
 	respond := func(w http.ResponseWriter, v any, e error) {
@@ -28,10 +30,10 @@ func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Ha
 				code = 409
 			}
 			w.WriteHeader(code)
-			json.NewEncoder(w).Encode(map[string]string{"error": e.Error()})
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": e.Error()})
 			return
 		}
-		json.NewEncoder(w).Encode(v)
+		_ = json.NewEncoder(w).Encode(v)
 	}
 	decode := func(w http.ResponseWriter, r *http.Request, v any) error {
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
@@ -63,15 +65,12 @@ func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Ha
 		respond(w, v, e)
 	})
 	mux.HandleFunc("POST /api/entities", func(w http.ResponseWriter, r *http.Request) {
-		var a struct {
-			Kind string `json:"kind"`
-			Name string `json:"name"`
-		}
+		var a crm.SaveEntityInput
 		if e := decode(w, r, &a); e != nil {
 			respond(w, nil, e)
 			return
 		}
-		v, e := crm.CreateEntity(c, a.Kind, a.Name)
+		v, e := crm.SaveEntity(c, a)
 		respond(w, v, e)
 	})
 	mux.HandleFunc("GET /api/deals", func(w http.ResponseWriter, r *http.Request) { v, e := s.Deals(); respond(w, v, e) })
@@ -84,16 +83,8 @@ func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Ha
 		v, e := crm.SaveLinked(s, c, d)
 		respond(w, v, e)
 	})
-	mux.HandleFunc("GET /api/drafts", func(w http.ResponseWriter, r *http.Request) { v, e := s.Drafts(); respond(w, v, e) })
-	mux.HandleFunc("POST /api/drafts", func(w http.ResponseWriter, r *http.Request) {
-		var d crm.Draft
-		if e := decode(w, r, &d); e != nil {
-			respond(w, nil, e)
-			return
-		}
-		v, e := s.CreateDraft(d)
-		respond(w, v, e)
-	})
+	mux.HandleFunc("GET /api/actions", func(w http.ResponseWriter, r *http.Request) { v, e := s.Actions(); respond(w, v, e) })
+	mux.HandleFunc("GET /api/schema", func(w http.ResponseWriter, r *http.Request) { respond(w, c.Effective(), nil) })
 	mux.HandleFunc("GET /api/export", func(w http.ResponseWriter, r *http.Request) {
 		v, e := s.Export()
 		w.Header().Set("Content-Disposition", "attachment; filename=crm-export.json")
@@ -106,7 +97,7 @@ func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Ha
 			return
 		}
 		principal, _ := r.Context().Value(principalKey{}).(*agent.Principal)
-		result := (agent.Service{Store: s, Brain: c, Principal: principal}).Call(r.PathValue("name"), raw)
+		result := (agent.Service{Store: s, Brain: c, Principal: principal}).CallContext(r.Context(), r.PathValue("name"), raw)
 		w.Header().Set("Content-Type", "application/json")
 		if !result.OK {
 			code := 400
@@ -118,7 +109,7 @@ func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Ha
 			}
 			w.WriteHeader(code)
 		}
-		json.NewEncoder(w).Encode(result)
+		_ = json.NewEncoder(w).Encode(result)
 	})
 	mux.Handle("/", http.FileServer(http.FS(assets)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -143,8 +134,6 @@ func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Ha
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		if policy != nil {
-			// Disable every legacy and static route in policy mode. They are owner-only
-			// and must never provide an alternate path around the scoped tool service.
 			if r.Method != "POST" || !strings.HasPrefix(r.URL.Path, "/api/tools/") {
 				http.Error(w, "policy mode exposes scoped tools only", 403)
 				return
