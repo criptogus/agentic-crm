@@ -118,6 +118,11 @@ func run() error {
 		svc := agent.Service{Store: s, Brain: c, Principal: principal}
 		for {
 			result := svc.Cycle(agent.CycleInput{MaxJobs: *maxJobs})
+			if len(c.Webhooks) > 0 {
+				if _, err := s.DeliverWebhooks(c, &http.Client{Timeout: 5 * time.Second}); err != nil {
+					fmt.Fprintln(os.Stderr, "webhook delivery:", err)
+				}
+			}
 			if e := encode(result); e != nil {
 				return e
 			}

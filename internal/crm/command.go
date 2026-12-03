@@ -146,8 +146,12 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		if e = ValidateLink(c, *in.Opportunity); e != nil {
 			return result, e
 		}
+		checked := *in.Opportunity
+		if e = applySchema(c.Effective(), &checked); e != nil {
+			return result, e
+		}
 		var out Deal
-		out, e = saveDeal(tx, *in.Opportunity)
+		out, e = saveDeal(tx, checked)
 		value = out
 		id = out.ID
 	case "reserve_reasoning":

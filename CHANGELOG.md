@@ -56,3 +56,12 @@
 - Schema v5. The CRM still sends nothing and contains no connectors.
 - Company-agnostic playbook authoring: `skills/playbook-author` method and
   `playbooks/_template` (PLAYBOOK, GUARDRAILS, VOICE) for any company and any agent.
+
+## 0.7.0-alpha
+
+- Owner-configured pipelines and stages with open/won/lost categories; default pipeline kept.
+- Typed custom fields (text, number, date, enum, boolean, money), required and per-pipeline.
+- Account pipelines for post-sale; `date_field_alert` playbook for any date field.
+- `crm_wait_events` long-poll with filters and cursor; loopback webhooks from the worker.
+- `crm_timeline` and `crm_pipeline_history` from recorded stage transitions.
+- `crm_schema`; `events:read` scope in every role; schema v6.

@@ -40,6 +40,10 @@ applies_to_roles: [lead_gen, sdr, sales, crm_manager]
 
 ## 3. Stages
 
+*The owner defines these as a pipeline in `config.json` (`schema.pipelines`; see
+docs/SCHEMA-AND-REALTIME.md). Propose the pipeline and custom fields here; agents
+cannot change the schema themselves. Use an `account` pipeline for post-sale.*
+
 *Map to CRM stages. Criteria must be observable in recorded sources or fields.*
 
 | CRM stage | Our name | Entry criteria | Exit criteria | Owner role | Max days before stale |
