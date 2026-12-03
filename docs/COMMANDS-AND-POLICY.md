@@ -26,7 +26,8 @@ Keyed updates still enforce optimistic concurrency on first execution.
 This is local SQLite idempotency only. Native Markdown entity creation, legacy
 unkeyed writes, sending and external systems are not covered. `create_idempotency`
 remains false for the legacy general-create capability; `idempotent_commands`
-lists the two supported operations explicitly. No command sends anything.
+lists supported operations explicitly. Alpha 0.4 also supports native task and
+scheduler transitions; see [Tasks and scheduler](TASKS-AND-SCHEDULER.md). No command sends anything.
 
 ## Owner-controlled policy
 
@@ -57,7 +58,8 @@ use a human password or the synthetic test credentials in production.
 ```
 
 Supported scopes: `brain:read`, `brain:write`, `opportunities:read`,
-`opportunities:write`, `drafts:read`, `drafts:write`, `audit:read`.
+`opportunities:write`, `drafts:read`, `drafts:write`, `audit:read`,
+`tasks:read`, `tasks:write`, `jobs:read`, `jobs:write`, `jobs:work`.
 Values: `allow`, `deny`, `require_approval`. Missing scopes deny. Approval-required
 operations return `approval_required` without writing; no approval grant tool
 exists yet. Capabilities are available to every authenticated principal and
@@ -92,7 +94,7 @@ owner. Events exclude source text, draft bodies and tokens; the command ledger
 contains original mutation results and therefore must be protected like CRM data.
 Keys should be opaque identifiers, not secrets or personal data.
 
-Opening a v1 database creates the v2 ledger and event tables without rewriting
-existing records. Future schema versions are rejected. JSON export remains a
+Opening an older database transactionally upgrades it through v3, preserving
+existing records and adding command, event, task, job and source watermark tables. Future schema versions are rejected. JSON export remains a
 record export and omits the ledger/audit; preserve the complete SQLite database
 and brain files for a backup, stopping all writers first.

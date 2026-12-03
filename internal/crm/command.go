@@ -12,10 +12,16 @@ import (
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
-	Key         string `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
-	Operation   string `json:"operation" jsonschema:"save_opportunity or create_draft"`
-	Opportunity *Deal  `json:"opportunity,omitempty"`
-	Draft       *Draft `json:"draft,omitempty"`
+	Key         string         `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
+	Operation   string         `json:"operation" jsonschema:"Mutation name from crm_capabilities"`
+	Opportunity *Deal          `json:"opportunity,omitempty"`
+	Draft       *Draft         `json:"draft,omitempty"`
+	Task        *Task          `json:"task,omitempty"`
+	Schedule    *ScheduleInput `json:"schedule,omitempty"`
+	Claim       *ClaimInput    `json:"claim,omitempty"`
+	Finish      *LeaseInput    `json:"finish,omitempty"`
+	Retry       *RetryInput    `json:"retry,omitempty"`
+	Cancel      *CancelInput   `json:"cancel,omitempty"`
 }
 type CommandResult struct {
 	Value    json.RawMessage `json:"value"`
@@ -43,17 +49,15 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 	if actor == "" || strings.TrimSpace(in.Key) == "" || len(in.Key) > 200 {
 		return result, errors.New("actor and key required; key max 200 bytes")
 	}
-	switch in.Operation {
-	case "save_opportunity":
-		if in.Opportunity == nil || in.Draft != nil {
-			return result, errors.New("exactly opportunity required")
+	count := 0
+	for _, present := range []bool{in.Opportunity != nil, in.Draft != nil, in.Task != nil, in.Schedule != nil, in.Claim != nil, in.Finish != nil, in.Retry != nil, in.Cancel != nil} {
+		if present {
+			count++
 		}
-	case "create_draft":
-		if in.Draft == nil || in.Opportunity != nil {
-			return result, errors.New("exactly draft required")
-		}
-	default:
-		return result, errors.New("unsupported command operation")
+	}
+	valid := map[string]bool{"save_opportunity": in.Opportunity != nil, "create_draft": in.Draft != nil, "save_task": in.Task != nil, "schedule_job": in.Schedule != nil, "claim_job": in.Claim != nil, "finish_job": in.Finish != nil, "retry_job": in.Retry != nil, "cancel_job": in.Cancel != nil}
+	if count != 1 || !valid[in.Operation] {
+		return result, errors.New("exactly the payload matching operation is required")
 	}
 	b, e := json.Marshal(in)
 	if e != nil {
@@ -90,6 +94,38 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 		}
 		var out Deal
 		out, e = saveDeal(tx, *in.Opportunity)
+		value = out
+		id = out.ID
+	case "save_task":
+		var out Task
+		out, e = saveTask(tx, c, *in.Task)
+		value = out
+		id = out.ID
+	case "schedule_job":
+		var out Job
+		out, e = scheduleJob(tx, c, actor, *in.Schedule, time.Now().UTC())
+		value = out
+		id = out.ID
+	case "claim_job":
+		var out ClaimResult
+		out, e = claimJob(tx, c, actor, *in.Claim, time.Now().UTC())
+		value = out
+		if out.Job != nil {
+			id = out.Job.ID
+		}
+	case "finish_job":
+		var out Job
+		out, e = finishJob(tx, c, actor, *in.Finish, time.Now().UTC())
+		value = out
+		id = out.ID
+	case "retry_job":
+		var out Job
+		out, e = retryJob(tx, actor, *in.Retry, time.Now().UTC())
+		value = out
+		id = out.ID
+	case "cancel_job":
+		var out Job
+		out, e = cancelJob(tx, *in.Cancel)
 		value = out
 		id = out.ID
 	case "create_draft":

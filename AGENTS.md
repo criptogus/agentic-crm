@@ -17,3 +17,8 @@ Preserve the language/content of external sources. New core flows must be possib
 through structured tools without browser interaction. The console is optional.
 Authorization is explicit policy; do not assume every operation requires a human
 click, and do not interpret agent-first as permission to bypass existing controls.
+
+User requirement: continue validating end to end for every implementation increment.
+Run the real-binary CLI/MCP/HTTP journeys through scripts/verify.py; unit tests alone
+are insufficient. Use isolated synthetic fixtures, report actual outcomes and
+keep runtime installation claims separate from protocol E2E evidence.

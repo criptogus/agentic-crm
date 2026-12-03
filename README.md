@@ -46,8 +46,10 @@ installation still require validation; MCP protocol tests are not proof of that.
 | `crm_save_opportunity` | Create/update an opportunity with version checks |
 | `crm_list_drafts` | Inspect locally prepared actions |
 | `crm_create_draft` | Prepare a draft without sending it (local owner only) |
-| `crm_execute_command` | Idempotent opportunity/draft writes attributed to the authenticated agent |
+| `crm_execute_command` | Retry-safe CRM, native-task and scheduler mutations attributed to the agent |
 | `crm_list_events` | Cursor-based audit of successful SQLite mutations |
+| `crm_list_tasks` | Read canonical native or external task references |
+| `crm_list_jobs` | Inspect durable draft jobs and outcomes |
 
 The same contract works without MCP:
 
@@ -109,7 +111,10 @@ will also require payload-bound authority. Human review
 is an escalation mechanism, not the default workflow for every CRM operation.
 Changing the product direction does not grant new permissions over connected data.
 
-No sender, scheduler, external task adapter or public remote service is implemented.
+A durable agent-pull scheduler prepares local drafts with leases and bounded retries.
+Native tasks and a read-only external JSON task bridge are available. No sender,
+background worker, direct ops_store connector or public remote service is implemented.
+[Tasks and scheduler](docs/TASKS-AND-SCHEDULER.md).
 No claim of a completed PRD MVP. [Implementation status](docs/STATUS.md).
 
 ## Verify and contribute
@@ -119,7 +124,8 @@ python3 scripts/verify.py
 ```
 
 Includes a browser-free agent journey, real MCP client/server discovery and calls,
-concurrency/error cases, native/external providers and builds. Reports are written
+concurrency/error cases, native/external providers and builds. Scheduler E2E tests
+start the actual HTTP service, race workers, kill/restart it and verify recovery. Reports are written
 to `artifacts/verify.json`. Empty integration scans fail. All writes use synthetic
 fixtures. [Verification skill](skills/verify-crm/SKILL.md).
 

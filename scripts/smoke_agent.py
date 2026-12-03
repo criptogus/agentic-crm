@@ -14,7 +14,7 @@ draft=cli('crm_create_draft',{'deal_id':deal['id'],'recipient':'alex@example.tes
 assert draft['status']=='draft'
 # A policy is auto-loaded by both transports; subprocesses prove replay survives restart.
 token='synthetic-smoke-token'
-pathlib.Path(workspace,'policy.json').write_text(json.dumps({'principals':[{'id':'smoke-agent','token_sha256':hashlib.sha256(token.encode()).hexdigest(),'scopes':{'brain:read':'allow','opportunities:write':'allow','audit:read':'allow'}}]}))
+pathlib.Path(workspace,'policy.json').write_text(json.dumps({'principals':[{'id':'smoke-agent','token_sha256':hashlib.sha256(token.encode()).hexdigest(),'scopes':{'brain:read':'allow','opportunities:write':'allow','audit:read':'allow','tasks:read':'allow','tasks:write':'allow','jobs:write':'allow','jobs:work':'allow','drafts:write':'allow'}}]}))
 os.environ['CRM_AGENT_TOKEN']=token
 command={'key':'smoke-intent','operation':'save_opportunity','opportunity':{'title':'Retry pilot','stage':'lead','currency':'USD'}}
 first=cli('crm_execute_command',command);again=cli('crm_execute_command',command)
@@ -43,7 +43,7 @@ def request(i,method,params):
 try:
  request(1,'initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'agent-smoke','version':'1'}})
  send({'jsonrpc':'2.0','method':'notifications/initialized'})
- tools=request(2,'tools/list',{})['tools'];assert len(tools)==10
+ tools=request(2,'tools/list',{})['tools'];assert len(tools)==12
  result=request(3,'tools/call',{'name':'crm_search','arguments':{'query':'Alex','limit':1}})
  assert result['structuredContent']['ok'] and result['structuredContent']['data']['total']==1
  result=request(4,'tools/call',{'name':'crm_search','arguments':{'limit':101}})
@@ -52,7 +52,17 @@ try:
  assert result['structuredContent']['data']['replayed']
  result=request(6,'tools/call',{'name':'crm_create_entity','arguments':{'kind':'person','name':'Denied'}})
  assert result['isError'] and result['structuredContent']['error']['code']=='forbidden'
- print(json.dumps({'scoped_replay':'passed','cli_journey':'passed','stdio_mcp':'passed','tool_count':len(tools)}))
+ def command(i,key,op,field,payload):
+  response=request(i,'tools/call',{'name':'crm_execute_command','arguments':{'key':key,'operation':op,field:payload}})
+  assert not response.get('isError'),response
+  return response['structuredContent']['data']['value']
+ task=command(7,'mcp-task','save_task','task',{'title':'MCP task','owner':'smoke-agent','state':'open'})
+ job=command(8,'mcp-job','schedule_job','schedule',{'task':{'provider':'native-tasks','id':task['id'],'revision':task['revision']},'due':'2026-01-01T00:00:00Z','max_attempts':2,'draft':{'deal_id':deal['id'],'recipient':'robot@example.test','body':'MCP scheduled draft'}})
+ lease=command(9,'mcp-claim','claim_job','claim',{'lease_seconds':30})['job']
+ assert lease['id']==job['id']
+ done=command(10,'mcp-finish','finish_job','finish',{'id':job['id'],'token':lease['lease_token']})
+ assert done['state']=='succeeded' and done['draft_id']
+ print(json.dumps({'scheduler_mcp':'passed','scoped_replay' :'passed','cli_journey':'passed','stdio_mcp':'passed','tool_count':len(tools)}))
 finally:
  sel.close();p.stdin.close()
  try:p.wait(timeout=5)

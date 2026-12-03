@@ -56,3 +56,10 @@ See [Commands and policy](COMMANDS-AND-POLICY.md). The original unkeyed create
 tools remain non-idempotent. `crm_execute_command` provides atomic replay for
 opportunities and drafts only. Scoped agents must use it for SQLite mutations.
 `crm_list_events` requires audit:read and returns successful SQLite mutations.
+
+## Alpha 0.4 tasks and scheduler
+
+`crm_list_tasks`, `crm_list_jobs` and six new command operations support canonical
+task references and durable local-draft scheduling. Agents poll; no background
+worker or external sender is provided. See [Tasks and scheduler](TASKS-AND-SCHEDULER.md)
+for scope combinations, lease replay semantics and snapshot consistency limits.

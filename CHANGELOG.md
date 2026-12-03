@@ -24,3 +24,11 @@
 - Successful SQLite mutation events with actor, key, request hash and record ID.
 - Policy mode blocks legacy HTTP routes and auto-loads workspace policy.json.
 - Replay/restart/concurrency/rollback and transport authorization verification.
+
+## 0.4.0-alpha
+
+- Canonical native tasks with version checks; explicit read-only JSON task bridge.
+- Durable agent-pull draft jobs: due dates, leases, fencing, retry budgets/backoff,
+  cancellation, task revalidation and atomic draft receipts.
+- Reject stale/regressed snapshots; connected brains have no implicit task fallback.
+- Transactional SQLite v3 migration, task/job scopes and real-process E2E coverage.

@@ -183,13 +183,19 @@ func (s *Store) CreateDraft(d Draft) (Draft, error) {
 	}
 	return out, tx.Commit()
 }
-func createDraft(tx *sql.Tx, d Draft) (Draft, error) {
+func validateDraft(tx *sql.Tx, d Draft) error {
 	if strings.TrimSpace(d.Body) == "" || len(d.Body) > 20000 || strings.TrimSpace(d.Recipient) == "" {
-		return d, errors.New("recipient and body required (max 20,000 characters)")
+		return errors.New("recipient and body required (max 20,000 characters)")
 	}
 	var n int
 	if e := tx.QueryRow("SELECT count(*) FROM deals WHERE id=?", d.DealID).Scan(&n); e != nil || n != 1 {
-		return d, errors.New("opportunity not found")
+		return errors.New("opportunity not found")
+	}
+	return nil
+}
+func createDraft(tx *sql.Tx, d Draft) (Draft, error) {
+	if e := validateDraft(tx, d); e != nil {
+		return d, e
 	}
 	d.ID = newID()
 	d.Status = "draft"
@@ -208,7 +214,15 @@ func (s *Store) Export() (map[string]any, error) {
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"schema": "agentic-crm/v1", "deals": ds, "drafts": dr, "exported_at": time.Now().UTC(), "note": fmt.Sprint("Brain files are not included. Copy native brain separately; external brain remains authoritative.")}, nil
+	tasks, e := s.Tasks(Config{Mode: "native"})
+	if e != nil {
+		return nil, e
+	}
+	jobs, e := s.Jobs()
+	if e != nil {
+		return nil, e
+	}
+	return map[string]any{"native_tasks": tasks, "jobs": jobs, "schema": "agentic-crm/v1", "deals": ds, "drafts": dr, "exported_at": time.Now().UTC(), "note": fmt.Sprint("Record export only: excludes command ledger, audit, lease tokens, external tasks and brain files. Back up the full workspace separately.")}, nil
 }
 
 func migrate(db *sql.DB) error {
@@ -228,7 +242,7 @@ func migrate(db *sql.DB) error {
 	if e = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); e != nil {
 		return e
 	}
-	if version > 2 {
+	if version > 3 {
 		return fmt.Errorf("unsupported database schema %d", version)
 	}
 	_, e = conn.ExecContext(context.Background(), `
@@ -237,7 +251,12 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,record_id TEXT NOT NULL,at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS commands(actor TEXT NOT NULL,key TEXT NOT NULL,request_hash TEXT NOT NULL,result BLOB NOT NULL,PRIMARY KEY(actor,key));
  CREATE TABLE IF NOT EXISTS command_events(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,operation TEXT NOT NULL,command_key TEXT NOT NULL,request_hash TEXT NOT NULL,record_id TEXT NOT NULL,at TEXT NOT NULL);
- PRAGMA user_version=2;`)
+ CREATE TABLE IF NOT EXISTS task_source_heads(provider TEXT PRIMARY KEY,generated_at INTEGER NOT NULL,hash TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,payload BLOB NOT NULL,revision TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL,due INTEGER NOT NULL,lease_until INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS jobs_due ON jobs(state,due);
+ CREATE INDEX IF NOT EXISTS jobs_lease ON jobs(state,lease_until);
+ PRAGMA user_version=3;`)
 	if e != nil {
 		return e
 	}

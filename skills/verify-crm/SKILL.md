@@ -20,3 +20,9 @@ Command/policy changes must retain restart replay, conflicting key, concurrent
 connections, rollback, token denial, approval-required and legacy bypass coverage.
 The smoke journey must exercise scoped CLI and actual MCP commands using synthetic
 credentials only. Never describe successful SQLite audit as a complete audit trail.
+
+Every behavior increment must include an actual end-to-end agent journey. For
+scheduler changes, run the HTTP/CLI suite in both native and external task modes
+and the real stdio MCP journey. Preserve hard-restart lease recovery, worker races,
+stale-token rejection, task completion, snapshot regression, scope revocation and
+one-draft checks. Record the nonempty aggregate report.

@@ -1,4 +1,4 @@
-# Implementation status — alpha 0.3
+# Implementation status — alpha 0.4
 
 Primary client: AI agents. Product language: English. Optional browser console:
 inspection/debugging, not a prerequisite for operation.
@@ -10,10 +10,13 @@ using the official Go SDK; JSON stdin/stdout CLI calls; local HTTP tool routes;
 capability discovery; paginated reads; bounded entity context; structured recovery
 errors; atomic actor-scoped command replay for opportunity/draft writes;
 authenticated principals with tool scopes; fail-closed allow/deny/require-approval
-evaluation; successful SQLite mutation audit; v1-to-v2 schema upgrade; optional English console; JSON export; fixtures, verification skill and CI.
+evaluation; successful SQLite mutation audit; transactional schema upgrades through v3;
+native canonical tasks with revision checks; explicit read-only JSON task bridge;
+durable agent-pull draft jobs with leases, fencing, due dates, bounded retry/backoff,
+terminal failures and canonical-task revalidation; real HTTP/CLI/MCP E2E tests; optional English console; JSON export; fixtures, verification skill and CI.
 
-Not implemented: hosted GrokBot installation; external brain writer; external task
-adapter; source indexing; scheduler; outbound executor; approval grants; native-file idempotency;
+Not implemented: hosted GrokBot installation; external brain writer; direct ops_store/vault_tasks
+adapter; source indexing; background worker; outbound executor; approval grants; native-file idempotency;
 per-record authorization; LLM extraction;
 restore/import; remote authentication; multi-tenant isolation.
 
@@ -26,6 +29,7 @@ without IDs, full scans, 1 MiB input note limit, no performance claims. External
 content is not persisted in SQLite. Native editing is currently via a local editor;
 creation and retrieval work through tools. Source text is preserved in its language.
 
-Next: canonical task references and durable scheduler, then receipt-based execution
-with unknown-outcome handling. Native-file idempotency, complete audit coverage,
+Next: live canonical-task adapter integration and agent-runtime polling, then
+receipt-based external execution with unknown-outcome handling. The JSON snapshot
+bridge is not a validated live task-system connector. Native-file idempotency, complete audit coverage,
 approval grants and scoped source/record authorization remain open. See PRD.md for requirements, not claims.

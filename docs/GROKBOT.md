@@ -22,3 +22,8 @@ Compatibility evidence: automated tests perform MCP initialization, tools/list,
 schema validation and tool calls against the official SDK client/server. This does
 not establish that a particular GrokBot VM has the needed access or configuration.
 Do not weaken host access or expose loopback HTTP publicly to bypass that limitation.
+
+For scheduled work, the runtime must poll `claim_job`, then finish/retry using its
+current lease token. Configure a canonical task provider explicitly for connected
+brains. The snapshot bridge does not install or synchronize the existing host task
+system. [Scheduler contract](TASKS-AND-SCHEDULER.md).

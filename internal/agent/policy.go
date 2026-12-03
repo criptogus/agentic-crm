@@ -19,7 +19,7 @@ type Policy struct {
 	Principals []Principal `json:"principals"`
 }
 
-var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true}
+var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true, "tasks:read": true, "tasks:write": true, "jobs:read": true, "jobs:write": true, "jobs:work": true}
 
 func LoadPolicy(path string) (*Policy, error) {
 	raw, e := os.ReadFile(path)
@@ -100,6 +100,10 @@ func toolScope(name string) string {
 			return "drafts:write"
 		}
 		return "drafts:read"
+	case "crm_list_tasks":
+		return "tasks:read"
+	case "crm_list_jobs":
+		return "jobs:read"
 	case "crm_list_events":
 		return "audit:read"
 	}
@@ -112,3 +116,12 @@ func (s Service) scopes() map[string]string {
 	}
 	return nil
 }
+
+// All required scopes are evaluated on every call, including ledger replay.
+var CommandScopes = map[string][]string{
+	"save_opportunity": {"opportunities:write"}, "create_draft": {"drafts:write"},
+	"save_task": {"tasks:write"}, "schedule_job": {"jobs:write", "tasks:read", "drafts:write"},
+	"claim_job": {"jobs:work", "tasks:read"}, "finish_job": {"jobs:work", "tasks:read", "drafts:write"},
+	"retry_job": {"jobs:work"}, "cancel_job": {"jobs:write", "jobs:read"},
+}
+var CommandNames = []string{"save_opportunity", "create_draft", "save_task", "schedule_job", "claim_job", "finish_job", "retry_job", "cancel_job"}

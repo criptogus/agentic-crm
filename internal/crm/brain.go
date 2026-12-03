@@ -21,11 +21,12 @@ type Mapping struct {
 	IDField   string `json:"id_field"`
 }
 type Config struct {
-	RequireType bool      `json:"require_type"`
-	Mode        string    `json:"mode"`
-	Root        string    `json:"root"`
-	Namespace   string    `json:"namespace"`
-	Mappings    []Mapping `json:"mappings"`
+	Tasks       TaskProvider `json:"tasks,omitempty"`
+	RequireType bool         `json:"require_type"`
+	Mode        string       `json:"mode"`
+	Root        string       `json:"root"`
+	Namespace   string       `json:"namespace"`
+	Mappings    []Mapping    `json:"mappings"`
 }
 type Entity struct {
 	ID       string         `json:"id"`
@@ -70,6 +71,20 @@ func LoadConfig(path string) (Config, error) {
 	for _, m := range c.Mappings {
 		if !fs.ValidPath(m.Folder) || m.Folder == "." || strings.HasPrefix(m.Folder, ".") || strings.Contains(m.Folder, "SECRETS") || (m.Kind != "person" && m.Kind != "organization") {
 			return c, errors.New("invalid mapping")
+		}
+	}
+	if c.Tasks.Mode != "" && c.Tasks.Mode != "native" && c.Tasks.Mode != "json" && c.Tasks.Mode != "disabled" {
+		return c, errors.New("invalid task provider")
+	}
+	if c.Tasks.Mode != "json" && (c.Tasks.Path != "" || c.Tasks.Namespace != "" || c.Tasks.MaxAgeSeconds != 0) {
+		return c, errors.New("task path, namespace and freshness require explicit json mode")
+	}
+	if c.Tasks.Mode == "json" {
+		if c.Tasks.Path == "" || c.Tasks.Namespace == "" || c.Tasks.Namespace == "native-tasks" || c.Tasks.MaxAgeSeconds < 0 || c.Tasks.MaxAgeSeconds > 300 {
+			return c, errors.New("json tasks require path, namespace and max_age_seconds 0..300")
+		}
+		if !filepath.IsAbs(c.Tasks.Path) {
+			c.Tasks.Path = filepath.Join(filepath.Dir(path), c.Tasks.Path)
 		}
 	}
 	return c, nil

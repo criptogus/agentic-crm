@@ -46,3 +46,24 @@ claims (4,026 input / 123 output tokens). This was advisory; transactional tests
 and transport inspection establish the implemented behavior. The local report
 retains full distributions and evidence. No private brain data was included.
 Native file idempotency, full audit coverage and live GrokBot remain unvalidated.
+
+## Task and scheduler revision
+
+Actual local result: all 10 aggregate checks passed. The HTTP/CLI scheduler suite
+reported 26 passing scenarios across native and external JSON task modes; the
+separate real stdio MCP journey also scheduled, claimed and finished a draft job.
+Coverage includes due times, concurrent authenticated workers, hard process restart,
+expired/stale lease fencing, one-draft creation, command replay, bounded retries,
+canonical completion, snapshot freshness/regression, malformed-source preservation,
+permission revocation and no implicit native task fallback. Race-enabled Go tests
+add transactional rollback after an injected audit failure and deterministic
+lease/backoff checks. The final artifact is artifacts/verify.json, excluded from Git.
+
+Jev 1.14.0 reviewed minimal task/scheduler source: support probabilities 1.00 for
+canonical-task authority preservation, 1.00 for lease ownership checks, and 0.96
+for the limitation that snapshot reads are not atomic with remote task changes.
+Usage: 4,808 input / 125 output tokens. Full distributions and evidence remain in
+local artifacts. This review is advisory; no private task or vault content was sent.
+
+No outbound delivery, live ops_store adapter, hosted GrokBot polling loop or
+external task write was exercised. All mutable E2E data was synthetic and isolated.
