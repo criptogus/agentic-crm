@@ -26,6 +26,10 @@ func TestContactRulesOptOutAndTakeover(t *testing.T) {
 	if validateContact(&ContactPolicy{StartHour: 18, EndHour: 9}) == nil || validateContact(&ContactPolicy{Timezone: "Mars/Base"}) == nil {
 		t.Fatal("invalid contact policy accepted")
 	}
+	// Dispatch-only fixture setup: plan with policy disabled, then enforce the
+	// configured policy at the explicit dispatch clock. Plan checks have a separate test.
+	planning := c
+	planning.Contact = nil
 	monday10 := time.Date(2026, 12, 7, 13, 0, 0, 0, time.UTC) // 10:00 in São Paulo
 	night := time.Date(2026, 12, 7, 23, 30, 0, 0, time.UTC)   // 20:30 in São Paulo
 	sunday := time.Date(2026, 12, 6, 13, 0, 0, 0, time.UTC)
@@ -38,7 +42,7 @@ func TestContactRulesOptOutAndTakeover(t *testing.T) {
 		}
 		return e
 	}
-	a1 := planSend(t, s, c, "sdr", "a1", d.ID, "Ana@Acme.test", nil)
+	a1 := planSend(t, s, planning, "sdr", "a1", d.ID, "Ana@Acme.test", nil)
 	if e := dispatch(a1, night); !errors.Is(e, ErrContactRule) || !strings.Contains(e.Error(), "contact hours") {
 		t.Fatal("night send allowed", e)
 	}
@@ -48,20 +52,20 @@ func TestContactRulesOptOutAndTakeover(t *testing.T) {
 	if e := dispatch(a1, monday10); e != nil {
 		t.Fatal(e)
 	}
-	a2 := planSend(t, s, c, "sdr", "a2", d.ID, "ana@acme.test", nil)
+	a2 := planSend(t, s, planning, "sdr", "a2", d.ID, "ana@acme.test", nil)
 	if e := dispatch(a2, monday10.Add(time.Hour)); !errors.Is(e, ErrContactRule) || !strings.Contains(e.Error(), "spacing") {
 		t.Fatal("spacing not enforced (case-insensitive recipient)", e)
 	}
-	b := planSend(t, s, c, "sdr", "b", d.ID, "+55 (31) 98888-1111", nil)
+	b := planSend(t, s, planning, "sdr", "b", d.ID, "+55 (31) 98888-1111", nil)
 	if e := dispatch(b, monday10.Add(time.Hour)); e != nil {
 		t.Fatal(e)
 	}
-	x := planSend(t, s, c, "sdr", "x", d.ID, "x@other.test", nil)
+	x := planSend(t, s, planning, "sdr", "x", d.ID, "x@other.test", nil)
 	if e := dispatch(x, monday10.Add(2*time.Hour)); !errors.Is(e, ErrContactRule) || !strings.Contains(e.Error(), "daily limit") {
 		t.Fatal("daily cap not enforced", e)
 	}
 	// Opt-out by phone in another format blocks planning and cancels pending.
-	pending := planSend(t, s, c, "sales", "p", d.ID, "31988881111", nil)
+	pending := planSend(t, s, planning, "sales", "p", d.ID, "31988881111", nil)
 	if _, e := s.Execute("sdr", c, Command{Key: "o", Operation: "record_optout", OptOut: &OptOutInput{Recipient: "+55 31 98888-1111", Reason: "asked to stop"}}); e != nil {
 		t.Fatal(e)
 	}
@@ -82,7 +86,7 @@ func TestContactRulesOptOutAndTakeover(t *testing.T) {
 		t.Fatal("takeover ignored", e)
 	}
 	s.Execute("owner", c, Command{Key: "r", Operation: "takeover", Takeover: &TakeoverInput{OpportunityID: d.ID, Release: true}})
-	planSend(t, s, c, "sdr", "after", d.ID, "new@acme.test", nil)
+	planSend(t, s, planning, "sdr", "after", d.ID, "new@acme.test", nil)
 }
 
 func TestCheckListBeforeOutbound(t *testing.T) {
@@ -152,15 +156,20 @@ func TestExperimentsMessageStatsAndWeekly(t *testing.T) {
 	if v1["variant"] != v2["variant"] {
 		t.Fatal("assignment not sticky")
 	}
-	// 60 sends per variant: case_study 10% replies, data_point 50%.
-	for i := 0; i < 120; i++ {
-		variant, kind := "case_study", ""
-		if i%2 == 1 {
-			variant = "data_point"
-			if i%4 == 1 {
-				kind = "reply"
-			}
-		} else if i%20 == 0 {
+	// Collect 60 CRM-assigned recipients per variant; outcomes are synthetic.
+	counts := map[string]int{}
+	for i := 0; counts["case_study"] < 60 || counts["data_point"] < 60; i++ {
+		assigned, err := exec[map[string]any](t, s, "sdr", c, Command{Key: fmt.Sprintf("assign-%d", i), Operation: "assign_variant", Assign: &AssignInput{ExperimentID: x.ID, Recipient: fmt.Sprintf("p%d@x.test", i)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		variant := assigned["variant"].(string)
+		if counts[variant] >= 60 {
+			continue
+		}
+		counts[variant]++
+		kind := ""
+		if variant == "data_point" && counts[variant]%2 == 0 || variant == "case_study" && counts[variant]%10 == 0 {
 			kind = "reply"
 		}
 		hook := map[string]string{"case_study": "case", "data_point": "data"}[variant]
