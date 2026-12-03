@@ -14,7 +14,9 @@ what works, with sample sizes and 95% intervals.
             "exempt_replied_within_hours": 48}
 ```
 
-Checked when an action is planned and again at `dispatch`, in the recipient's time zone
+Permanent opt-out/takeover protections apply to every plan and dispatch, including
+meetings. Time windows and caps are checked for immediate plans and again at
+`dispatch`. Scheduling future work defers time-dependent checks until dispatch, in the recipient's time zone
 (`plan.recipient_timezone` or `contact.timezone`). A refusal returns `contact_rule`
 with the reason: schedule the action instead of retrying. Spacing rules do not apply
 while a recipient is in an active reply thread (`exempt_replied_within_hours`).
@@ -23,7 +25,9 @@ Always on, even without `contact`:
 
 - **Opt-out** — `crm_contacts op=optout` or a response of kind `optout`. Blocks every
   agent and channel, cancels pending actions to that recipient. Emails and phones are
-  matched in any format; only a SHA-256 of the normalized address is stored.
+  normalized before matching; a suppression hash is stored instead of the address.
+  Separate addresses for the same person are not automatically linked. Reasons and
+  source references are stored too: keep personal details out of reason text.
 - **Human takeover** — `crm_contacts op=takeover {opportunity_id, person}`. No agent
   may plan or send on that opportunity until `release: true`.
 
@@ -47,7 +51,7 @@ days) or `ok`. Contact only `ok` rows; hand open opportunities to their owner.
 4. **A/B tests**: `op=experiment` defines 2–4 variants and a metric; `op=assign` gives
    each recipient a random, sticky variant chosen by the CRM (the agent cannot pick);
    plan with the returned tags. `op=experiments` reports per variant with p-values
-   (Bonferroni-corrected) and decides `winner`, `no_difference` or `collecting`;
+   (pairwise Bonferroni-corrected); a winner must outperform every alternative. It reports `winner`, `no_difference` or `collecting`;
    `op=decide` closes it.
 5. **Ideal customer profile**: set `learning.icp_attributes` (opportunity field keys or
    entity metadata, e.g. `segment`, `size`, `region`, `role`). `op=icp` compares win

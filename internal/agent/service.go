@@ -439,7 +439,7 @@ func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessa
 }
 
 // Tools whose successful calls disclose records; every refusal is audited too.
-var auditedReads = map[string]bool{"crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true, "crm_actions": true, "crm_tasks": true, "crm_signals": true}
+var auditedReads = map[string]bool{"crm_learning": true, "crm_contacts": true, "crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true, "crm_actions": true, "crm_tasks": true, "crm_signals": true}
 
 func (s Service) audit(name string, raw json.RawMessage, r Result) {
 	if s.Store == nil || s.Store.DB == nil {

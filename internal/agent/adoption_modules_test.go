@@ -24,7 +24,7 @@ func TestModulesDisableWorkerSideEffectsAndDiscovery(t *testing.T) {
 	if e = json.Unmarshal(result.Value, &action); e != nil {
 		t.Fatal(e)
 	}
-	s.Brain.Modules = map[string]bool{"outbound": false, "intelligence": false, "tasks": false, "backups": false, "reports": false}
+	s.Brain.Modules = map[string]bool{"outbound": false, "intelligence": false, "tasks": false, "backups": false, "reports": false, "learning": false}
 	// Invalid backup configuration would fail if the disabled module ran.
 	s.Brain.Backup = &crm.BackupPolicy{IntervalHours: 1}
 	if r := s.Cycle(CycleInput{}); !r.OK {
