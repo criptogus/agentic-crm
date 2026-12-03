@@ -86,6 +86,12 @@ its heartbeat.
 | `crm_events` | Cursor-based audit & instant pub/sub event wait (`timeout_seconds` up to 30s) |
 | `crm_backups` | Encrypted `age` backup `status`, `run` or `record_upload` verification |
 
+## Agent templates
+
+Use the [skill kit](skills/README.md), [company playbook templates](playbooks/README.md),
+[workflow patterns](playbooks/WORKFLOWS.md) and [guardrail scenarios](playbooks/GUARDRAIL-SCENARIOS.md)
+to tailor qualification, follow-through, analytics and handoffs to your agents.
+
 ## Verify and contribute
 
 ```sh

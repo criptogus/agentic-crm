@@ -35,8 +35,8 @@ Work through the steps in order. Do not skip to writing messages.
 
 ### 1. Discover (evidence first)
 
-Gather from the brain, recorded sources (`crm_list_sources`), won/lost opportunities
-(`crm_list_opportunities`), commitments and `crm_fulfillment`:
+Gather from the brain, recorded sources (`crm_sources` (`op: "list"`)), won/lost opportunities
+(`crm_list_opportunities`), commitments and `crm_reports` (`kind: "fulfillment"`):
 
 - what the company sells, to whom, at what price range and sales cycle;
 - the last wins and losses and the stated reasons (quote them; do not invent);
@@ -51,8 +51,7 @@ answer, in one batch of at most 7 questions, each with a suggested default.
 
 Fill `PLAYBOOK.md`. Rules:
 
-- Map the company's stages onto the CRM stages (`lead`, `qualified`, `proposal`,
-  `won`, `lost`) with **observable entry and exit criteria**, not feelings.
+- Read `crm://schema` and map the company's stages onto its configured pipeline with **observable entry and exit criteria**, not feelings.
 - Every play has a trigger, an owner role, the action, the channel, the timing and a
   stop condition. A play with no stop condition is a spam loop: rejected.
 - Define handoffs as owner changes (e.g. SDR → sales when the exit criteria of
@@ -69,7 +68,7 @@ not aspirational ("be careful with pricing"). Separate:
 
 - **Never**: the agent refuses and reports.
 - **Needs approval**: the agent prepares the action and routes it through
-  `plan_action`; list which channels the owner should keep out of `auto_approve`.
+  `crm_actions` (`op: "plan"`); list which channels the owner should keep out of `auto_approve`.
 - **Stop and escalate**: situations where the agent stops working the opportunity
   and asks a human (legal threat, complaint, opt-out, sensitive personal data, a
   request outside the offer).
@@ -85,7 +84,7 @@ used with customers. Voice never overrides a guardrail.
 
 Run the checklist at the end of each template. Then dry-run the playbook against
 3 real or synthetic opportunities: write the messages you would plan, without
-`begin_dispatch`. Check each against guardrails and voice. Fix and repeat.
+`crm_actions` (`op: "dispatch"`). Check each against guardrails and voice. Fix and repeat.
 
 ### 6. Owner approval and publication
 
@@ -96,7 +95,7 @@ owner approval; record `owner_approved_at` and bump `version`. Until then
 
 ### 7. Operate and evolve
 
-- Review weekly with `crm_fulfillment`, `crm_analytics` and lost-opportunity reasons.
+- Review weekly with `crm_reports` (`kind: "fulfillment"`), `crm_reports` (`kind: "analytics"`) and lost-opportunity reasons.
 - Change one variable at a time; log the change in the playbook's `CHANGELOG` section
   with the evidence that motivated it and the metric expected to move.
 - A guardrail is never relaxed by an agent. Only the owner may relax one, in writing.
