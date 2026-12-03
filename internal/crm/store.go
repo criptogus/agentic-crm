@@ -295,7 +295,7 @@ func migrate(db *sql.DB) error {
 	if e = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); e != nil {
 		return e
 	}
-	if version > 7 {
+	if version > 8 {
 		return fmt.Errorf("unsupported database schema %d", version)
 	}
 	_, e = conn.ExecContext(context.Background(), `
@@ -322,7 +322,9 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS webhook_cursors(url TEXT PRIMARY KEY,after INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS owner_history(id INTEGER PRIMARY KEY,deal_id TEXT NOT NULL,from_owner TEXT NOT NULL,to_owner TEXT NOT NULL,actor TEXT NOT NULL,at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS owner_history_deal ON owner_history(deal_id,id);
- PRAGMA user_version=7;`)
+ CREATE TABLE IF NOT EXISTS backups(file TEXT PRIMARY KEY,created TEXT NOT NULL,bytes INTEGER NOT NULL,sha256 TEXT NOT NULL,rotated INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS backup_uploads(id INTEGER PRIMARY KEY,file TEXT NOT NULL,destination TEXT NOT NULL,payload BLOB NOT NULL);
+ PRAGMA user_version=8;`)
 	if e != nil {
 		return e
 	}

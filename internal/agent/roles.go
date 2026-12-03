@@ -28,13 +28,13 @@ var Roles = map[string]Role{
 		Allow:       with("opportunities:write", "sources:write", "commitments:write", "intelligence:write", "drafts:read", "drafts:write", "tasks:write", "jobs:read", "jobs:write", "actions:plan", "actions:dispatch", "analytics:read", "automation:write"),
 		Description: "Owns opportunities from qualified onward, records meetings, follows through on commitments with receipts."},
 	"crm_manager": {Name: "crm_manager", Purpose: "Keep the pipeline healthy and accountable",
-		Allow:       with("opportunities:write", "opportunities:manage", "commitments:write", "intelligence:write", "drafts:read", "drafts:write", "tasks:write", "jobs:read", "jobs:write", "jobs:work", "analytics:read", "audit:read", "automation:write"),
+		Allow:       with("opportunities:write", "opportunities:manage", "commitments:write", "intelligence:write", "drafts:read", "drafts:write", "tasks:write", "jobs:read", "jobs:write", "jobs:work", "analytics:read", "audit:read", "automation:write", "backups:read", "backups:write", "backups:run"),
 		Description: "Reassigns owners, resolves stale commitments, reviews fulfillment and audit. Does not send messages."},
 	"approver": {Name: "approver", Purpose: "Approve or reject outbound actions for the workspace owner",
 		Allow:       []string{"actions:read", "approvals:grant", "opportunities:read", "commitments:read", "health:read"},
 		Description: "Held by a deterministic relay of the owner's decision (e.g. a WhatsApp yes/no handler), never by a reasoning agent that also plans actions."},
 	"worker": {Name: "worker", Purpose: "Background monitor and local draft worker",
-		Allow:       []string{"automation:write", "opportunities:read", "jobs:work", "tasks:read", "drafts:write", "health:read"},
+		Allow:       []string{"automation:write", "opportunities:read", "jobs:work", "tasks:read", "drafts:write", "health:read", "backups:run"},
 		Description: "Runs `crm work`; no reasoning, no sending."},
 }
 

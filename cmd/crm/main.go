@@ -27,9 +27,12 @@ func main() {
 }
 func run() error {
 	if len(os.Args) < 2 {
-		return fmt.Errorf("usage: crm init|mcp|call|work|serve|doctor|search|export --workspace DIR [--config FILE] [--query TEXT] [--port 7331]")
+		return fmt.Errorf("usage: crm init|mcp|call|work|serve|doctor|search|export|backup-keygen|backup|verify-backup|restore --workspace DIR [--config FILE] [--query TEXT] [--port 7331]")
 	}
 	cmd := os.Args[1]
+	if cmd == "backup-keygen" || cmd == "backup" || cmd == "verify-backup" || cmd == "restore" {
+		return ownerBackup(cmd, os.Args[2:])
+	}
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	dir := f.String("workspace", "data", "private CRM workspace")
 	cfg := f.String("config", "", "brain config; defaults to workspace/config.json")
@@ -118,6 +121,11 @@ func run() error {
 		svc := agent.Service{Store: s, Brain: c, Principal: principal}
 		for {
 			result := svc.Cycle(agent.CycleInput{MaxJobs: *maxJobs})
+			if m, err := crm.DueBackup(s, c, time.Now().UTC()); err != nil {
+				fmt.Fprintln(os.Stderr, "backup:", err)
+			} else if m != nil {
+				fmt.Fprintln(os.Stderr, "backup created:", m.File)
+			}
 			if len(c.Webhooks) > 0 {
 				if _, err := s.DeliverWebhooks(c, &http.Client{Timeout: 5 * time.Second}); err != nil {
 					fmt.Fprintln(os.Stderr, "webhook delivery:", err)
@@ -175,4 +183,64 @@ func run() error {
 	default:
 		return fmt.Errorf("unknown command %q", cmd)
 	}
+}
+
+// ownerBackup runs owner-only backup commands as the OS owner, outside agent tokens.
+func ownerBackup(cmd string, args []string) error {
+	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	dir := f.String("workspace", "data", "CRM workspace (backup) or new empty target (restore)")
+	from := f.String("from", "", "sealed .tar.gz.age file (verify-backup, restore)")
+	identity := f.String("identity", "", "file holding the owner's age private key (verify-backup, restore)")
+	out := f.String("out", "", "write the private key to this new file (backup-keygen)")
+	if e := f.Parse(args); e != nil {
+		return e
+	}
+	encode := func(v any) error { enc := json.NewEncoder(os.Stdout); enc.SetIndent("", "  "); return enc.Encode(v) }
+	switch cmd {
+	case "backup-keygen":
+		if *out == "" {
+			return fmt.Errorf("--out FILE required; store it outside this machine (password manager or offline)")
+		}
+		id, recipient, e := crm.Keygen()
+		if e != nil {
+			return e
+		}
+		file, e := os.OpenFile(*out, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if e != nil {
+			return e
+		}
+		fmt.Fprintf(file, "# agentic-crm backup key, created %s\n# public key: %s\n%s\n", time.Now().UTC().Format(time.RFC3339), recipient, id)
+		if e = file.Close(); e != nil {
+			return e
+		}
+		return encode(map[string]string{"recipient": recipient, "private_key_file": *out, "next": "Put the recipient in config.json backup.recipients. Move the private key file off this machine; without it backups cannot be restored."})
+	case "backup":
+		c, e := crm.LoadConfig(filepath.Join(*dir, "config.json"))
+		if e != nil {
+			return e
+		}
+		s, e := crm.Open(filepath.Join(*dir, "crm.db"))
+		if e != nil {
+			return e
+		}
+		defer s.DB.Close()
+		m, e := crm.Backup(s, c, time.Now().UTC())
+		if e != nil {
+			return e
+		}
+		return encode(m)
+	case "verify-backup":
+		v, e := crm.VerifyBackup(*from, *identity)
+		if e != nil {
+			return e
+		}
+		return encode(v)
+	case "restore":
+		v, e := crm.Restore(*from, *identity, *dir)
+		if e != nil {
+			return e
+		}
+		return encode(v)
+	}
+	return nil
 }

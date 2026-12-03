@@ -107,3 +107,9 @@ outside your visibility, not that it was deleted. Record one-to-one conversation
 with visibility private when the person asked for confidentiality; the commitments
 you extract still follow the opportunity. Hand off by setting the owner to the
 receiving agent (crm_directory lists them) and say why in next_action.
+
+## Backups
+
+If your role includes backups:read, follow skills/backup-operator/SKILL.md once a
+day: confirm a recent backup exists and that every sealed file reached the storage
+the owner chose. You never handle the private key or restore.

@@ -33,6 +33,15 @@ promises in them are tracked by the team; handoffs between people are recorded; 
 scoreboards show pipeline and follow-through per person and team.
 [People, teams and visibility](docs/PEOPLE-AND-TEAMS.md).
 
+## Encrypted backups to the customer's own storage
+
+`crm backup-keygen` gives the owner an age key pair; the CRM seals consistent
+snapshots to the public key, rotates them and leaves them in a folder that the
+customer's Dropbox, OneDrive or Google Drive can sync, or that a GrokBot agent
+uploads and verifies with the [backup-operator skill](skills/backup-operator/SKILL.md).
+`crm verify-backup` and `crm restore` need the owner's private key.
+[Backups](docs/BACKUPS.md).
+
 ## Company playbooks, guardrails and voice
 
 Any agent can author a company's playbook, guardrails and tone of voice with the
@@ -104,6 +113,7 @@ installation still require validation; MCP protocol tests are not proof of that.
 | `crm_fulfillment` | On-time rate, overdue promises, unknown outcomes, pending approvals |
 | `crm_roles` / `crm_whoami` | Multi-agent role presets and the caller's effective scopes |
 | `crm_directory` / `crm_scoreboard` | Agents with their person and team; pipeline and follow-through per agent, person or team |
+| `crm_backup_status` / `crm_run_backup` | Encrypted local backups, manifests and which still need uploading |
 | `crm_schema` | Owner-configured pipelines, stages (open/won/lost) and typed custom fields |
 | `crm_wait_events` | Wait up to 30 s for new events (handoffs, plans, outcomes) instead of polling |
 | `crm_timeline` | One chronological history per opportunity or account |
@@ -191,6 +201,6 @@ fixtures. [Verification skill](skills/verify-crm/SKILL.md).
 [PRD](docs/PRD.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 Export via `crm export --workspace data` includes CRM records, not brain files.
-For a backup, stop all writers and copy the entire workspace; restore is manual.
+For encrypted, rotated backups and restore, see [Backups](docs/BACKUPS.md).
 
 [Intelligence, proactivity and analytics](docs/INTELLIGENCE-AND-ANALYTICS.md) · [GrokBot handoff](GROKBOT.md)

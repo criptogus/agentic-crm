@@ -25,12 +25,14 @@ type Config struct {
 	Execution   ExecutionPolicy `json:"execution,omitempty"`
 	Schema      *Schema         `json:"schema,omitempty"`
 	Webhooks    []Webhook       `json:"webhooks,omitempty"`
-	Tasks       TaskProvider    `json:"tasks,omitempty"`
-	RequireType bool            `json:"require_type"`
-	Mode        string          `json:"mode"`
-	Root        string          `json:"root"`
-	Namespace   string          `json:"namespace"`
-	Mappings    []Mapping       `json:"mappings"`
+	Backup      *BackupPolicy   `json:"backup,omitempty"`
+	dir         string
+	Tasks       TaskProvider `json:"tasks,omitempty"`
+	RequireType bool         `json:"require_type"`
+	Mode        string       `json:"mode"`
+	Root        string       `json:"root"`
+	Namespace   string       `json:"namespace"`
+	Mappings    []Mapping    `json:"mappings"`
 }
 type Entity struct {
 	ID       string         `json:"id"`
@@ -100,6 +102,10 @@ func LoadConfig(path string) (Config, error) {
 		return c, e
 	}
 	if e = validateWebhooks(c.Webhooks); e != nil {
+		return c, e
+	}
+	c.dir = filepath.Dir(path)
+	if e = validateBackup(c.Backup, c.dir); e != nil {
 		return c, e
 	}
 	return c, nil
@@ -262,3 +268,6 @@ func CreateEntity(c Config, kind, name string) (Entity, error) {
 	}
 	return Entity{c.Namespace + ":" + id, kind, name, path, digest(content), fmt.Sprintf("# %s", name), meta}, nil
 }
+
+// Workspace is the folder that holds config.json (and normally crm.db).
+func (c Config) Workspace() string { return c.dir }

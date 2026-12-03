@@ -1,4 +1,4 @@
-# Implementation status — alpha 0.8
+# Implementation status — alpha 0.9
 
 Primary client: AI agents. Product language: English. Optional browser console:
 inspection/debugging, not a prerequisite for operation.
@@ -47,11 +47,18 @@ and shared sources; recorded owner changes shown as handoffs; scoreboards per ag
 person or team; crm_directory; bootstrap person/team; schema v7. Event metadata and
 brain entities are not visibility-filtered.
 
+Alpha 0.9: consistent snapshot backups (VACUUM INTO) with config, policy and native
+brain, encrypted with age to owner public keys; checksummed manifests; daily, weekly
+and monthly rotation; worker schedule; verify and restore into a new workspace with
+integrity check; backup status and host-reported upload receipts checked by size and
+SHA-256; backup-operator skill for Dropbox, OneDrive and Google Drive. The CRM never
+uploads; schema v8.
+
 Not implemented: forecasting; custom objects beyond opportunity fields; account hierarchy; record merge workflow; import from other CRMs; hosted GrokBot installation; provider-side receipt verification (receipts are host-reported); approval relay implementation (owner-side, outside the CRM); external brain writer; direct ops_store/vault_tasks
 adapter; source indexing; outbound executor; native-file idempotency;
 per-record authorization; model-vendor invocation inside the CRM (reasoning belongs
 to the host; evidence-backed extraction assessments are supported);
-restore/import; remote authentication; multi-tenant isolation.
+import; remote authentication; multi-tenant isolation.
 
 The capability boundary currently denies external writes and all sends. Supported
 local operations are headless; no human approval or UI interaction is needed.

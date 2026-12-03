@@ -24,7 +24,7 @@ type Policy struct {
 	Principals []Principal `json:"principals"`
 }
 
-var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true, "tasks:read": true, "tasks:write": true, "jobs:read": true, "jobs:write": true, "jobs:work": true, "intelligence:read": true, "intelligence:write": true, "analytics:read": true, "automation:write": true, "signals:read": true, "health:read": true, "sources:read": true, "sources:write": true, "commitments:read": true, "commitments:write": true, "actions:read": true, "actions:plan": true, "actions:dispatch": true, "approvals:grant": true, "opportunities:manage": true, "events:read": true}
+var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true, "tasks:read": true, "tasks:write": true, "jobs:read": true, "jobs:write": true, "jobs:work": true, "intelligence:read": true, "intelligence:write": true, "analytics:read": true, "automation:write": true, "signals:read": true, "health:read": true, "sources:read": true, "sources:write": true, "commitments:read": true, "commitments:write": true, "actions:read": true, "actions:plan": true, "actions:dispatch": true, "approvals:grant": true, "opportunities:manage": true, "events:read": true, "backups:read": true, "backups:write": true, "backups:run": true}
 
 func LoadPolicy(path string) (*Policy, error) {
 	raw, e := os.ReadFile(path)
@@ -134,6 +134,10 @@ func toolScope(name string) string {
 		return "actions:read"
 	case "crm_fulfillment":
 		return "commitments:read"
+	case "crm_backup_status":
+		return "backups:read"
+	case "crm_run_backup":
+		return "backups:run"
 	case "crm_directory":
 		return "health:read"
 	case "crm_scoreboard":
@@ -174,12 +178,13 @@ var CommandScopes = map[string][]string{
 	"save_task": {"tasks:write"}, "schedule_job": {"jobs:write", "tasks:read", "drafts:write"},
 	"claim_job": {"jobs:work", "tasks:read"}, "finish_job": {"jobs:work", "tasks:read", "drafts:write"},
 	"retry_job": {"jobs:work"}, "cancel_job": {"jobs:write", "jobs:read"},
-	"record_source":      {"sources:write"},
-	"save_commitments":   {"commitments:write", "sources:read", "opportunities:read"},
-	"resolve_commitment": {"commitments:write"},
-	"plan_action":        {"actions:plan", "opportunities:read"},
-	"grant_approval":     {"approvals:grant", "actions:read"},
-	"begin_dispatch":     {"actions:dispatch"},
-	"record_outcome":     {"actions:dispatch"},
+	"record_source":        {"sources:write"},
+	"save_commitments":     {"commitments:write", "sources:read", "opportunities:read"},
+	"resolve_commitment":   {"commitments:write"},
+	"plan_action":          {"actions:plan", "opportunities:read"},
+	"grant_approval":       {"approvals:grant", "actions:read"},
+	"begin_dispatch":       {"actions:dispatch"},
+	"record_outcome":       {"actions:dispatch"},
+	"record_backup_upload": {"backups:write", "backups:read"},
 }
-var CommandNames = []string{"save_opportunity", "create_draft", "save_task", "schedule_job", "claim_job", "finish_job", "retry_job", "cancel_job", "reserve_reasoning", "save_insight", "monitor", "ack_signal", "record_source", "save_commitments", "resolve_commitment", "plan_action", "grant_approval", "begin_dispatch", "record_outcome"}
+var CommandNames = []string{"save_opportunity", "create_draft", "save_task", "schedule_job", "claim_job", "finish_job", "retry_job", "cancel_job", "reserve_reasoning", "save_insight", "monitor", "ack_signal", "record_source", "save_commitments", "resolve_commitment", "plan_action", "grant_approval", "begin_dispatch", "record_outcome", "record_backup_upload"}
