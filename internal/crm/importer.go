@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -23,9 +24,10 @@ import (
 )
 
 type ImportSource struct {
-	Kind     string `json:"kind" jsonschema:"markdown or csv"`
-	Path     string `json:"path"`
-	IDColumn string `json:"id_column,omitempty" jsonschema:"CSV column with a stable ID; row numbers are used otherwise"`
+	Namespace string `json:"namespace,omitempty" jsonschema:"Stable source identity; defaults to its canonical absolute path"`
+	Kind      string `json:"kind" jsonschema:"markdown or csv"`
+	Path      string `json:"path"`
+	IDColumn  string `json:"id_column,omitempty" jsonschema:"CSV column with a stable ID; row numbers are used otherwise"`
 }
 
 type ImportPlan struct {
@@ -52,7 +54,44 @@ type record struct {
 	Values map[string]any
 }
 
+// Reference namespaces prevent identical row IDs or relative paths in different
+// sources from silently merging. Explicit namespaces survive source relocation.
+func (src ImportSource) referencePrefix() (string, error) {
+	identity := strings.TrimSpace(src.Namespace)
+	if identity == "" {
+		absolute, err := filepath.Abs(src.Path)
+		if err != nil {
+			return "", err
+		}
+		canonical, err := filepath.EvalSymlinks(absolute)
+		if err != nil {
+			return "", err
+		}
+		identity = canonical
+	}
+	kind := src.Kind
+	if kind == "markdown" {
+		kind = "md"
+	}
+	return kind + ":" + digest(identity)[:24] + ":", nil
+}
+
+func uniqueRecords(records []record) error {
+	seen := map[string]bool{}
+	for _, record := range records {
+		if seen[record.Ref] {
+			return fmt.Errorf("duplicate source identity %s", record.Ref)
+		}
+		seen[record.Ref] = true
+	}
+	return nil
+}
+
 func readRecords(src ImportSource) ([]record, error) {
+	prefix, err := src.referencePrefix()
+	if err != nil {
+		return nil, err
+	}
 	switch src.Kind {
 	case "markdown":
 		out := []record{}
@@ -62,7 +101,10 @@ func readRecords(src ImportSource) ([]record, error) {
 		}
 		defer root.Close()
 		e = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.Type()&os.ModeSymlink != 0 {
+			if err != nil {
+				return err
+			}
+			if d.Type()&os.ModeSymlink != 0 {
 				return nil
 			}
 			if d.IsDir() {
@@ -75,8 +117,11 @@ func readRecords(src ImportSource) ([]record, error) {
 				return nil
 			}
 			b, err := root.ReadFile(p)
-			if err != nil || len(b) > 1<<20 {
-				return nil
+			if err != nil {
+				return err
+			}
+			if len(b) > 1<<20 {
+				return fmt.Errorf("%s: note exceeds 1 MiB", p)
 			}
 			s := strings.ReplaceAll(string(b), "\r\n", "\n")
 			if !strings.HasPrefix(s, "---\n") {
@@ -84,13 +129,19 @@ func readRecords(src ImportSource) ([]record, error) {
 			}
 			parts := strings.SplitN(s[4:], "\n---", 2)
 			meta := map[string]any{}
-			if len(parts) != 2 || yaml.Unmarshal([]byte(parts[0]), &meta) != nil {
-				return nil
+			if len(parts) != 2 {
+				return fmt.Errorf("%s: unterminated frontmatter", p)
 			}
-			out = append(out, record{Ref: "md:" + filepath.ToSlash(p), Values: meta})
+			if err := yaml.Unmarshal([]byte(parts[0]), &meta); err != nil {
+				return fmt.Errorf("%s: %w", p, err)
+			}
+			out = append(out, record{Ref: prefix + filepath.ToSlash(p), Values: meta})
 			return nil
 		})
-		return out, e
+		if e != nil {
+			return nil, e
+		}
+		return out, uniqueRecords(out)
 	case "csv":
 		f, e := os.Open(src.Path)
 		if e != nil {
@@ -107,6 +158,17 @@ func readRecords(src ImportSource) ([]record, error) {
 			return nil, errors.New("empty csv")
 		}
 		head := rows[0]
+		columns := map[string]bool{}
+		for _, h := range head {
+			h = strings.TrimSpace(h)
+			if h == "" || columns[h] {
+				return nil, errors.New("CSV headers must be nonempty and unique")
+			}
+			columns[h] = true
+		}
+		if src.IDColumn != "" && !columns[src.IDColumn] {
+			return nil, errors.New("CSV ID column does not exist")
+		}
 		out := []record{}
 		for i, row := range rows[1:] {
 			v := map[string]any{}
@@ -115,17 +177,17 @@ func readRecords(src ImportSource) ([]record, error) {
 					v[strings.TrimSpace(h)] = strings.TrimSpace(row[j])
 				}
 			}
-			ref := fmt.Sprintf("csv:row:%d", i+2)
+			ref := fmt.Sprintf("%srow:%d", prefix, i+2)
 			if src.IDColumn != "" {
 				id, _ := v[src.IDColumn].(string)
 				if id == "" {
-					continue
+					return nil, fmt.Errorf("CSV row %d has no stable ID", i+2)
 				}
-				ref = "csv:" + id
+				ref = prefix + id
 			}
 			out = append(out, record{Ref: ref, Values: v})
 		}
-		return out, nil
+		return out, uniqueRecords(out)
 	}
 	return nil, errors.New("source kind must be markdown or csv")
 }
@@ -400,7 +462,11 @@ func (p ImportPlan) toDeal(c Config, r record) (Deal, error) {
 			if scale == 0 {
 				scale = 100
 			}
-			d.Amount = int64(math.Round(f * float64(scale)))
+			minor := math.Round(f * float64(scale))
+			if scale < 0 || math.IsInf(minor, 0) || minor >= float64(math.MaxInt64) {
+				return d, errors.New("amount exceeds supported minor units")
+			}
+			d.Amount = int64(minor)
 		}
 	}
 	if p.OwnerField != "" {
@@ -412,9 +478,11 @@ func (p ImportPlan) toDeal(c Config, r record) (Deal, error) {
 	}
 	if p.DueField != "" {
 		if v := str(r.Values[p.DueField]); v != "" {
-			if day, ok := parseDate(v); ok {
-				d.Due = day
+			day, ok := parseDate(v)
+			if !ok {
+				return d, fmt.Errorf("due %q is not a date", v)
 			}
+			d.Due = day
 		}
 	}
 	if p.NextActionField != "" {
@@ -454,7 +522,14 @@ func (p ImportPlan) toDeal(c Config, r record) (Deal, error) {
 			d.Fields[key] = day
 		case "boolean":
 			l := strings.ToLower(v)
-			d.Fields[key] = l == "true" || l == "sim" || l == "yes"
+			switch l {
+			case "true", "sim", "yes":
+				d.Fields[key] = true
+			case "false", "não", "nao", "no":
+				d.Fields[key] = false
+			default:
+				return d, fmt.Errorf("field %s is not a boolean", key)
+			}
 		default:
 			if len(v) > 2000 {
 				v = v[:2000]
@@ -495,6 +570,9 @@ func byExternalRef(s *Store) (map[string]Deal, error) {
 	out := map[string]Deal{}
 	for _, d := range all {
 		if d.ExternalRef != "" {
+			if _, exists := out[d.ExternalRef]; exists {
+				return nil, fmt.Errorf("duplicate CRM external_ref %s", d.ExternalRef)
+			}
 			out[d.ExternalRef] = d
 		}
 	}
@@ -518,6 +596,9 @@ func Import(s *Store, c Config, p ImportPlan, apply bool) (ImportReport, error) 
 		return r, e
 	}
 	r.Records = len(recs)
+	if len(recs) == 0 {
+		return r, errors.New("no records found; nothing imported")
+	}
 	for _, rec := range recs {
 		d, err := p.toDeal(c, rec)
 		if err != nil {
@@ -530,7 +611,14 @@ func Import(s *Store, c Config, p ImportPlan, apply bool) (ImportReport, error) 
 		old, found := existing[rec.Ref]
 		if found {
 			merged := old
-			merged.Title, merged.Pipeline, merged.Stage, merged.Amount, merged.Currency = d.Title, d.Pipeline, d.Stage, d.Amount, d.Currency
+			merged.Fields = maps.Clone(old.Fields)
+			merged.Title, merged.Pipeline, merged.Stage = d.Title, d.Pipeline, d.Stage
+			if p.AmountField != "" {
+				merged.Amount = d.Amount
+			}
+			if p.CurrencyField != "" || p.DefaultCurrency != "" {
+				merged.Currency = d.Currency
+			}
 			if p.OwnerField != "" {
 				merged.Owner = d.Owner
 			}
@@ -564,8 +652,16 @@ func Import(s *Store, c Config, p ImportPlan, apply bool) (ImportReport, error) 
 		if !apply {
 			continue
 		}
-		key := "import:" + digest(rec.Ref + "\x00" + comparable(d))[:40]
-		if _, err = s.Execute("import", c, Command{Key: key, Operation: "save_opportunity", Opportunity: &d}); err != nil {
+		key := "import:" + digest(fmt.Sprintf("%s\x00%s\x00%d\x00%s", rec.Ref, d.ID, d.Version, comparable(d)))[:40]
+		result, saveErr := s.Execute("import", c, Command{Key: key, Operation: "save_opportunity", Opportunity: &d})
+		err = saveErr
+		if err == nil {
+			var saved Deal
+			if err = json.Unmarshal(result.Value, &saved); err == nil {
+				existing[rec.Ref] = saved
+			}
+		}
+		if err != nil {
 			r.Failed++
 			if found {
 				r.Update--
@@ -610,11 +706,13 @@ func Shadow(s *Store, c Config, p ImportPlan) (ShadowReport, error) {
 		return rep, e
 	}
 	seen := map[string]bool{}
-	prefix := map[string]bool{}
+	prefix, err := p.Source.referencePrefix()
+	if err != nil {
+		return rep, err
+	}
 	for _, rec := range recs {
 		rep.Records++
 		seen[rec.Ref] = true
-		prefix[strings.SplitN(rec.Ref, ":", 2)[0]] = true
 		d, err := p.toDeal(c, rec)
 		old, found := existing[rec.Ref]
 		if !found {
@@ -633,7 +731,13 @@ func Shadow(s *Store, c Config, p ImportPlan) (ShadowReport, error) {
 			}
 			cmp("title", d.Title, old.Title)
 			cmp("stage", d.Stage, old.Stage)
-			cmp("amount_minor", d.Amount, old.Amount)
+			cmp("pipeline", pipelineOf(d), pipelineOf(old))
+			if p.NextActionField != "" {
+				cmp("next_action", d.NextAction, old.NextAction)
+			}
+			if p.AmountField != "" {
+				cmp("amount_minor", d.Amount, old.Amount)
+			}
 			cmp("currency", d.Currency, old.Currency)
 			if p.OwnerField != "" {
 				cmp("owner", d.Owner, old.Owner)
@@ -653,7 +757,7 @@ func Shadow(s *Store, c Config, p ImportPlan) (ShadowReport, error) {
 		}
 	}
 	for ref, d := range existing {
-		if !seen[ref] && prefix[strings.SplitN(ref, ":", 2)[0]] {
+		if !seen[ref] && strings.HasPrefix(ref, prefix) {
 			rep.Divergent++
 			rep.Items = append(rep.Items, Divergence{Ref: ref, OpportunityID: d.ID, Kind: "missing_in_source"})
 		}

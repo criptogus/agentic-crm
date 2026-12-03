@@ -54,3 +54,8 @@ status and upload receipts, restore roundtrip, wrong keys, tampering and absent
 manifests. Preserve unique concurrent publications, safe manifest rotation paths,
 worker backup scope denial/approval, denied-cycle isolation and nonzero backup
 failure exits. Use disposable synthetic workspaces and keep owner keys private.
+
+Privacy changes must run scripts/e2e_privacy.py through the batch verifier. Cover
+projected fields and hidden events for all-opportunity callers, per-record audit,
+owner export/confirmed erase of blocked archived notes, and remote CLI/MCP over
+authenticated HTTP. Keep OS isolation and live data-erasure claims separate.

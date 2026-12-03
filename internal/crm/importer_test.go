@@ -75,11 +75,12 @@ func TestSuggestImportShadowAndIdempotentUpsert(t *testing.T) {
 	for _, d := range deals {
 		byRef[d.ExternalRef] = d
 	}
-	a := byRef["md:a.md"]
+	prefix, _ := plan.Source.referencePrefix()
+	a := byRef[prefix+"a.md"]
 	if a.Amount != 4500000 || a.Currency != "BRL" || a.Due != "2026-12-10" || a.Category != "open" || a.Fields["segmento"] != "varejo" {
 		t.Fatal(a)
 	}
-	if byRef["md:b.md"].Category != "won" {
+	if byRef[prefix+"b.md"].Category != "won" {
 		t.Fatal("won stage not mapped")
 	}
 	if r2, _ := Import(s, c, plan, true); r2.Unchanged != 4 || r2.Create+r2.Update != 0 {
@@ -96,7 +97,7 @@ func TestSuggestImportShadowAndIdempotentUpsert(t *testing.T) {
 	for _, it := range sh.Items {
 		kinds[it.Ref] = it.Kind
 	}
-	if kinds["md:d.md"] != "differs" || kinds["md:c.md"] != "missing_in_source" || sh.DivergenceRate != 0.5 {
+	if kinds[prefix+"d.md"] != "differs" || kinds[prefix+"c.md"] != "missing_in_source" || sh.DivergenceRate != 0.5 {
 		t.Fatal(sh)
 	}
 	if r3, _ := Import(s, c, plan, true); r3.Update != 1 {
@@ -112,7 +113,8 @@ func TestSuggestImportCSVAndAssignIDs(t *testing.T) {
 		t.Fatal(plan, e)
 	}
 	recs, _ := readRecords(plan.Source)
-	if recs[0].Ref != "csv:1" {
+	prefix, _ := plan.Source.referencePrefix()
+	if recs[0].Ref != prefix+"1" {
 		t.Fatal(recs[0].Ref)
 	}
 	ws := t.TempDir()

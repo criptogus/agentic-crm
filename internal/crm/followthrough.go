@@ -47,6 +47,9 @@ var Channels = map[string]bool{
 }
 
 func (c Config) needsApproval(channel string) bool {
+	if c.Execution.RequireExternalAuthority {
+		return true
+	}
 	for _, v := range c.Execution.AutoApprove {
 		if v == "*" || v == channel {
 			return false
@@ -893,6 +896,20 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 	if a.NeedsApproval || c.needsApproval(a.Input.Channel) {
 		expires, err := time.Parse(time.RFC3339Nano, a.ApprovalBy)
 		if a.Approval == nil || a.Approval.Decision != "approve" || err != nil || !now.Before(expires) {
+			return r, ErrApproval
+		}
+	}
+	if c.Execution.RequireExternalAuthority {
+		if a.Approval == nil || strings.TrimSpace(a.Approval.AuthorityRef) == "" {
+			return r, ErrApproval
+		}
+		allowed := false
+		for _, authority := range c.Execution.ExternalAuthorities {
+			if authority == a.Approval.Authority {
+				allowed = true
+			}
+		}
+		if !allowed {
 			return r, ErrApproval
 		}
 	}
