@@ -8,24 +8,34 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	_ "modernc.org/sqlite"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
+
+	_ "modernc.org/sqlite"
 )
+
+const SchemaVersion = 9
 
 var ErrConflict = errors.New("conflict: record changed; reload before retrying")
 
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB      *sql.DB
+	mu      sync.Mutex
+	waiters []chan struct{}
+}
+
 type Deal struct {
 	ID         string         `json:"id,omitempty"`
 	Title      string         `json:"title"`
-	EntityID   string         `json:"entity_id,omitempty"`
-	Pipeline   string         `json:"pipeline,omitempty" jsonschema:"Pipeline ID from crm_schema; default when omitted"`
+	EntityID   string         `json:"entity_id,omitempty" jsonschema:"Primary linked organization or person entity ID"`
+	ContactIDs []string       `json:"contact_ids,omitempty" jsonschema:"Optional linked person/stakeholder entity IDs"`
+	Pipeline   string         `json:"pipeline,omitempty" jsonschema:"Pipeline ID from crm_status; default when omitted"`
 	Stage      string         `json:"stage"`
 	Category   string         `json:"category,omitempty" jsonschema:"Derived from the stage (open, won, lost); ignored on input"`
-	Fields     map[string]any `json:"fields,omitempty" jsonschema:"Custom field values keyed by crm_schema field key"`
+	Fields     map[string]any `json:"fields,omitempty" jsonschema:"Custom field values keyed by schema field key"`
 	Amount     int64          `json:"amount_minor,omitempty"`
 	Currency   string         `json:"currency"`
 	NextAction string         `json:"next_action,omitempty"`
@@ -35,15 +45,6 @@ type Deal struct {
 	Updated    string         `json:"updated_at,omitempty"`
 	lastActor  string
 }
-type Draft struct {
-	ID        string `json:"id,omitempty"`
-	DealID    string `json:"deal_id"`
-	Recipient string `json:"recipient"`
-	Body      string `json:"body"`
-	Status    string `json:"status,omitempty"`
-	Hash      string `json:"payload_hash,omitempty"`
-	Created   string `json:"created_at,omitempty"`
-}
 
 func newID() string {
 	b := make([]byte, 16)
@@ -52,6 +53,7 @@ func newID() string {
 	}
 	return hex.EncodeToString(b)
 }
+
 func Open(path string) (*Store, error) {
 	if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
 		return nil, e
@@ -65,8 +67,28 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, e
 	}
-	return &Store{db}, nil
+	return &Store{DB: db}, nil
 }
+
+func (s *Store) notify() {
+	s.mu.Lock()
+	waiters := s.waiters
+	s.waiters = nil
+	s.mu.Unlock()
+	for _, ch := range waiters {
+		close(ch)
+	}
+}
+
+// Subscribe returns a channel closed the next time this Store commits an event.
+func (s *Store) Subscribe() <-chan struct{} {
+	ch := make(chan struct{})
+	s.mu.Lock()
+	s.waiters = append(s.waiters, ch)
+	s.mu.Unlock()
+	return ch
+}
+
 func (s *Store) Deals() ([]Deal, error) {
 	out := []Deal{}
 	r, e := s.DB.Query("SELECT payload FROM deals ORDER BY rowid DESC")
@@ -87,6 +109,7 @@ func (s *Store) Deals() ([]Deal, error) {
 	}
 	return out, r.Err()
 }
+
 func (s *Store) Save(d Deal) (Deal, error) {
 	return s.SaveWith(Config{}.Effective(), d)
 }
@@ -111,12 +134,44 @@ func (s *Store) SaveWith(schema Schema, d Deal) (Deal, error) {
 	if e = recordEvent(tx, "local-owner", "save_opportunity", "", "", out.ID); e != nil {
 		return d, e
 	}
-	return out, tx.Commit()
+	if e = tx.Commit(); e != nil {
+		return d, e
+	}
+	s.notify()
+	return out, nil
 }
+
+func normalizeContacts(ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if len(ids) > 20 {
+		return nil, errors.New("at most 20 contact_ids allowed")
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return nil, errors.New("contact_ids must not contain empty values")
+		}
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	if strings.TrimSpace(d.Title) == "" || len(d.Title) > 300 {
 		return d, errors.New("title required, max 300 characters")
 	}
+	contacts, err := normalizeContacts(d.ContactIDs)
+	if err != nil {
+		return d, err
+	}
+	d.ContactIDs = contacts
 	if d.Category == "" {
 		if e := applySchema(Config{}.Effective(), &d); e != nil {
 			return d, e
@@ -167,10 +222,6 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	if e != nil {
 		return d, e
 	}
-	_, e = tx.Exec("INSERT INTO events(kind,record_id,at) VALUES('deal.saved',?,?)", d.ID, d.Updated)
-	if e != nil {
-		return d, e
-	}
 	if fresh || from != d.Stage || fromPipeline != pipelineOf(d) {
 		if _, e = tx.Exec("INSERT INTO stage_history(deal_id,pipeline,from_stage,to_stage,category,at) VALUES(?,?,?,?,?,?)", d.ID, pipelineOf(d), from, d.Stage, d.Category, d.Updated); e != nil {
 			return d, e
@@ -181,77 +232,13 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	}
 	return d, e
 }
-func (s *Store) Drafts() ([]Draft, error) {
-	out := []Draft{}
-	rows, e := s.DB.Query("SELECT payload FROM drafts ORDER BY rowid DESC")
-	if e != nil {
-		return out, e
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var raw string
-		var d Draft
-		if e = rows.Scan(&raw); e != nil {
-			return out, e
-		}
-		if e = json.Unmarshal([]byte(raw), &d); e != nil {
-			return out, e
-		}
-		out = append(out, d)
-	}
-	return out, rows.Err()
-}
-func (s *Store) CreateDraft(d Draft) (Draft, error) {
-	tx, e := s.DB.Begin()
-	if e != nil {
-		return d, e
-	}
-	defer tx.Rollback()
-	out, e := createDraft(tx, d)
-	if e != nil {
-		return d, e
-	}
-	if e = recordEvent(tx, "local-owner", "create_draft", "", "", out.ID); e != nil {
-		return d, e
-	}
-	return out, tx.Commit()
-}
-func validateDraft(tx *sql.Tx, d Draft) error {
-	if strings.TrimSpace(d.Body) == "" || len(d.Body) > 20000 || strings.TrimSpace(d.Recipient) == "" {
-		return errors.New("recipient and body required (max 20,000 characters)")
-	}
-	var n int
-	if e := tx.QueryRow("SELECT count(*) FROM deals WHERE id=?", d.DealID).Scan(&n); e != nil || n != 1 {
-		return errors.New("opportunity not found")
-	}
-	return nil
-}
-func createDraft(tx *sql.Tx, d Draft) (Draft, error) {
-	if e := validateDraft(tx, d); e != nil {
-		return d, e
-	}
-	d.ID = newID()
-	d.Status = "draft"
-	d.Created = time.Now().UTC().Format(time.RFC3339Nano)
-	d.Hash = digest(d.DealID + "\x00" + d.Recipient + "\x00" + d.Body)
-	b, _ := json.Marshal(d)
-	_, e := tx.Exec("INSERT INTO drafts VALUES(?,?)", d.ID, string(b))
-	return d, e
-}
+
 func (s *Store) Export() (map[string]any, error) {
 	ds, e := s.Deals()
 	if e != nil {
 		return nil, e
 	}
-	dr, e := s.Drafts()
-	if e != nil {
-		return nil, e
-	}
 	tasks, e := s.Tasks(Config{Mode: "native"})
-	if e != nil {
-		return nil, e
-	}
-	jobs, e := s.Jobs()
 	if e != nil {
 		return nil, e
 	}
@@ -275,48 +262,75 @@ func (s *Store) Export() (map[string]any, error) {
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"commitments": commitments, "actions": actions, "sources": sources, "insights": insights, "signals": signals, "native_tasks": tasks, "jobs": jobs, "schema": "agentic-crm/v1", "deals": ds, "drafts": dr, "exported_at": time.Now().UTC(), "note": fmt.Sprint("Record export only: excludes command ledger, audit, reasoning reservations, budgets, lease tokens, external tasks and brain files. Back up the full workspace separately.")}, nil
+	return map[string]any{
+		"schema":       "agentic-crm/v2",
+		"deals":        ds,
+		"commitments":  commitments,
+		"actions":      actions,
+		"sources":      sources,
+		"insights":     insights,
+		"signals":      signals,
+		"native_tasks": tasks,
+		"exported_at":  time.Now().UTC(),
+		"note":         fmt.Sprint("Record export only: excludes command ledger, audit, reasoning reservations, budgets, lease tokens, external tasks and brain files. Use `crm backup` for encrypted full-workspace snapshots."),
+	}, nil
+}
+
+func hasColumn(ctx context.Context, conn *sql.Conn, table, column string) (bool, error) {
+	rows, err := conn.QueryContext(ctx, "PRAGMA table_info("+table+")")
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt any
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return false, err
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 func migrate(db *sql.DB) error {
 	if _, e := db.Exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;"); e != nil {
 		return e
 	}
-	conn, e := db.Conn(context.Background())
+	ctx := context.Background()
+	conn, e := db.Conn(ctx)
 	if e != nil {
 		return e
 	}
 	defer conn.Close()
-	if _, e = conn.ExecContext(context.Background(), "BEGIN IMMEDIATE"); e != nil {
+	if _, e = conn.ExecContext(ctx, "BEGIN IMMEDIATE"); e != nil {
 		return e
 	}
-	defer conn.ExecContext(context.Background(), "ROLLBACK")
+	defer conn.ExecContext(ctx, "ROLLBACK")
 	var version int
-	if e = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); e != nil {
+	if e = conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); e != nil {
 		return e
 	}
-	if version > 8 {
+	if version > SchemaVersion {
 		return fmt.Errorf("unsupported database schema %d", version)
 	}
-	_, e = conn.ExecContext(context.Background(), `
+	_, e = conn.ExecContext(ctx, `
  CREATE TABLE IF NOT EXISTS deals(id TEXT PRIMARY KEY,payload TEXT NOT NULL,version INTEGER NOT NULL);
- CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,record_id TEXT NOT NULL,at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS commands(actor TEXT NOT NULL,key TEXT NOT NULL,request_hash TEXT NOT NULL,result BLOB NOT NULL,PRIMARY KEY(actor,key));
  CREATE TABLE IF NOT EXISTS command_events(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,operation TEXT NOT NULL,command_key TEXT NOT NULL,request_hash TEXT NOT NULL,record_id TEXT NOT NULL,at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS task_source_heads(provider TEXT PRIMARY KEY,generated_at INTEGER NOT NULL,hash TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,payload BLOB NOT NULL,revision TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL,due INTEGER NOT NULL,lease_until INTEGER NOT NULL);
- CREATE INDEX IF NOT EXISTS jobs_due ON jobs(state,due);
- CREATE INDEX IF NOT EXISTS jobs_lease ON jobs(state,lease_until);
  CREATE TABLE IF NOT EXISTS budgets(day TEXT NOT NULL,metric TEXT NOT NULL,used INTEGER NOT NULL,PRIMARY KEY(day,metric));
  CREATE TABLE IF NOT EXISTS reasoning_runs(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS insights(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS signals(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS worker_status(actor TEXT PRIMARY KEY,at TEXT NOT NULL,payload BLOB NOT NULL);
- CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,external_ref TEXT NOT NULL,revision TEXT NOT NULL,payload BLOB NOT NULL,UNIQUE(external_ref,revision));
+ CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,external_ref TEXT NOT NULL,revision TEXT NOT NULL,payload BLOB NOT NULL,body TEXT NOT NULL DEFAULT '',UNIQUE(external_ref,revision));
  CREATE TABLE IF NOT EXISTS commitments(id TEXT PRIMARY KEY,dedupe TEXT NOT NULL UNIQUE,payload BLOB NOT NULL,state TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS actions(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS actions(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL,due INTEGER NOT NULL DEFAULT 0,lease_until INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS stage_history(id INTEGER PRIMARY KEY,deal_id TEXT NOT NULL,pipeline TEXT NOT NULL,from_stage TEXT NOT NULL,to_stage TEXT NOT NULL,category TEXT NOT NULL,at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS stage_history_deal ON stage_history(deal_id,id);
  CREATE TABLE IF NOT EXISTS webhook_cursors(url TEXT PRIMARY KEY,after INTEGER NOT NULL);
@@ -324,10 +338,41 @@ func migrate(db *sql.DB) error {
  CREATE INDEX IF NOT EXISTS owner_history_deal ON owner_history(deal_id,id);
  CREATE TABLE IF NOT EXISTS backups(file TEXT PRIMARY KEY,created TEXT NOT NULL,bytes INTEGER NOT NULL,sha256 TEXT NOT NULL,rotated INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS backup_uploads(id INTEGER PRIMARY KEY,file TEXT NOT NULL,destination TEXT NOT NULL,payload BLOB NOT NULL);
- PRAGMA user_version=8;`)
+ CREATE TABLE IF NOT EXISTS wake_state(url TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,sent_at INTEGER NOT NULL);`)
 	if e != nil {
 		return e
 	}
-	_, e = conn.ExecContext(context.Background(), "COMMIT")
+	if version > 0 && version < 9 {
+		if ok, err := hasColumn(ctx, conn, "sources", "body"); err != nil {
+			return err
+		} else if !ok {
+			if _, err = conn.ExecContext(ctx, "ALTER TABLE sources ADD COLUMN body TEXT NOT NULL DEFAULT ''"); err != nil {
+				return err
+			}
+			if _, err = conn.ExecContext(ctx, "UPDATE sources SET body=COALESCE(json_extract(payload,'$.text'),''), payload=json_remove(payload,'$.text') WHERE body=''"); err != nil {
+				return err
+			}
+		}
+		for _, col := range []string{"due", "lease_until"} {
+			if ok, err := hasColumn(ctx, conn, "actions", col); err != nil {
+				return err
+			} else if !ok {
+				if _, err = conn.ExecContext(ctx, "ALTER TABLE actions ADD COLUMN "+col+" INTEGER NOT NULL DEFAULT 0"); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	_, e = conn.ExecContext(ctx, `
+ DROP TABLE IF EXISTS events;
+ DROP TABLE IF EXISTS drafts;
+ DROP TABLE IF EXISTS jobs;
+ CREATE INDEX IF NOT EXISTS actions_due ON actions(state,due);
+ CREATE INDEX IF NOT EXISTS actions_lease ON actions(state,lease_until);
+ PRAGMA user_version=9;`)
+	if e != nil {
+		return e
+	}
+	_, e = conn.ExecContext(ctx, "COMMIT")
 	return e
 }

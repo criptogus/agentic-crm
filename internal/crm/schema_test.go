@@ -97,7 +97,7 @@ func TestDateAlertSignalsHistoryTimelineAndEvents(t *testing.T) {
 	sigs, _ := s.Signals()
 	alerts := 0
 	for _, sg := range sigs {
-		if sg.Playbook == "date_field_alert:renewal_date" {
+		if sg.Rule == "date_field_alert:renewal_date" {
 			alerts++
 			if sg.OpportunityID != d.ID {
 				t.Fatal("alert on wrong deal")
@@ -240,5 +240,51 @@ func TestZeroDayDateAlerts(t *testing.T) {
 	}
 	if ValidateSchema(Schema{Fields: []FieldDef{{Key: "d", Type: "text", AlertDaysBefore: alertDays(0)}}}) == nil {
 		t.Error("zero-day alert accepted on non-date field")
+	}
+}
+
+func TestEventDrivenWakeSkipsIdleAndDeduplicatesWithinCooldown(t *testing.T) {
+	var mu sync.Mutex
+	wakes := []WakeDigest{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var d WakeDigest
+		json.NewDecoder(r.Body).Decode(&d)
+		mu.Lock()
+		wakes = append(wakes, d)
+		mu.Unlock()
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	s, _ := Open(filepath.Join(t.TempDir(), "crm.db"))
+	defer s.DB.Close()
+	c := Config{Mode: "native", Wake: &WakePolicy{URL: srv.URL, CooldownSeconds: 900}}
+	now := time.Now().UTC()
+
+	// Idle workspace: zero wakes emitted.
+	sent, err := s.DeliverWake(c, now, &http.Client{Timeout: time.Second})
+	if err != nil || sent || len(wakes) != 0 {
+		t.Fatal("idle workspace triggered wake", sent, err, wakes)
+	}
+	// Create an opportunity and monitor -> open signal triggers exactly one wake.
+	r, _ := s.Execute("a", c, Command{Key: "d1", Operation: "save_opportunity", Opportunity: &Deal{Title: "Wake test", Stage: "proposal", Currency: "USD"}})
+	var d Deal
+	json.Unmarshal(r.Value, &d)
+	s.Execute("a", c, Command{Key: "m1", Operation: "monitor", Monitor: &MonitorInput{MaxSignals: 10}})
+
+	sent, err = s.DeliverWake(c, now, &http.Client{Timeout: time.Second})
+	if err != nil || !sent || len(wakes) != 1 || wakes[0].OpenSignals == 0 {
+		t.Fatal("expected first wake", sent, err, wakes)
+	}
+	// Within 15m cooldown with unchanged fingerprint: no duplicate wake.
+	sent, err = s.DeliverWake(c, now.Add(60*time.Second), &http.Client{Timeout: time.Second})
+	if err != nil || sent || len(wakes) != 1 {
+		t.Fatal("cooldown did not suppress duplicate wake", sent, err, len(wakes))
+	}
+	// New awaiting_approval action changes the fingerprint -> wakes immediately!
+	s.Execute("a", c, Command{Key: "p1", Operation: "plan_action", Action: &ActionInput{OpportunityID: d.ID, Channel: "whatsapp", Recipient: "+55", Body: "Follow up"}})
+	sent, err = s.DeliverWake(c, now.Add(120*time.Second), &http.Client{Timeout: time.Second})
+	if err != nil || !sent || len(wakes) != 2 {
+		t.Fatal("changed actionable work did not wake immediately", sent, err, len(wakes))
 	}
 }

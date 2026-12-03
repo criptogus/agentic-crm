@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/criptogus/agentic-crm/internal/crm"
@@ -17,7 +16,7 @@ func TestVisibilityPermissionRegressions(t *testing.T) {
 	restricted := base
 	restricted.Principal = p
 	t.Run("history excludes hidden stages", func(t *testing.T) {
-		result := restricted.Call("crm_pipeline_history", []byte(`{}`))
+		result := restricted.Call("crm_reports", []byte(`{"kind":"pipeline_history"}`))
 		if !result.OK {
 			t.Fatal(result.Error)
 		}
@@ -32,7 +31,7 @@ func TestVisibilityPermissionRegressions(t *testing.T) {
 		copy.Scopes = map[string]string{"commitments:read": "allow", "opportunities:read": "deny", "analytics:read": "deny"}
 		s := base
 		s.Principal = &copy
-		result := s.Call("crm_scoreboard", []byte(`{}`))
+		result := s.Call("crm_reports", []byte(`{"kind":"scoreboard"}`))
 		if result.OK || result.Error.Code != "forbidden" {
 			t.Fatal("financial scope bypass", result)
 		}
@@ -46,8 +45,7 @@ func TestVisibilityPermissionRegressions(t *testing.T) {
 		t.Fatal("fixture signals", signals, e)
 	}
 	t.Run("ack denies hidden signal", func(t *testing.T) {
-		raw, _ := json.Marshal(crm.Command{Key: "south-ack", Operation: "ack_signal", Ack: &crm.AckInput{ID: signals[0].ID}})
-		result := restricted.Call("crm_execute_command", raw)
+		result := restricted.Call("crm_signals", []byte(`{"op":"ack","key":"south-ack","ack":{"id":"`+signals[0].ID+`"}}`))
 		if result.OK || result.Error.Code != "not_found" {
 			t.Fatal("hidden mutation permitted", result)
 		}
@@ -55,14 +53,13 @@ func TestVisibilityPermissionRegressions(t *testing.T) {
 		if current[0].State != "open" {
 			t.Fatal("denied mutation wrote state")
 		}
-
 	})
 	t.Run("visibility read failure denies access", func(t *testing.T) {
 		if _, e = base.Store.DB.Exec("ALTER TABLE deals RENAME TO unavailable_deals"); e != nil {
 			t.Fatal(e)
 		}
 		defer base.Store.DB.Exec("ALTER TABLE unavailable_deals RENAME TO deals")
-		result := restricted.Call("crm_list_signals", []byte(`{}`))
+		result := restricted.Call("crm_signals", []byte(`{"op":"list"}`))
 		if result.OK {
 			t.Fatal("visibility storage error allowed reads", result)
 		}

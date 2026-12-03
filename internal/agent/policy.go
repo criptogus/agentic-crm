@@ -20,11 +20,26 @@ type Principal struct {
 	directory   map[string]Member
 	Scopes      map[string]string `json:"scopes"`
 }
+
 type Policy struct {
 	Principals []Principal `json:"principals"`
 }
 
-var scopeNames = map[string]bool{"brain:read": true, "brain:write": true, "opportunities:read": true, "opportunities:write": true, "drafts:read": true, "drafts:write": true, "audit:read": true, "tasks:read": true, "tasks:write": true, "jobs:read": true, "jobs:write": true, "jobs:work": true, "intelligence:read": true, "intelligence:write": true, "analytics:read": true, "automation:write": true, "signals:read": true, "health:read": true, "sources:read": true, "sources:write": true, "commitments:read": true, "commitments:write": true, "actions:read": true, "actions:plan": true, "actions:dispatch": true, "approvals:grant": true, "opportunities:manage": true, "events:read": true, "backups:read": true, "backups:write": true, "backups:run": true}
+var scopeNames = map[string]bool{
+	"brain:read": true, "brain:write": true,
+	"opportunities:read": true, "opportunities:write": true, "opportunities:manage": true,
+	"audit:read": true, "events:read": true,
+	"tasks:read": true, "tasks:write": true,
+	"intelligence:read": true, "intelligence:write": true,
+	"analytics:read":   true,
+	"automation:write": true, "signals:read": true,
+	"health:read":  true,
+	"sources:read": true, "sources:write": true,
+	"commitments:read": true, "commitments:write": true,
+	"actions:read": true, "actions:plan": true, "actions:work": true, "actions:dispatch": true,
+	"approvals:grant": true,
+	"backups:read":    true, "backups:write": true, "backups:run": true,
+}
 
 func LoadPolicy(path string) (*Policy, error) {
 	raw, e := os.ReadFile(path)
@@ -56,12 +71,13 @@ func LoadPolicy(path string) (*Policy, error) {
 		hashes[string(b)] = true
 		for scope, decision := range v.Scopes {
 			if !scopeNames[scope] || (decision != "allow" && decision != "deny" && decision != "require_approval") {
-				return nil, errors.New("invalid scope or decision")
+				return nil, errors.New("invalid scope or decision: " + scope)
 			}
 		}
 	}
 	return &p, nil
 }
+
 func (p *Policy) Authenticate(token string) (*Principal, error) {
 	if token == "" {
 		return nil, errors.New("agent token required")
@@ -80,12 +96,14 @@ func (p *Policy) Authenticate(token string) (*Principal, error) {
 	}
 	return nil, errors.New("invalid agent token")
 }
+
 func (s Service) actor() string {
 	if s.Principal != nil {
 		return s.Principal.ID
 	}
 	return "local-owner"
 }
+
 func (s Service) authorize(scope string) *Result {
 	if s.Principal == nil {
 		return nil
@@ -96,70 +114,18 @@ func (s Service) authorize(scope string) *Result {
 	}
 	r := failure("forbidden", "scope denied: "+scope, "Use an identity granted this scope by the workspace owner.")
 	if decision == "require_approval" {
-		r = failure("approval_required", "scope requires approval: "+scope, "Tool scopes are fixed by the owner. For outbound messages use plan_action, which routes through payload-bound approval.")
+		r = failure("approval_required", "scope requires approval: "+scope, "Tool scopes are fixed by the owner. Outbound approval flows through crm_actions op=plan and op=approve.")
 	}
 	return &r
 }
-func toolScope(name string) string {
-	switch name {
-	case "crm_search", "crm_get_entity":
-		return "brain:read"
-	case "crm_create_entity":
-		return "brain:write"
-	case "crm_list_opportunities", "crm_save_opportunity":
-		if name == "crm_save_opportunity" {
-			return "opportunities:write"
+
+func (s Service) authorizeAll(scopes ...string) *Result {
+	for _, scope := range scopes {
+		if denied := s.authorize(scope); denied != nil {
+			return denied
 		}
-		return "opportunities:read"
-	case "crm_list_drafts", "crm_create_draft":
-		if name == "crm_create_draft" {
-			return "drafts:write"
-		}
-		return "drafts:read"
-	case "crm_analytics":
-		return "analytics:read"
-	case "crm_get_brief", "crm_next_actions", "crm_list_insights":
-		return "intelligence:read"
-	case "crm_list_signals":
-		return "signals:read"
-	case "crm_run_cycle":
-		return "automation:write"
-	case "crm_readiness":
-		return "health:read"
-	case "crm_list_sources", "crm_get_source":
-		return "sources:read"
-	case "crm_list_commitments":
-		return "commitments:read"
-	case "crm_list_actions":
-		return "actions:read"
-	case "crm_fulfillment":
-		return "commitments:read"
-	case "crm_backup_status":
-		return "backups:read"
-	case "crm_run_backup":
-		return "backups:run"
-	case "crm_directory":
-		return "health:read"
-	case "crm_scoreboard":
-		return "commitments:read"
-	case "crm_schema":
-		return "health:read"
-	case "crm_wait_events":
-		return "events:read"
-	case "crm_timeline":
-		return "opportunities:read"
-	case "crm_pipeline_history":
-		return "analytics:read"
-	case "crm_roles", "crm_whoami":
-		return "health:read"
-	case "crm_list_tasks":
-		return "tasks:read"
-	case "crm_list_jobs":
-		return "jobs:read"
-	case "crm_list_events":
-		return "audit:read"
 	}
-	return ""
+	return nil
 }
 
 func (s Service) scopes() map[string]string {
@@ -169,22 +135,19 @@ func (s Service) scopes() map[string]string {
 	return nil
 }
 
-// All required scopes are evaluated on every call, including ledger replay.
-var CommandScopes = map[string][]string{
-	"save_opportunity": {"opportunities:write"}, "create_draft": {"drafts:write"},
-	"reserve_reasoning": {"intelligence:write", "opportunities:read"},
-	"save_insight":      {"intelligence:write", "brain:read", "opportunities:read"},
-	"monitor":           {"automation:write", "opportunities:read"}, "ack_signal": {"automation:write", "signals:read"},
-	"save_task": {"tasks:write"}, "schedule_job": {"jobs:write", "tasks:read", "drafts:write"},
-	"claim_job": {"jobs:work", "tasks:read"}, "finish_job": {"jobs:work", "tasks:read", "drafts:write"},
-	"retry_job": {"jobs:work"}, "cancel_job": {"jobs:write", "jobs:read"},
-	"record_source":        {"sources:write"},
-	"save_commitments":     {"commitments:write", "sources:read", "opportunities:read"},
-	"resolve_commitment":   {"commitments:write"},
-	"plan_action":          {"actions:plan", "opportunities:read"},
-	"grant_approval":       {"approvals:grant", "actions:read"},
-	"begin_dispatch":       {"actions:dispatch"},
-	"record_outcome":       {"actions:dispatch"},
-	"record_backup_upload": {"backups:write", "backups:read"},
+// AllScopes lists every supported scope for full-access owner-provisioned agents.
+var AllScopes = []string{
+	"brain:read", "brain:write",
+	"opportunities:read", "opportunities:write", "opportunities:manage",
+	"audit:read", "events:read",
+	"tasks:read", "tasks:write",
+	"intelligence:read", "intelligence:write",
+	"analytics:read",
+	"automation:write", "signals:read",
+	"health:read",
+	"sources:read", "sources:write",
+	"commitments:read", "commitments:write",
+	"actions:read", "actions:plan", "actions:work", "actions:dispatch",
+	"approvals:grant",
+	"backups:read", "backups:write", "backups:run",
 }
-var CommandNames = []string{"save_opportunity", "create_draft", "save_task", "schedule_job", "claim_job", "finish_job", "retry_job", "cancel_job", "reserve_reasoning", "save_insight", "monitor", "ack_signal", "record_source", "save_commitments", "resolve_commitment", "plan_action", "grant_approval", "begin_dispatch", "record_outcome", "record_backup_upload"}

@@ -42,7 +42,7 @@ func readBackupManifest(file string) (Manifest, error) {
 		return m, e
 	}
 	hash, e := hex.DecodeString(m.SHA256)
-	if e != nil || len(hash) != sha256.Size || m.File != name || m.Bytes <= 0 || m.Bytes != archive.Size() || m.SchemaVersion != 8 || m.Encryption != "age X25519" || m.Recipients < 1 || m.Recipients > 10 {
+	if e != nil || len(hash) != sha256.Size || m.File != name || m.Bytes <= 0 || m.Bytes != archive.Size() || m.SchemaVersion != SchemaVersion || m.Encryption != "age X25519" || m.Recipients < 1 || m.Recipients > 10 {
 		return m, errors.New("invalid backup manifest metadata")
 	}
 	if _, e = time.Parse(time.RFC3339Nano, m.Created); e != nil {

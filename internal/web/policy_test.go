@@ -24,13 +24,13 @@ func TestPolicyHTTPNoLegacyBypass(t *testing.T) {
 		path, token, body string
 		status            int
 	}{
-		{"/api/tools/crm_capabilities", "", `{}`, 401},
-		{"/api/tools/crm_capabilities", "bad", `{}`, 401},
+		{"/api/tools/crm_status", "", `{}`, 401},
+		{"/api/tools/crm_status", "bad", `{}`, 401},
 		{"/api/tools/crm_list_opportunities", "synthetic", `{}`, 200},
-		{"/api/tools/crm_execute_command", "synthetic", `{"key":"x","operation":"save_opportunity"}`, 403},
+		{"/api/tools/crm_save_opportunity", "synthetic", `{"key":"x","opportunity":{"title":"x","stage":"lead","currency":"USD"}}`, 403},
 		{"/api/deals", "synthetic", `{}`, 403},
 		{"/api/entities", "synthetic", `{}`, 403},
-		{"/api/drafts", "synthetic", `{}`, 403},
+		{"/api/actions", "synthetic", `{}`, 403},
 		{"/api/export", "synthetic", `{}`, 403},
 		{"/api/brain", "synthetic", `{}`, 403},
 		{"/", "synthetic", `{}`, 403},

@@ -12,7 +12,7 @@ import (
 
 func TestPolicyAuthenticationAndFailClosed(t *testing.T) {
 	h := sha256.Sum256([]byte("synthetic-test-token"))
-	p := Policy{Principals: []Principal{{ID: "reader", TokenSHA256: hex.EncodeToString(h[:]), Scopes: map[string]string{"brain:read": "allow", "drafts:write": "require_approval"}}}}
+	p := Policy{Principals: []Principal{{ID: "reader", TokenSHA256: hex.EncodeToString(h[:]), Scopes: map[string]string{"brain:read": "allow", "health:read": "allow", "actions:plan": "require_approval", "opportunities:read": "allow"}}}}
 	raw, _ := json.Marshal(p)
 	path := filepath.Join(t.TempDir(), "policy.json")
 	os.WriteFile(path, raw, 0600)
@@ -32,32 +32,32 @@ func TestPolicyAuthenticationAndFailClosed(t *testing.T) {
 	s := setup(t)
 	s.Principal = who
 	for _, tc := range []struct{ name, raw, code string }{
-		{"crm_create_entity", `{"kind":"person","name":"Denied"}`, "forbidden"},
-		{"crm_execute_command", `{"key":"x","operation":"create_draft","draft":{"deal_id":"missing","recipient":"x","body":"x"}}`, "approval_required"},
-		{"crm_execute_command", `{"key":"x","operation":"save_opportunity","opportunity":{"title":"x","stage":"lead","currency":"USD"}}`, "forbidden"},
-		{"crm_list_events", `{}`, "forbidden"},
+		{"crm_save_entity", `{"key":"x","entity":{"kind":"person","name":"Denied"}}`, "forbidden"},
+		{"crm_actions", `{"op":"plan","key":"x","plan":{"opportunity_id":"missing","channel":"email","recipient":"x","body":"x"}}`, "approval_required"},
+		{"crm_save_opportunity", `{"key":"x","opportunity":{"title":"x","stage":"lead","currency":"USD"}}`, "forbidden"},
+		{"crm_events", `{"audit_all":true}`, "forbidden"},
 	} {
 		r := s.Call(tc.name, []byte(tc.raw))
 		if r.OK || r.Error.Code != tc.code {
 			t.Fatalf("%s: %+v", tc.name, r)
 		}
 	}
-	r := s.Call("crm_capabilities", []byte(`{}`))
+	r := s.Call("crm_status", []byte(`{}`))
 	b, _ := json.Marshal(r)
 	if !r.OK || strings.Contains(string(b), p.Principals[0].TokenSHA256) {
-		t.Fatal("capabilities leaked digest", r)
+		t.Fatal("status leaked digest", r)
 	}
 	who.Scopes["opportunities:write"] = "allow"
-	r = s.Call("crm_save_opportunity", []byte(`{}`))
+	r = s.Call("crm_save_opportunity", []byte(`{"opportunity":{"title":"Missing key","stage":"lead","currency":"USD"}}`))
 	if r.OK || r.Error.Code != "command_required" {
-		t.Fatal(r)
+		t.Fatal("expected command_required when key omitted", r)
 	}
-	r = s.Call("crm_execute_command", []byte(`{"key":"intent","operation":"save_opportunity","opportunity":{"title":"Allowed","stage":"lead","currency":"USD"}}`))
+	r = s.Call("crm_save_opportunity", []byte(`{"key":"intent","opportunity":{"title":"Allowed","stage":"lead","currency":"USD"}}`))
 	if !r.OK {
 		t.Fatal(r)
 	}
 	who.Scopes["opportunities:write"] = "deny"
-	r = s.Call("crm_execute_command", []byte(`{"key":"intent","operation":"save_opportunity","opportunity":{"title":"Allowed","stage":"lead","currency":"USD"}}`))
+	r = s.Call("crm_save_opportunity", []byte(`{"key":"intent","opportunity":{"title":"Allowed","stage":"lead","currency":"USD"}}`))
 	if r.OK || r.Error.Code != "forbidden" {
 		t.Fatal("revoked scope replayed", r)
 	}

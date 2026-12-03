@@ -5,16 +5,18 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/criptogus/agentic-crm/internal/crm"
 	"time"
+
+	"github.com/criptogus/agentic-crm/internal/crm"
 )
 
 type CycleInput struct {
-	MaxJobs int `json:"max_jobs"`
+	MaxActions int `json:"max_actions,omitempty" jsonschema:"Maximum due scheduled actions to activate in one cycle (1..10, default 5)"`
 }
+
 type CycleReport struct {
 	Monitor   crm.MonitorResult `json:"monitor"`
-	Completed int               `json:"completed"`
+	Activated int               `json:"activated"`
 	Canceled  int               `json:"canceled"`
 	Errors    []string          `json:"errors"`
 	Actor     string            `json:"actor"`
@@ -22,14 +24,15 @@ type CycleReport struct {
 }
 
 func (s Service) Cycle(in CycleInput) Result {
-	// This method is also used by the CLI worker: never bypass tool permissions.
-	for _, scope := range []string{"automation:write", "opportunities:read", "jobs:work", "tasks:read", "drafts:write"} {
-		if denied := s.authorize(scope); denied != nil {
-			return *denied
-		}
+	if denied := s.authorizeAll("automation:write", "opportunities:read", "actions:work", "tasks:read"); denied != nil {
+		return *denied
 	}
-	if in.MaxJobs < 1 || in.MaxJobs > 10 {
-		return failure("invalid_input", "max_jobs must be 1..10", "Use a bounded cycle of 1 to 10 jobs.")
+	maxActions := in.MaxActions
+	if maxActions == 0 {
+		maxActions = 5
+	}
+	if maxActions < 1 || maxActions > 10 {
+		return failure("invalid_input", "max_actions must be 1..10", "Use a bounded cycle of 1 to 10 scheduled actions.")
 	}
 	var nonce [16]byte
 	if _, e := rand.Read(nonce[:]); e != nil {
@@ -37,21 +40,21 @@ func (s Service) Cycle(in CycleInput) Result {
 	}
 	prefix := "cycle:" + hex.EncodeToString(nonce[:])
 	report := CycleReport{Errors: []string{}, Actor: s.actor(), At: time.Now().UTC().Format(time.RFC3339Nano)}
-	call := func(suffix, op string, payload any, field string) (json.RawMessage, *Failure) {
-		raw, _ := json.Marshal(map[string]any{"key": prefix + suffix, "operation": op, field: payload})
-		r := s.Call("crm_execute_command", raw)
-		if !r.OK {
-			return nil, r.Error
+	execCmd := func(suffix string, cmd crm.Command) (json.RawMessage, *Failure) {
+		cmd.Key = prefix + suffix
+		res, fail := s.executeCommand(cmd)
+		if fail != nil {
+			return nil, fail
 		}
-		return r.Data.(crm.CommandResult).Value, nil
+		return res.Value, nil
 	}
-	if raw, err := call(":monitor", "monitor", crm.MonitorInput{MaxSignals: 100}, "monitor"); err != nil {
+	if raw, err := execCmd(":monitor", crm.Command{Operation: "monitor", Monitor: &crm.MonitorInput{MaxSignals: 100}}); err != nil {
 		report.Errors = append(report.Errors, err.Code)
 	} else {
-		json.Unmarshal(raw, &report.Monitor)
-		for i := 0; i < in.MaxJobs; i++ {
+		_ = json.Unmarshal(raw, &report.Monitor)
+		for i := 0; i < maxActions; i++ {
 			suffix := fmt.Sprintf(":%d", i)
-			raw, err := call(suffix+":claim", "claim_job", crm.ClaimInput{LeaseSeconds: 30}, "claim")
+			raw, err := execCmd(suffix+":claim", crm.Command{Operation: "claim_action", Claim: &crm.ClaimInput{LeaseSeconds: 30}})
 			if err != nil {
 				report.Errors = append(report.Errors, err.Code)
 				break
@@ -61,28 +64,28 @@ func (s Service) Cycle(in CycleInput) Result {
 				report.Errors = append(report.Errors, "invalid_claim_result")
 				break
 			}
-			if claim.Job == nil {
+			if claim.Action == nil {
 				break
 			}
-			j := claim.Job
-			raw, err = call(suffix+":finish", "finish_job", crm.LeaseInput{ID: j.ID, Token: j.LeaseToken}, "finish")
+			act := claim.Action
+			raw, err = execCmd(suffix+":activate", crm.Command{Operation: "activate_action", Activate: &crm.LeaseInput{ID: act.ID, Token: act.LeaseToken}})
 			if err != nil {
 				report.Errors = append(report.Errors, err.Code)
-				_, retryErr := call(suffix+":retry", "retry_job", crm.RetryInput{ID: j.ID, Token: j.LeaseToken, Reason: err.Code}, "retry")
+				_, retryErr := execCmd(suffix+":retry", crm.Command{Operation: "retry_action", Retry: &crm.RetryInput{ID: act.ID, Token: act.LeaseToken, Reason: err.Code}})
 				if retryErr != nil {
 					report.Errors = append(report.Errors, retryErr.Code)
 				}
 				continue
 			}
-			var done crm.Job
+			var done crm.Action
 			if e := json.Unmarshal(raw, &done); e != nil {
-				report.Errors = append(report.Errors, "invalid_finish_result")
+				report.Errors = append(report.Errors, "invalid_activate_result")
 				break
 			}
-			if done.State == "succeeded" {
-				report.Completed++
-			} else if done.State == "canceled" {
+			if done.State == "canceled" {
 				report.Canceled++
+			} else {
+				report.Activated++
 			}
 		}
 	}
@@ -95,15 +98,32 @@ func (s Service) Cycle(in CycleInput) Result {
 	}
 	return Result{OK: true, Data: report}
 }
+
 func (s Service) Readiness() map[string]any {
 	scan, brainErr := crm.ScanBrain(s.Brain)
 	tasks, taskErr := s.Store.Tasks(s.Brain)
 	var workerAt string
 	_ = s.Store.DB.QueryRow("SELECT at FROM worker_status ORDER BY at DESC LIMIT 1").Scan(&workerAt)
-	return map[string]any{"core_ready": s.Store.DB.Ping() == nil, "brain_available": brainErr == nil, "entity_count": len(scan.Entities), "brain_diagnostic_count": len(scan.Issues), "tasks_available": taskErr == nil, "task_count": len(tasks), "task_provider": s.Brain.TaskMode(), "intelligence": "active; inference supplied by agent runtime", "analytics": "active", "proactive_playbooks": "active", "background_worker_last_cycle": workerAt, "authenticated_principal": s.Principal != nil, "outbound_execution": false, "runtime_connection": "this call confirms transport only; host model and credentials are managed by GrokBot"}
+	return map[string]any{
+		"core_ready":                   s.Store.DB.Ping() == nil,
+		"brain_available":              brainErr == nil,
+		"entity_count":                 len(scan.Entities),
+		"brain_diagnostic_count":       len(scan.Issues),
+		"tasks_available":              taskErr == nil,
+		"task_count":                   len(tasks),
+		"task_provider":                s.Brain.TaskMode(),
+		"intelligence":                 "active; inference supplied by agent runtime",
+		"analytics":                    "active",
+		"automation_rules":             "active",
+		"wake_configured":              s.Brain.Wake != nil,
+		"background_worker_last_cycle": workerAt,
+		"authenticated_principal":      s.Principal != nil,
+		"outbound_execution":           false,
+		"runtime_connection":           "this call confirms transport only; host model and connectors are managed by GrokBot",
+	}
 }
 
-// ScheduledBackup applies the same scope as crm_run_backup before filesystem access.
+// ScheduledBackup applies the same scope as crm_backups op=run before filesystem access.
 func (s Service) ScheduledBackup(now time.Time) Result {
 	if s.Brain.Backup == nil || s.Brain.Backup.IntervalHours == 0 {
 		return Result{OK: true}

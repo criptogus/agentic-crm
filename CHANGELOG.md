@@ -84,3 +84,13 @@
 - `crm_backup_status`, `crm_run_backup`, `record_backup_upload` with size/hash checks.
 - `skills/backup-operator`: shipping backups to Dropbox, OneDrive or Google Drive.
 - Schema v8.
+
+## 0.10.0-alpha
+
+- Consolidated MCP surface into 16 typed tools and 3 MCP resources (`crm://status`, `crm://schema`, `crm://playbooks`).
+- Unified `Drafts` and `Jobs` into `Actions` (`scheduled_for`, canonical `task` revalidation, worker leases, retries and visibility-checked cancellation); removed dead `events`, `drafts` and `jobs` tables (schema v9).
+- Direct human-in-the-loop approval inside GrokBot (`crm_actions` `op=approve` with confirmation `note` and `payload_hash`; `auto_approve: ["*"]` and optional `require_separate_approver`).
+- Event-driven GrokBot wake-ups from `crm work` (`wake.url`, `cooldown_seconds`, fingerprint deduplication) replacing 60-second idle LLM polling.
+- Enriched `crm_get_context` with `contact_ids[]`, linked meeting/message `sources` (stored with separate `body` column), `open_commitments`, `recent_actions` and `timeline`.
+- Idempotent native entity/playbook creation and revision-checked updates (`crm_save_entity`); `(mtime, size)` brain scan cache; 1-step `crm_insights` with optional token/cost metrics and unused reservation refunds.
+- Expanded channels (`x`, `telegram`, `slack`, `discord`) and embedded `crm setup` + `--token-file` in the Go binary.

@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-type Playbook struct {
+type AutomationRule struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
 	Trigger string `json:"trigger"`
@@ -17,18 +17,18 @@ type Playbook struct {
 	Stop    string `json:"stop_condition"`
 }
 
-var Playbooks = []Playbook{
+var AutomationRules = []AutomationRule{
 	{"overdue_follow_up", "1", "Open opportunity due date is before today UTC", "Publish a durable signal; agent reconciles canonical tasks and plans a follow-up", "Opportunity closed, due changed, or signal acknowledged"},
-	{"missing_next_action", "1", "Open opportunity has no next action", "Publish a durable signal; agent reasons from a fresh brief", "Next action supplied, opportunity closed, or signal acknowledged"},
+	{"missing_next_action", "1", "Open opportunity has no next action", "Publish a durable signal; agent reasons from a fresh context brief", "Next action supplied, opportunity closed, or signal acknowledged"},
 	{"stale_opportunity", "1", "Open opportunity unchanged for 14 days", "Publish a durable signal; agent checks current evidence before updating", "Opportunity updated, closed, or signal acknowledged"},
-	{"date_field_alert", "1", "A schema date field with alert_days_before is within its window (or past) on an open opportunity, e.g. renewal_date, trial_end, proposal_valid_until", "Publish a durable signal named date_field_alert:<field>; agent applies the playbook for that date", "Date moved out of the window, opportunity closed or updated, or signal acknowledged"},
+	{"date_field_alert", "1", "A schema date field with alert_days_before is within its window (or past) on an open opportunity, e.g. renewal_date, trial_end, proposal_valid_until", "Publish a durable signal named date_field_alert:<field>; agent applies the company playbook for that date", "Date moved out of the window, opportunity closed or updated, or signal acknowledged"},
 	{"proposal_review", "1", "Opportunity is at proposal stage", "Publish a durable signal; agent assesses proposal risks and next steps", "Stage changed or signal acknowledged"},
 }
 
 type Signal struct {
 	ID                 string `json:"id"`
-	Playbook           string `json:"playbook"`
-	PlaybookVersion    string `json:"playbook_version"`
+	Rule               string `json:"rule"`
+	RuleVersion        string `json:"rule_version"`
 	OpportunityID      string `json:"opportunity_id"`
 	OpportunityVersion int    `json:"opportunity_version"`
 	Score              int    `json:"score"`
@@ -36,15 +36,18 @@ type Signal struct {
 	Created            string `json:"created_at"`
 	Updated            string `json:"updated_at"`
 }
+
 type MonitorInput struct {
 	MaxSignals int `json:"max_signals"`
 }
+
 type MonitorResult struct {
 	Created       int  `json:"created"`
 	Resolved      int  `json:"resolved"`
 	BudgetLimited bool `json:"budget_limited"`
 	Scanned       int  `json:"scanned"`
 }
+
 type AckInput struct {
 	ID string `json:"id"`
 }
@@ -91,12 +94,12 @@ func monitor(tx *sql.Tx, c Config, actor string, in MonitorInput, now time.Time)
 		r := recommend(d, now)
 		for _, reason := range r.Reasons {
 			id := digest(fmt.Sprintf("%s:1:%s:%d", reason, d.ID, d.Version))
-			active[id] = Signal{ID: id, Playbook: reason, PlaybookVersion: "1", OpportunityID: d.ID, OpportunityVersion: d.Version, Score: r.Score, State: "open", Created: now.Format(time.RFC3339Nano), Updated: now.Format(time.RFC3339Nano)}
+			active[id] = Signal{ID: id, Rule: reason, RuleVersion: "1", OpportunityID: d.ID, OpportunityVersion: d.Version, Score: r.Score, State: "open", Created: now.Format(time.RFC3339Nano), Updated: now.Format(time.RFC3339Nano)}
 			ordered = append(ordered, id)
 		}
 		for _, key := range dateAlerts(c.Effective(), d, now) {
 			id := digest(fmt.Sprintf("date_field_alert:%s:1:%s:%d", key, d.ID, d.Version))
-			active[id] = Signal{ID: id, Playbook: "date_field_alert:" + key, PlaybookVersion: "1", OpportunityID: d.ID, OpportunityVersion: d.Version, Score: r.Score + 30, State: "open", Created: now.Format(time.RFC3339Nano), Updated: now.Format(time.RFC3339Nano)}
+			active[id] = Signal{ID: id, Rule: "date_field_alert:" + key, RuleVersion: "1", OpportunityID: d.ID, OpportunityVersion: d.Version, Score: r.Score + 30, State: "open", Created: now.Format(time.RFC3339Nano), Updated: now.Format(time.RFC3339Nano)}
 			ordered = append(ordered, id)
 		}
 	}
@@ -168,6 +171,7 @@ func monitor(tx *sql.Tx, c Config, actor string, in MonitorInput, now time.Time)
 	}
 	return result, nil
 }
+
 func ackSignal(tx *sql.Tx, in AckInput, now time.Time) (Signal, error) {
 	var v Signal
 	var raw []byte
@@ -186,6 +190,7 @@ func ackSignal(tx *sql.Tx, in AckInput, now time.Time) (Signal, error) {
 	_, e := tx.Exec("UPDATE signals SET payload=?,state=? WHERE id=?", raw, v.State, v.ID)
 	return v, e
 }
+
 func (s *Store) Signals() ([]Signal, error) {
 	rows, e := s.DB.Query("SELECT payload FROM signals ORDER BY rowid DESC")
 	if e != nil {

@@ -286,10 +286,10 @@ func checkDB(path string) (map[string]any, error) {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return nil, err
 	}
-	if version != 8 {
+	if version != SchemaVersion {
 		return nil, fmt.Errorf("unsupported backup database schema %d", version)
 	}
-	for _, table := range []string{"deals", "drafts", "events", "commands", "command_events", "task_source_heads", "tasks", "jobs", "budgets", "reasoning_runs", "insights", "signals", "worker_status", "sources", "commitments", "actions", "stage_history", "webhook_cursors", "owner_history", "backups", "backup_uploads"} {
+	for _, table := range []string{"deals", "commands", "command_events", "task_source_heads", "tasks", "budgets", "reasoning_runs", "insights", "signals", "worker_status", "sources", "commitments", "actions", "stage_history", "webhook_cursors", "owner_history", "backups", "backup_uploads", "wake_state"} {
 		var count int
 		if err = db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name=?", table).Scan(&count); err != nil {
 			return nil, err

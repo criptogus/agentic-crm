@@ -9,21 +9,31 @@ func SaveLinked(s *Store, c Config, d Deal) (Deal, error) {
 	}
 	return s.SaveWith(c.Effective(), d)
 }
+
 func ValidateLink(c Config, d Deal) error {
-	if d.EntityID != "" {
-		scan, e := ScanBrain(c)
-		if e != nil {
-			return e
+	contacts, err := normalizeContacts(d.ContactIDs)
+	if err != nil {
+		return err
+	}
+	if d.EntityID == "" && len(contacts) == 0 {
+		return nil
+	}
+	scan, e := ScanBrain(c)
+	if e != nil {
+		return e
+	}
+	known := make(map[string]string, len(scan.Entities))
+	for _, x := range scan.Entities {
+		if x.Kind == "person" || x.Kind == "organization" {
+			known[x.ID] = x.Kind
 		}
-		found := false
-		for _, x := range scan.Entities {
-			if x.ID == d.EntityID {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return errors.New("entity reference unavailable")
+	}
+	if d.EntityID != "" && known[d.EntityID] == "" {
+		return errors.New("entity reference unavailable")
+	}
+	for _, cid := range contacts {
+		if known[cid] == "" {
+			return errors.New("contact entity reference unavailable: " + cid)
 		}
 	}
 	return nil
