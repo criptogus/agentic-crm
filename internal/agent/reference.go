@@ -42,16 +42,24 @@ func ToolReference() (string, error) {
 	}
 	for _, t := range list.Tools {
 		fmt.Fprintf(b, "\n## %s\n\n%s\n\n", t.Name, t.Description)
-		raw, _ := json.Marshal(t.InputSchema)
+		raw, err := json.Marshal(t.InputSchema)
+		if err != nil {
+			return "", err
+		}
 		var schema struct {
 			Properties map[string]struct {
 				Type        any    `json:"type"`
 				Description string `json:"description"`
 			} `json:"properties"`
 		}
-		json.Unmarshal(raw, &schema)
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			return "", err
+		}
 		if len(schema.Properties) == 0 {
 			b.WriteString("No arguments.\n")
+			if err := writeReferenceSchema(b, t.InputSchema); err != nil {
+				return "", err
+			}
 			continue
 		}
 		keys := []string{}
@@ -67,6 +75,9 @@ func ToolReference() (string, error) {
 				typ = "object"
 			}
 			fmt.Fprintf(b, "| `%s` | %s | %s |\n", k, strings.Trim(typ, "[]"), strings.ReplaceAll(p.Description, "|", "/"))
+		}
+		if err := writeReferenceSchema(b, t.InputSchema); err != nil {
+			return "", err
 		}
 	}
 	b.WriteString("\n## Command operations and scopes\n\n| Operation | Scopes |\n| --- | --- |\n")
@@ -88,4 +99,25 @@ func toolScopeDoc(name string) string {
 		return "events:read (audit:read for audit_all)"
 	}
 	return ""
+}
+
+// Preserve the complete schema, including nested properties, required fields,
+// references and constraints. The overview table is only a navigation aid.
+func writeReferenceSchema(b *strings.Builder, input any) error {
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	var canonical any
+	if err := json.Unmarshal(raw, &canonical); err != nil {
+		return err
+	}
+	schema, err := json.MarshalIndent(canonical, "", "  ")
+	if err != nil {
+		return err
+	}
+	b.WriteString("\n<details>\n<summary>Complete input JSON Schema (including nested and required fields)</summary>\n\n```json\n")
+	b.Write(schema)
+	b.WriteString("\n```\n\n</details>\n")
+	return nil
 }
