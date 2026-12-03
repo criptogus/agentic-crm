@@ -53,7 +53,7 @@ func readPrivateTokenFile(path string) (string, error) {
 
 func run() error {
 	if len(os.Args) < 2 {
-		return fmt.Errorf("usage: crm setup|init|mcp|call|work|serve|doctor|search|export|backup-keygen|backup|verify-backup|restore --workspace DIR [--token-file FILE] [--config FILE]")
+		return fmt.Errorf("usage: crm setup|init|mcp|call|work|serve|doctor|search|export|backup-keygen|backup|verify-backup|restore|subject-export|subject-erase|import-suggest|import|shadow-report|assign-ids --workspace DIR [--token-file FILE] [--config FILE]")
 	}
 	cmd := os.Args[1]
 	if cmd == "setup" {
@@ -64,6 +64,9 @@ func run() error {
 	}
 	if cmd == "subject-export" || cmd == "subject-erase" {
 		return ownerSubject(cmd, os.Args[2:])
+	}
+	if cmd == "import-suggest" || cmd == "import" || cmd == "shadow-report" || cmd == "assign-ids" {
+		return ownerData(cmd, os.Args[2:])
 	}
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	dir := f.String("workspace", "data", "private CRM workspace")
@@ -103,7 +106,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		if cmd != "serve" {
+		if cmd != "serve" && cmd != "doctor" {
 			token := os.Getenv("CRM_AGENT_TOKEN")
 			if *tokenFile != "" {
 				token, err = readPrivateTokenFile(*tokenFile)
@@ -116,7 +119,7 @@ func run() error {
 				return err
 			}
 		}
-		if cmd != "serve" && cmd != "mcp" && cmd != "call" && cmd != "work" {
+		if cmd != "serve" && cmd != "mcp" && cmd != "call" && cmd != "work" && cmd != "doctor" {
 			return fmt.Errorf("policy mode supports only serve, mcp, call and work; use scoped tools")
 		}
 	}
@@ -137,7 +140,37 @@ func run() error {
 			return e
 		}
 		if cmd == "doctor" {
-			e = encode(map[string]any{"mode": c.Mode, "read_only": v.ReadOnly, "entities": len(v.Entities), "issues": v.Issues, "external_writes": false, "outbound_sending": false})
+			report := map[string]any{"mode": c.Mode, "read_only": v.ReadOnly, "entities": len(v.Entities), "issues": v.Issues, "external_writes": false, "outbound_sending": false}
+			if ids, err := crm.AssignIDs(c, false, false); err == nil {
+				report["identity"] = map[string]any{"notes": ids.Notes, "without_id": ids.WithoutID, "duplicate_ids": ids.DuplicateIDs, "fix": "crm assign-ids --workspace DIR [--apply]"}
+			}
+			report["modules"] = map[string]bool{}
+			for _, m := range crm.KnownModules {
+				report["modules"].(map[string]bool)[m] = c.ModuleOn(m)
+			}
+			if policy != nil {
+				known := map[string]string{}
+				for _, p := range policy.Principals {
+					known[p.ID] = p.Role
+				}
+				pol := map[string]any{"principals": len(policy.Principals)}
+				if dbPath := filepath.Join(*dir, "crm.db"); fileExists(dbPath) {
+					if st, err := crm.Open(dbPath); err == nil {
+						unknown := map[string]int{}
+						if deals, err := st.Deals(); err == nil {
+							for _, d := range deals {
+								if _, ok := known[d.Owner]; d.Owner != "" && !ok && d.Owner != "local-owner" && d.Owner != "import" {
+									unknown[d.Owner]++
+								}
+							}
+						}
+						st.DB.Close()
+						pol["opportunity_owners_not_in_policy"] = unknown
+					}
+				}
+				report["policy"] = pol
+			}
+			e = encode(report)
 			if e != nil {
 				return e
 			}

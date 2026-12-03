@@ -28,22 +28,23 @@ type Store struct {
 }
 
 type Deal struct {
-	ID         string         `json:"id,omitempty"`
-	Title      string         `json:"title"`
-	EntityID   string         `json:"entity_id,omitempty" jsonschema:"Primary linked organization or person entity ID"`
-	ContactIDs []string       `json:"contact_ids,omitempty" jsonschema:"Optional linked person/stakeholder entity IDs"`
-	Pipeline   string         `json:"pipeline,omitempty" jsonschema:"Pipeline ID from crm_status; default when omitted"`
-	Stage      string         `json:"stage"`
-	Category   string         `json:"category,omitempty" jsonschema:"Derived from the stage (open, won, lost); ignored on input"`
-	Fields     map[string]any `json:"fields,omitempty" jsonschema:"Custom field values keyed by schema field key"`
-	Amount     int64          `json:"amount_minor,omitempty"`
-	Currency   string         `json:"currency"`
-	NextAction string         `json:"next_action,omitempty"`
-	Due        string         `json:"due,omitempty"`
-	Owner      string         `json:"owner,omitempty"`
-	Version    int            `json:"version,omitempty"`
-	Updated    string         `json:"updated_at,omitempty"`
-	lastActor  string
+	ID          string         `json:"id,omitempty"`
+	Title       string         `json:"title"`
+	EntityID    string         `json:"entity_id,omitempty" jsonschema:"Primary linked organization or person entity ID"`
+	ContactIDs  []string       `json:"contact_ids,omitempty" jsonschema:"Optional linked person/stakeholder entity IDs"`
+	Pipeline    string         `json:"pipeline,omitempty" jsonschema:"Pipeline ID from crm_status; default when omitted"`
+	Stage       string         `json:"stage"`
+	Category    string         `json:"category,omitempty" jsonschema:"Derived from the stage (open, won, lost); ignored on input"`
+	Fields      map[string]any `json:"fields,omitempty" jsonschema:"Custom field values keyed by schema field key"`
+	Amount      int64          `json:"amount_minor,omitempty"`
+	Currency    string         `json:"currency"`
+	NextAction  string         `json:"next_action,omitempty"`
+	Due         string         `json:"due,omitempty"`
+	Owner       string         `json:"owner,omitempty"`
+	ExternalRef string         `json:"external_ref,omitempty" jsonschema:"Stable reference to the record in another system (set by import)"`
+	Version     int            `json:"version,omitempty"`
+	Updated     string         `json:"updated_at,omitempty"`
+	lastActor   string
 }
 
 func newID() string {
@@ -187,6 +188,9 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 		if _, e := time.Parse("2006-01-02", d.Due); e != nil {
 			return d, errors.New("due must be YYYY-MM-DD")
 		}
+	}
+	if len(d.ExternalRef) > 500 {
+		return d, errors.New("external_ref max 500 characters")
 	}
 	if len(d.Owner) > 200 {
 		return d, errors.New("owner max 200 characters")

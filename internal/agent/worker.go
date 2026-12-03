@@ -24,7 +24,14 @@ type CycleReport struct {
 }
 
 func (s Service) Cycle(in CycleInput) Result {
-	if denied := s.authorizeAll("automation:write", "opportunities:read", "actions:work", "tasks:read"); denied != nil {
+	scopes := []string{"automation:write"}
+	if s.Brain.ModuleOn("intelligence") || s.Brain.ModuleOn("outbound") {
+		scopes = append(scopes, "opportunities:read")
+	}
+	if s.Brain.ModuleOn("outbound") && s.Brain.ModuleOn("tasks") {
+		scopes = append(scopes, "actions:work", "tasks:read")
+	}
+	if denied := s.authorizeAll(scopes...); denied != nil {
 		return *denied
 	}
 	maxActions := in.MaxActions
@@ -48,10 +55,14 @@ func (s Service) Cycle(in CycleInput) Result {
 		}
 		return res.Value, nil
 	}
-	if raw, err := execCmd(":monitor", crm.Command{Operation: "monitor", Monitor: &crm.MonitorInput{MaxSignals: 100}}); err != nil {
-		report.Errors = append(report.Errors, err.Code)
-	} else {
-		_ = json.Unmarshal(raw, &report.Monitor)
+	if s.Brain.ModuleOn("intelligence") {
+		if raw, err := execCmd(":monitor", crm.Command{Operation: "monitor", Monitor: &crm.MonitorInput{MaxSignals: 100}}); err != nil {
+			report.Errors = append(report.Errors, err.Code)
+		} else {
+			_ = json.Unmarshal(raw, &report.Monitor)
+		}
+	}
+	if s.Brain.ModuleOn("outbound") && s.Brain.ModuleOn("tasks") {
 		for i := 0; i < maxActions; i++ {
 			suffix := fmt.Sprintf(":%d", i)
 			raw, err := execCmd(suffix+":claim", crm.Command{Operation: "claim_action", Claim: &crm.ClaimInput{LeaseSeconds: 30}})
@@ -101,7 +112,13 @@ func (s Service) Cycle(in CycleInput) Result {
 
 func (s Service) Readiness() map[string]any {
 	scan, brainErr := crm.ScanBrain(s.Brain)
-	tasks, taskErr := s.Store.Tasks(s.Brain)
+	taskCount := 0
+	var taskErr error
+	if s.Brain.ModuleOn("tasks") {
+		tasks, err := s.Store.Tasks(s.Brain)
+		taskCount = len(tasks)
+		taskErr = err
+	}
 	var workerAt string
 	_ = s.Store.DB.QueryRow("SELECT at FROM worker_status ORDER BY at DESC LIMIT 1").Scan(&workerAt)
 	return map[string]any{
@@ -109,12 +126,12 @@ func (s Service) Readiness() map[string]any {
 		"brain_available":              brainErr == nil,
 		"entity_count":                 len(scan.Entities),
 		"brain_diagnostic_count":       len(scan.Issues),
-		"tasks_available":              taskErr == nil,
-		"task_count":                   len(tasks),
+		"tasks_available":              s.Brain.ModuleOn("tasks") && taskErr == nil,
+		"task_count":                   taskCount,
 		"task_provider":                s.Brain.TaskMode(),
-		"intelligence":                 "active; inference supplied by agent runtime",
-		"analytics":                    "active",
-		"automation_rules":             "active",
+		"intelligence":                 moduleState(s.Brain.ModuleOn("intelligence")),
+		"analytics":                    moduleState(s.Brain.ModuleOn("reports")),
+		"automation_rules":             moduleState(s.Brain.ModuleOn("intelligence")),
 		"wake_configured":              s.Brain.Wake != nil,
 		"background_worker_last_cycle": workerAt,
 		"authenticated_principal":      s.Principal != nil,
@@ -125,7 +142,7 @@ func (s Service) Readiness() map[string]any {
 
 // ScheduledBackup applies the same scope as crm_backups op=run before filesystem access.
 func (s Service) ScheduledBackup(now time.Time) Result {
-	if s.Brain.Backup == nil || s.Brain.Backup.IntervalHours == 0 {
+	if !s.Brain.ModuleOn("backups") || s.Brain.Backup == nil || s.Brain.Backup.IntervalHours == 0 {
 		return Result{OK: true}
 	}
 	if denied := s.authorize("backups:run"); denied != nil {
@@ -136,4 +153,11 @@ func (s Service) ScheduledBackup(now time.Time) Result {
 		return failure("operation_failed", "Scheduled backup failed: "+err.Error(), "Check the backup configuration and destination, then retry.")
 	}
 	return Result{OK: true, Data: m}
+}
+
+func moduleState(on bool) string {
+	if on {
+		return "active"
+	}
+	return "disabled"
 }

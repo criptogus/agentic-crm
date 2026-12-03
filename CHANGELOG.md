@@ -104,3 +104,11 @@
 - `crm subject-export` and `crm subject-erase` (LGPD/GDPR).
 - Isolated mode: `crm mcp --remote` / `crm call --remote` with `--token-file`.
 - Scope × tool matrix test. Schema v10.
+
+## 0.12.0-alpha
+
+- `crm import-suggest`, `crm import` (dry run / `--apply`, idempotent by `external_ref`) and `crm shadow-report`.
+- `crm assign-ids` for stable identities; quoted `type` accepted.
+- External approval authorities with `authority` and `authority_ref` on approvals.
+- Optional `modules`; `crm_search fields`; `doctor` identity/policy health in policy mode.
+- Coexistence shim example; release workflow publishing binaries and checksums.
