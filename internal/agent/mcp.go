@@ -82,6 +82,7 @@ func NewMCP(s Service) *mcp.Server {
 		MIMEType:    "application/json",
 	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		if denied := s.authorizeAll("brain:read", "health:read"); denied != nil {
+			s.audit("crm_search", []byte(`{"kind":"playbook"}`), *denied)
 			return nil, errors.New(denied.Error.Message)
 		}
 		scan, err := crm.ScanBrain(s.Brain)
@@ -92,6 +93,7 @@ func NewMCP(s Service) *mcp.Server {
 		for _, ent := range scan.Entities {
 			if ent.Kind == "playbook" {
 				docs = append(docs, ent)
+				s.audit("crm_get_entity", resourceID(ent.ID), Result{OK: true})
 			}
 		}
 		return jsonResource("crm://playbooks", map[string]any{
@@ -123,4 +125,9 @@ func registerTools(server *mcp.Server, call Caller) {
 	register[ReportsInput](server, call, "crm_reports", "Read commercial and operational reports: summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.")
 	register[EventsInput](server, call, "crm_events", "Read or wait up to 30s for new mutation events after a cursor (instant wake + context cancellation).")
 	register[BackupsInput](server, call, "crm_backups", "Inspect encrypted local backups and pending uploads (op=status), seal a backup now (op=run), or record a verified cloud upload receipt (op=record_upload).")
+}
+
+func resourceID(id string) json.RawMessage {
+	raw, _ := json.Marshal(map[string]string{"id": id})
+	return raw
 }

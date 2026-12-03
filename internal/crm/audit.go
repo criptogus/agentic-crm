@@ -1,8 +1,8 @@
 package crm
 
 import (
+	"encoding/json"
 	"errors"
-	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -98,28 +98,84 @@ func (s *Store) ReadAuditLog(f AuditFilter) ([]ReadAudit, error) {
 	return out, rows.Err()
 }
 
-// OpportunityOfRecord maps an audited/evented record to its opportunity so
-// visibility can be applied to event metadata. Empty when not opportunity-scoped.
-func (s *Store) OpportunityOfRecord(id string) string {
-	if id == "" {
-		return ""
+// EventOpportunity resolves the event's current record. Missing, corrupt and
+// unknown records are errors, never an implicit grant of global visibility.
+func (s *Store) EventOpportunity(ev Event) (string, error) {
+	var query string
+	required := true
+	switch ev.Operation {
+	case "save_opportunity", "save_commitments":
+		if err := s.eventDealExists(ev.RecordID); err != nil {
+			return "", err
+		}
+		return ev.RecordID, nil
+	case "plan_action", "claim_action", "activate_action", "retry_action", "cancel_action", "grant_approval", "begin_dispatch", "record_outcome":
+		if ev.Operation == "claim_action" && ev.RecordID == "" {
+			return "", nil
+		}
+		query = "SELECT payload FROM actions WHERE id=?"
+	case "resolve_commitment":
+		query = "SELECT payload FROM commitments WHERE id=?"
+	case "record_source":
+		query = "SELECT payload FROM sources WHERE id=?"
+		required = false
+	case "save_insight":
+		query = "SELECT payload FROM insights WHERE id=?"
+	case "reserve_reasoning":
+		query = "SELECT payload FROM reasoning_runs WHERE id=?"
+	case "ack_signal":
+		query = "SELECT payload FROM signals WHERE id=?"
+	case "save_task":
+		query = "SELECT payload FROM tasks WHERE id=?"
+		required = false
+	case "monitor", "record_backup_upload":
+		return "", nil
+	default:
+		return "", errors.New("unknown event record kind")
 	}
-	var n int
-	if s.DB.QueryRow("SELECT count(*) FROM deals WHERE id=?", id).Scan(&n) == nil && n > 0 {
-		return id
+	var raw []byte
+	if err := s.DB.QueryRow(query, ev.RecordID).Scan(&raw); err != nil {
+		return "", err
 	}
-	for _, q := range []string{
-		"SELECT json_extract(payload,'$.payload.opportunity_id') FROM actions WHERE id=?",
-		"SELECT json_extract(payload,'$.opportunity_id') FROM actions WHERE id=?",
-		"SELECT json_extract(payload,'$.opportunity_id') FROM commitments WHERE id=?",
-		"SELECT json_extract(payload,'$.opportunity_id') FROM sources WHERE id=?",
-		"SELECT json_extract(payload,'$.opportunity_id') FROM insights WHERE id=?",
-		"SELECT json_extract(payload,'$.opportunity_id') FROM signals WHERE id=?",
-	} {
-		var v *string
-		if s.DB.QueryRow(q, id).Scan(&v) == nil && v != nil && strings.TrimSpace(*v) != "" {
-			return *v
+	var record struct {
+		ID            string `json:"id"`
+		OpportunityID string `json:"opportunity_id"`
+		Payload       struct {
+			OpportunityID string `json:"opportunity_id"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(raw, &record); err != nil {
+		return "", err
+	}
+	if record.ID != ev.RecordID {
+		return "", errors.New("event record identity mismatch")
+	}
+	opportunity := record.OpportunityID
+	if opportunity == "" {
+		opportunity = record.Payload.OpportunityID
+	}
+	if required && opportunity == "" {
+		return "", errors.New("event record has no opportunity")
+	}
+	if opportunity != "" {
+		if err := s.eventDealExists(opportunity); err != nil {
+			return "", err
 		}
 	}
-	return ""
+	return opportunity, nil
+}
+
+func (s *Store) eventDealExists(id string) error {
+	var raw []byte
+	if err := s.DB.QueryRow("SELECT payload FROM deals WHERE id=?", id).Scan(&raw); err != nil {
+		return err
+	}
+	var deal Deal
+	if err := json.Unmarshal(raw, &deal); err != nil {
+		return err
+	}
+	if deal.ID != id {
+		return errors.New("event opportunity identity mismatch")
+	}
+	return nil
 }
