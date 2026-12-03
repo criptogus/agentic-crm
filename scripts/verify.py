@@ -23,6 +23,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
   run('scheduler-http-cli-e2e',[sys.executable,'scripts/e2e_scheduler.py',binary])
   run('intelligence-bootstrap-worker-e2e',[sys.executable,'scripts/e2e_intelligence.py',binary])
   run('schema-realtime-protocol-e2e',[sys.executable,'scripts/e2e_schema.py',binary])
+  run('people-teams-visibility-e2e',[sys.executable,'scripts/e2e_visibility.py',binary])
   run('multi-agent-follow-through-e2e',[sys.executable,'scripts/e2e_followthrough.py',binary])
   if sys.platform=='darwin':
    env=os.environ.copy();env.update(GOOS='linux',GOARCH='amd64',CGO_ENABLED='0')

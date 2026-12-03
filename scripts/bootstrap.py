@@ -18,7 +18,7 @@ parser.add_argument('--brain-config', help='Existing approved brain configuratio
 parser.add_argument('--native-tasks', action='store_true', help='Explicitly own tasks here when the connected brain has no task system')
 parser.add_argument('--binary', help='Use an already-built CRM binary, otherwise build from this checkout')
 parser.add_argument('--worker-interval', default='60s', help='Background polling interval, 1s..1h')
-parser.add_argument('--agents', default='', help='Extra GrokBot agents as id:role pairs, e.g. sdr:sdr,closer:sales,leads:lead_gen,ops:crm_manager. An approver and a worker identity are added automatically.')
+parser.add_argument('--agents', default='', help='Extra GrokBot agents as id:role[:person[:team[:visibility]]], e.g. ana_sdr:sdr:Ana:south,bia:sales:Bia:south,ops:crm_manager:Gus. Visibility is own, team or all (defaults by role). An approver and a worker identity are added automatically.')
 parser.add_argument('--no-worker', action='store_true', help='Install without starting the worker (diagnostics only)')
 args = parser.parse_args()
 repo = pathlib.Path(__file__).resolve().parents[1]
@@ -44,8 +44,18 @@ if args.brain_config:
     connected_config = config
 ROLES = {'lead_gen','sdr','sales','crm_manager','approver','worker'}
 agents = [('grokbot', None)]
+org = {}
 for pair in [x for x in args.agents.split(',') if x.strip()]:
-    agent_id, _, role = pair.strip().partition(':')
+    parts = pair.strip().split(':')
+    if len(parts) < 2 or len(parts) > 5:
+        raise SystemExit(f'Invalid agent {pair!r}: use id:role[:person[:team[:visibility]]]')
+    agent_id, role = parts[0], parts[1]
+    person = parts[2] if len(parts) > 2 else ''
+    team = parts[3] if len(parts) > 3 else ''
+    visibility = parts[4] if len(parts) > 4 else ''
+    if visibility not in ('', 'own', 'team', 'all') or len(person) > 100 or len(team) > 100:
+        raise SystemExit(f'Invalid agent {pair!r}: visibility must be own, team or all')
+    org[agent_id] = {k: v for k, v in (('person', person), ('team', team), ('visibility', visibility)) if v}
     if not valid_agent_id(agent_id) or role not in ROLES or agent_id in ('grokbot','local-owner','approver','worker') or agent_id in [a for a,_ in agents]:
         raise SystemExit(f'Invalid agent {pair!r}: use id:role with role in {sorted(ROLES)}')
     agents.append((agent_id, role))
@@ -63,7 +73,7 @@ subprocess.run([str(binary), 'init', '--workspace', str(root)], check=True)
 if connected_config is not None:
     (root/'config.json').write_text(json.dumps(connected_config, indent=2))
 # The original all-scope 'grokbot' identity stays for backwards compatibility.
-legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch']
+legacy_scopes = ['brain:read','brain:write','opportunities:read','opportunities:write','drafts:read','drafts:write','audit:read','events:read','tasks:read','tasks:write','jobs:read','jobs:write','jobs:work','intelligence:read','intelligence:write','analytics:read','automation:write','signals:read','health:read','sources:read','sources:write','commitments:read','commitments:write','actions:read','actions:plan','actions:dispatch']
 tokens_dir = root/'tokens';tokens_dir.mkdir(mode=0o700)
 principals = []
 for agent_id, role in agents:
@@ -73,6 +83,7 @@ for agent_id, role in agents:
     principal = {'id':agent_id,'token_sha256':hashlib.sha256(token.encode()).hexdigest(),'scopes':{}}
     if role: principal['role'] = role
     else: principal['scopes'] = {scope:'allow' for scope in legacy_scopes}
+    principal.update(org.get(agent_id, {}))
     principals.append(principal)
 policy = {'principals':principals}
 (root/'policy.json').write_text(json.dumps(policy, indent=2));(root/'policy.json').chmod(0o600)
@@ -112,6 +123,6 @@ if not args.no_worker:
         if worker.poll() is None:worker.terminate();worker.wait(timeout=10)
         raise
     (root/'worker.pid').write_text(str(worker.pid)+'\n')
-report={'repository':'https://github.com/criptogus/agentic-crm','workspace':str(root),'mcp_config':str(root/'mcp.json'),'worker_started':worker is not None,'readiness':ready,'agents':{a:(r or 'legacy-all-scopes') for a,r in agents},'agent_mcp_configs':str(tokens_dir),'approver_token':str(tokens_dir/'approver.token'),'host_next_step':'Register mcp.json and follow skills/grokbot/SKILL.md; the host supplies reasoning and its own model credentials.'}
+report={'repository':'https://github.com/criptogus/agentic-crm','workspace':str(root),'mcp_config':str(root/'mcp.json'),'worker_started':worker is not None,'readiness':ready,'agents':{a:dict(role=(r or 'legacy-all-scopes'), **org.get(a, {})) for a,r in agents},'agent_mcp_configs':str(tokens_dir),'approver_token':str(tokens_dir/'approver.token'),'host_next_step':'Register mcp.json and follow skills/grokbot/SKILL.md; the host supplies reasoning and its own model credentials.'}
 (root/'setup-report.json').write_text(json.dumps(report,indent=2));(root/'setup-report.json').chmod(0o600)
 print(json.dumps(report,indent=2))

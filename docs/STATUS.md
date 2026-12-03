@@ -1,4 +1,4 @@
-# Implementation status — alpha 0.7
+# Implementation status — alpha 0.8
 
 Primary client: AI agents. Product language: English. Optional browser console:
 inspection/debugging, not a prerequisite for operation.
@@ -39,6 +39,13 @@ derived categories; account pipelines for post-sale; date-field alert signals;
 filtered event cursor with 30-second long-poll and loopback webhooks delivered by the
 worker; per-opportunity and per-entity timeline; recorded stage transitions with
 dwell-time history; schema v6. Not a forecast; history begins at v6.
+
+Alpha 0.8: agent principals with person, team and own/team/all visibility (role
+defaults; legacy policies unchanged); visibility filtering of opportunities and
+everything attached to them in reads, reports and command references; private, team
+and shared sources; recorded owner changes shown as handoffs; scoreboards per agent,
+person or team; crm_directory; bootstrap person/team; schema v7. Event metadata and
+brain entities are not visibility-filtered.
 
 Not implemented: forecasting; custom objects beyond opportunity fields; account hierarchy; record merge workflow; import from other CRMs; hosted GrokBot installation; provider-side receipt verification (receipts are host-reported); approval relay implementation (owner-side, outside the CRM); external brain writer; direct ops_store/vault_tasks
 adapter; source indexing; outbound executor; native-file idempotency;

@@ -326,10 +326,19 @@ type CurrencyTotals struct {
 	Lost int64 `json:"lost_minor"`
 }
 
-func (s *Store) Analytics() (map[string]any, error) {
-	ds, e := s.Deals()
+func (s *Store) Analytics() (map[string]any, error) { return s.AnalyticsFor(nil) }
+
+// AnalyticsFor limits opportunity aggregates to the filter (nil = all).
+func (s *Store) AnalyticsFor(allow func(opportunityID string) bool) (map[string]any, error) {
+	all, e := s.Deals()
 	if e != nil {
 		return nil, e
+	}
+	ds := []Deal{}
+	for _, d := range all {
+		if allow == nil || allow(d.ID) {
+			ds = append(ds, d)
+		}
 	}
 	stages := map[string]int{"lead": 0, "qualified": 0, "proposal": 0, "won": 0, "lost": 0}
 	categories := map[string]int{"open": 0, "won": 0, "lost": 0}

@@ -65,3 +65,13 @@
 - `crm_wait_events` long-poll with filters and cursor; loopback webhooks from the worker.
 - `crm_timeline` and `crm_pipeline_history` from recorded stage transitions.
 - `crm_schema`; `events:read` scope in every role; schema v6.
+
+## 0.8.0-alpha
+
+- Agents carry person, team and visibility (own, team, all) with role defaults.
+- Opportunities and attached commitments, actions, signals, insights, drafts, briefs,
+  analytics and timelines are filtered by visibility; hidden IDs return not_found.
+- Sources can be private, team or shared.
+- Owner changes recorded and shown as handoffs in the timeline.
+- `crm_scoreboard` per agent, person or team; `crm_directory`; bootstrap `id:role:person:team[:visibility]`.
+- Schema v7.

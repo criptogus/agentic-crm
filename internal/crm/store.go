@@ -33,6 +33,7 @@ type Deal struct {
 	Owner      string         `json:"owner,omitempty"`
 	Version    int            `json:"version,omitempty"`
 	Updated    string         `json:"updated_at,omitempty"`
+	lastActor  string
 }
 type Draft struct {
 	ID        string `json:"id,omitempty"`
@@ -92,6 +93,9 @@ func (s *Store) Save(d Deal) (Deal, error) {
 
 // SaveWith validates against an owner schema; the category is always derived.
 func (s *Store) SaveWith(schema Schema, d Deal) (Deal, error) {
+	if d.lastActor == "" {
+		d.lastActor = "local-owner"
+	}
 	if e := applySchema(schema, &d); e != nil {
 		return d, e
 	}
@@ -142,10 +146,10 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 	d.Updated = time.Now().UTC().Format(time.RFC3339Nano)
 	b, _ := json.Marshal(d)
 	var e error
-	from, fromPipeline := "", ""
+	from, fromPipeline, fromOwner := "", "", ""
 	if !fresh {
 		if prev, pe := dealFrom(tx, d.ID); pe == nil {
-			from, fromPipeline = prev.Stage, pipelineOf(prev)
+			from, fromPipeline, fromOwner = prev.Stage, pipelineOf(prev), prev.Owner
 		}
 	}
 	if fresh {
@@ -168,7 +172,12 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 		return d, e
 	}
 	if fresh || from != d.Stage || fromPipeline != pipelineOf(d) {
-		_, e = tx.Exec("INSERT INTO stage_history(deal_id,pipeline,from_stage,to_stage,category,at) VALUES(?,?,?,?,?,?)", d.ID, pipelineOf(d), from, d.Stage, d.Category, d.Updated)
+		if _, e = tx.Exec("INSERT INTO stage_history(deal_id,pipeline,from_stage,to_stage,category,at) VALUES(?,?,?,?,?,?)", d.ID, pipelineOf(d), from, d.Stage, d.Category, d.Updated); e != nil {
+			return d, e
+		}
+	}
+	if !fresh && fromOwner != d.Owner {
+		_, e = tx.Exec("INSERT INTO owner_history(deal_id,from_owner,to_owner,actor,at) VALUES(?,?,?,?,?)", d.ID, fromOwner, d.Owner, d.lastActor, d.Updated)
 	}
 	return d, e
 }
@@ -286,7 +295,7 @@ func migrate(db *sql.DB) error {
 	if e = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); e != nil {
 		return e
 	}
-	if version > 6 {
+	if version > 7 {
 		return fmt.Errorf("unsupported database schema %d", version)
 	}
 	_, e = conn.ExecContext(context.Background(), `
@@ -311,7 +320,9 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS stage_history(id INTEGER PRIMARY KEY,deal_id TEXT NOT NULL,pipeline TEXT NOT NULL,from_stage TEXT NOT NULL,to_stage TEXT NOT NULL,category TEXT NOT NULL,at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS stage_history_deal ON stage_history(deal_id,id);
  CREATE TABLE IF NOT EXISTS webhook_cursors(url TEXT PRIMARY KEY,after INTEGER NOT NULL);
- PRAGMA user_version=6;`)
+ CREATE TABLE IF NOT EXISTS owner_history(id INTEGER PRIMARY KEY,deal_id TEXT NOT NULL,from_owner TEXT NOT NULL,to_owner TEXT NOT NULL,actor TEXT NOT NULL,at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS owner_history_deal ON owner_history(deal_id,id);
+ PRAGMA user_version=7;`)
 	if e != nil {
 		return e
 	}

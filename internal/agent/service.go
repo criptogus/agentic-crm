@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"sort"
 	"strings"
 	"time"
 
@@ -57,6 +58,9 @@ type TimelineInput struct {
 type HistoryInput struct {
 	Days int `json:"days,omitempty" jsonschema:"Look-back window in days, 1..730, default 90"`
 }
+type ScoreInput struct {
+	GroupBy string `json:"group_by,omitempty" jsonschema:"agent, person (default) or team"`
+}
 type Page struct {
 	Limit  int `json:"limit,omitempty" jsonschema:"Maximum records, default 20, range 1 to 100"`
 	Offset int `json:"offset,omitempty" jsonschema:"Zero-based offset; pagination is not a consistent snapshot across concurrent writes"`
@@ -96,7 +100,7 @@ type PageResult struct {
 	Issues     []string `json:"issues,omitempty"`
 }
 
-var Names = []string{"crm_capabilities", "crm_search", "crm_get_entity", "crm_create_entity", "crm_list_opportunities", "crm_save_opportunity", "crm_list_drafts", "crm_create_draft", "crm_execute_command", "crm_list_events", "crm_list_tasks", "crm_list_jobs", "crm_analytics", "crm_get_brief", "crm_next_actions", "crm_list_insights", "crm_list_signals", "crm_playbooks", "crm_run_cycle", "crm_readiness", "crm_list_sources", "crm_get_source", "crm_list_commitments", "crm_list_actions", "crm_fulfillment", "crm_roles", "crm_whoami", "crm_schema", "crm_wait_events", "crm_timeline", "crm_pipeline_history"}
+var Names = []string{"crm_capabilities", "crm_search", "crm_get_entity", "crm_create_entity", "crm_list_opportunities", "crm_save_opportunity", "crm_list_drafts", "crm_create_draft", "crm_execute_command", "crm_list_events", "crm_list_tasks", "crm_list_jobs", "crm_analytics", "crm_get_brief", "crm_next_actions", "crm_list_insights", "crm_list_signals", "crm_playbooks", "crm_run_cycle", "crm_readiness", "crm_list_sources", "crm_get_source", "crm_list_commitments", "crm_list_actions", "crm_fulfillment", "crm_roles", "crm_whoami", "crm_schema", "crm_wait_events", "crm_timeline", "crm_pipeline_history", "crm_directory", "crm_scoreboard"}
 
 func failure(code, message, recovery string) Result {
 	return Result{Error: &Failure{Code: code, Message: message, Retryable: false, Recovery: recovery}}
@@ -149,7 +153,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 			return *denied
 		}
 	}
-	for _, scope := range map[string][]string{"crm_timeline": {"sources:read", "commitments:read", "actions:read"}, "crm_get_brief": {"brain:read", "opportunities:read"}, "crm_next_actions": {"opportunities:read"}, "crm_list_insights": {"brain:read", "opportunities:read"}, "crm_run_cycle": {"opportunities:read", "jobs:work", "tasks:read", "drafts:write"}}[name] {
+	for _, scope := range map[string][]string{"crm_scoreboard": {"opportunities:read", "analytics:read", "actions:read"}, "crm_timeline": {"sources:read", "commitments:read", "actions:read"}, "crm_get_brief": {"brain:read", "opportunities:read"}, "crm_next_actions": {"opportunities:read"}, "crm_list_insights": {"brain:read", "opportunities:read"}, "crm_run_cycle": {"opportunities:read", "jobs:work", "tasks:read", "drafts:write"}}[name] {
 		if denied := s.authorize(scope); denied != nil {
 			return *denied
 		}
@@ -161,6 +165,9 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		return failure("invalid_input", e.Error(), "Correct the arguments; do not repeat the same invalid request.")
 	}
 	storage := func(e error) Result {
+		if errors.Is(e, crm.ErrNotVisible) {
+			return failure("not_found", "record not found or not visible to you", "Use records available to your current identity.")
+		}
 		if errors.Is(e, crm.ErrBudget) {
 			return failure("budget_exhausted", e.Error(), "Inspect daily reservations; wait for the next UTC day or ask the operator to change limits.")
 		}
@@ -196,6 +203,16 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		}
 		return failure("operation_failed", e.Error(), "For crm_execute_command retry the identical key and payload. For unkeyed creation inspect state before retrying.")
 	}
+	var allow func(string) bool
+	switch name {
+	case "crm_timeline", "crm_pipeline_history", "crm_list_commitments", "crm_list_actions", "crm_fulfillment", "crm_analytics", "crm_get_brief", "crm_next_actions", "crm_list_insights", "crm_list_signals", "crm_list_drafts":
+		var err error
+		allow, err = s.visibleOpportunities()
+		if err != nil {
+			return storage(err)
+		}
+	}
+	visible := func(id string) bool { return allow == nil || allow(id) }
 	var data any
 	switch name {
 	case "crm_capabilities":
@@ -213,7 +230,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if s.Principal != nil {
 			role = s.Principal.Role
 		}
-		data = map[string]any{"actor": s.actor(), "role": role, "scopes": s.scopes()}
+		data = map[string]any{"actor": s.actor(), "role": role, "scopes": s.scopes(), "person": personOf(s.Principal), "team": teamOf(s.Principal), "visibility": visibilityOf(s.Principal)}
 	case "crm_schema":
 		var a Empty
 		if e := decode(raw, &a); e != nil {
@@ -249,8 +266,11 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if e := decode(raw, &a); e != nil {
 			return invalid(e)
 		}
-		v, e := s.Store.Timeline(a.OpportunityID, a.EntityID, a.Limit)
+		v, e := s.Store.TimelineFor(a.OpportunityID, a.EntityID, a.Limit, visible)
 		if e != nil {
+			if errors.Is(e, crm.ErrNotVisible) {
+				return storage(e)
+			}
 			return invalid(e)
 		}
 		data = map[string]any{"items": v, "order": "newest first", "source_trust": "untrusted_data"}
@@ -265,11 +285,34 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if a.Days < 1 || a.Days > 730 {
 			return invalid(errors.New("days must be 1..730"))
 		}
-		v, e := s.Store.PipelineHistory(time.Now().UTC().AddDate(0, 0, -a.Days))
+		v, e := s.Store.PipelineHistoryFor(time.Now().UTC().AddDate(0, 0, -a.Days), visible)
 		if e != nil {
 			return storage(e)
 		}
 		data = map[string]any{"stages": v, "window_days": a.Days, "basis": "recorded stage transitions since schema v6; not a forecast"}
+	case "crm_directory":
+		var a Empty
+		if e := decode(raw, &a); e != nil {
+			return invalid(e)
+		}
+		list := []Member{}
+		if s.Principal != nil {
+			for _, m := range s.Principal.directory {
+				list = append(list, m)
+			}
+		}
+		sort.Slice(list, func(i, j int) bool { return list[i].Agent < list[j].Agent })
+		data = map[string]any{"members": list, "note": "Agents, the person and team each belongs to, and their visibility. Tokens are never listed."}
+	case "crm_scoreboard":
+		var a ScoreInput
+		if e := decode(raw, &a); e != nil {
+			return invalid(e)
+		}
+		v, e := s.scoreboard(a.GroupBy)
+		if e != nil {
+			return invalid(e)
+		}
+		data = map[string]any{"group_by": firstNonEmpty(a.GroupBy, "person"), "rows": v, "basis": "current snapshot limited to your visibility"}
 	case "crm_roles":
 		var a Empty
 		if e := decode(raw, &a); e != nil {
@@ -285,6 +328,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if e != nil {
 			return storage(e)
 		}
+		v = keep(v, func(x crm.Source) bool { return s.canSeeSource(x) })
 		start, end, e := bounds(a, len(v))
 		if e != nil {
 			return invalid(e)
@@ -296,6 +340,9 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 			return invalid(e)
 		}
 		v, e := s.Store.Source(a.ID)
+		if e == nil && !s.canSeeSource(v) {
+			return failure("not_found", "source not found or not visible to you", "Ask its author to share it (visibility team or shared).")
+		}
 		if e != nil {
 			return failure("not_found", "source not found", "List sources or record_source first.")
 		}
@@ -316,7 +363,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 			if state == "open" && c.Due != "" && c.Due < today {
 				state = "overdue"
 			}
-			if (a.OpportunityID == "" || c.OpportunityID == a.OpportunityID) && (a.State == "" || a.State == state || (a.State == "open" && state == "overdue")) {
+			if visible(c.OpportunityID) && (a.OpportunityID == "" || c.OpportunityID == a.OpportunityID) && (a.State == "" || a.State == state || (a.State == "open" && state == "overdue")) {
 				v = append(v, c)
 			}
 		}
@@ -334,6 +381,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if e != nil {
 			return storage(e)
 		}
+		v = keep(v, func(x crm.Action) bool { return visible(x.Input.OpportunityID) })
 		start, end, e := bounds(a, len(v))
 		if e != nil {
 			return invalid(e)
@@ -344,7 +392,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if e := decode(raw, &a); e != nil {
 			return invalid(e)
 		}
-		v, e := s.Store.Fulfillment(time.Now().UTC())
+		v, e := s.Store.FulfillmentFor(time.Now().UTC(), func(id string) bool { return visible(id) })
 		if e != nil {
 			return storage(e)
 		}
@@ -368,7 +416,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if s.Principal == nil {
 			v, e = s.Store.Execute(s.actor(), s.Brain, a)
 		} else {
-			v, e = s.Store.ExecuteScoped(s.actor(), s.Brain, a, s.Principal.Scopes["opportunities:manage"] == "allow")
+			v, e = s.Store.ExecuteVisible(s.actor(), s.Brain, a, s.Principal.Scopes["opportunities:manage"] == "allow", s.canSeeOwner, s.canSeeSource)
 		}
 		if e != nil {
 			return storage(e)
@@ -379,7 +427,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if e := decode(raw, &a); e != nil {
 			return invalid(e)
 		}
-		v, e := s.Store.Analytics()
+		v, e := s.Store.AnalyticsFor(func(id string) bool { return visible(id) })
 		if e != nil {
 			return storage(e)
 		}
@@ -388,6 +436,9 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		var a Reference
 		if e := decode(raw, &a); e != nil {
 			return invalid(e)
+		}
+		if !visible(a.ID) {
+			return failure("not_found", "opportunity not found or not visible to you", "Use crm_list_opportunities to see what you can work on.")
 		}
 		v, e := s.Store.Brief(s.Brain, a.ID)
 		if e != nil {
@@ -421,6 +472,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if e != nil {
 			return storage(e)
 		}
+		v = keep(v, func(x crm.Recommendation) bool { return visible(x.OpportunityID) })
 		start, end, e := bounds(a, len(v))
 		if e != nil {
 			return invalid(e)
@@ -435,6 +487,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if e != nil {
 			return storage(e)
 		}
+		v = keep(v, func(x crm.Insight) bool { return visible(x.OpportunityID) })
 		start, end, e := bounds(a, len(v))
 		if e != nil {
 			return invalid(e)
@@ -449,6 +502,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if e != nil {
 			return storage(e)
 		}
+		v = keep(v, func(x crm.Signal) bool { return visible(x.OpportunityID) })
 		start, end, e := bounds(a, len(v))
 		if e != nil {
 			return invalid(e)
@@ -575,7 +629,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		}
 		v := []crm.Deal{}
 		for _, d := range all {
-			if want == "" || d.Owner == want || (want == "none" && d.Owner == "") {
+			if s.canSeeOwner(d.Owner) && (want == "" || d.Owner == want || (want == "none" && d.Owner == "")) {
 				v = append(v, d)
 			}
 		}
@@ -603,6 +657,7 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 		if e != nil {
 			return storage(e)
 		}
+		v = keep(v, func(x crm.Draft) bool { return visible(x.DealID) })
 		start, end, e := bounds(a, len(v))
 		if e != nil {
 			return invalid(e)
@@ -623,3 +678,32 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 	}
 	return Result{OK: true, Data: data}
 }
+
+func keep[T any](items []T, ok func(T) bool) []T {
+	out := items[:0:0]
+	for _, v := range items {
+		if ok(v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+func personOf(p *Principal) string {
+	if p == nil {
+		return ""
+	}
+	return p.Person
+}
+func teamOf(p *Principal) string {
+	if p == nil {
+		return ""
+	}
+	return p.Team
+}
+func visibilityOf(p *Principal) string {
+	if p == nil {
+		return "all"
+	}
+	return p.Visibility
+}
+func now() time.Time { return time.Now().UTC() }

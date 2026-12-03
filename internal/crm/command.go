@@ -61,7 +61,15 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 	return s.execute(actor, c, in, nil)
 }
 
-type commandAccess struct{ manageOpportunities bool }
+type commandAccess struct {
+	manageOpportunities bool
+	canSeeOwner         func(string) bool
+	canSeeSource        func(Source) bool
+}
+
+func (s *Store) ExecuteVisible(actor string, c Config, in Command, manage bool, owner func(string) bool, source func(Source) bool) (CommandResult, error) {
+	return s.execute(actor, c, in, &commandAccess{manageOpportunities: manage, canSeeOwner: owner, canSeeSource: source})
+}
 
 func (s *Store) ExecuteScoped(actor string, c Config, in Command, manageOpportunities bool) (CommandResult, error) {
 	return s.execute(actor, c, in, &commandAccess{manageOpportunities: manageOpportunities})
@@ -111,7 +119,19 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 			if err != nil {
 				return result, err
 			}
-			prior.Action = current
+			// A replay may reconcile an old attempt after handoff, but must not
+			// reveal changes made after the opportunity became hidden.
+			if access == nil || access.canSeeOwner == nil {
+				prior.Action = current
+			} else {
+				d, err := dealFrom(tx, current.Input.OpportunityID)
+				if err != nil {
+					return result, err
+				}
+				if access.canSeeOwner(d.Owner) {
+					prior.Action = current
+				}
+			}
 			prior.SendAuthorized = false
 			prior.Instruction = "Reconciliation only: this is a replay, not permission to send. Check the provider and record delivered, failed or unknown using the original token. Never resend based on a replayed response."
 			cached, e = json.Marshal(prior)
@@ -122,6 +142,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		return CommandResult{Value: json.RawMessage(cached), Replayed: true}, nil
 	}
 	if !errors.Is(e, sql.ErrNoRows) {
+		return result, e
+	}
+	if e = checkCommandVisibility(tx, in, access); e != nil {
 		return result, e
 	}
 	var value any
@@ -147,6 +170,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 			return result, e
 		}
 		checked := *in.Opportunity
+		checked.lastActor = actor
 		if e = applySchema(c.Effective(), &checked); e != nil {
 			return result, e
 		}
@@ -176,6 +200,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_source":
 		var out Source
 		out, e = recordSource(tx, actor, *in.Source, time.Now().UTC())
+		if e == nil && access != nil && access.canSeeSource != nil && !access.canSeeSource(out) {
+			e = ErrNotVisible
+		}
 		value, id = out, out.ID
 	case "save_commitments":
 		var out SaveCommitmentsResult
