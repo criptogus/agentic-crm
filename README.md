@@ -1,7 +1,7 @@
 # Agentic CRM
 
 **A CRM that AI agents operate, and that proves what was promised got done.**
-One Go binary + SQLite, self-hosted, Apache-2.0, alpha `0.14`. Works with any MCP
+One Go binary + SQLite, self-hosted, Apache-2.0, alpha `0.15`. Works with any MCP
 client: GrokBot, Claude Code, Codex and others ([adapters](adapters/README.md)).
 
 - **Follow-through with proof** — promises from meetings become commitments backed by
@@ -11,6 +11,8 @@ client: GrokBot, Claude Code, Codex and others ([adapters](adapters/README.md)).
   visibility, per-agent slices of the brain, read audit and LGPD requests.
 - **Outbound that learns** — contact rules, opt-outs and human takeover enforced at
   send time; list checks, A/B tests, ideal customer profile and conversation coaching.
+- **Know where to focus** — chance of winning each open deal, next best offer for
+  existing customers and NPS with automatic human follow-up for detractors.
 - **No connectors inside.** Your agent reads meetings and sends messages with its own
   tools; the CRM keeps state, evidence and rules.
 

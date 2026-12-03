@@ -73,3 +73,54 @@ conversation, never the person. Recording calls needs the participants' consent.
 
 Module: `learning` (and `outbound` for `crm_contacts`) can be turned off in `modules`.
 Scopes: `contacts:read|write`, `learning:read|write`; role presets include them.
+
+## Hot leads, next best offer and NPS
+
+### Chance of winning (`crm_learning op=win_score`)
+
+Scores every visible open opportunity (or one, with `opportunity_id`) from 0 to 100,
+highest first. It starts from the share of closed deals that were won after passing
+through the deal's current stage, then multiplies the odds by likelihood ratios for
+signals that separated wins from losses in your own closed deals:
+
+| Signal | Source |
+|---|---|
+| Positive reply or meeting in the last 14 days | `record_response` |
+| The customer kept a promise | commitments with owner `them`, fulfilled |
+| One of our promises is overdue | commitments with owner `us` |
+| Decision maker identified | conversation review score 2 |
+| Stalled longer than won deals usually stay in this stage | stage history |
+
+A signal only counts once there are at least 5 won and 5 lost closed deals; each
+factor shows its ratio and sample, and the report includes an in-sample Brier score
+(0 is perfect, 0.25 is a coin flip). Treat it as a ranking aid.
+
+### Next best offer (`op=offers`)
+
+Define the catalog in `config.json` and list products on opportunities:
+
+```json
+"products": [{"id": "keynote", "name": "Keynote"}, {"id": "workshop", "name": "Workshop"},
+             {"id": "license", "name": "Annual license", "recurring": true}]
+```
+
+From won deals the CRM learns rules such as "7 of 10 customers with keynote also bought
+workshop, usually 180 days later (lift 1.4)" and suggests, per customer, products they
+do not have yet, with a score, the reason and whether the usual gap has passed
+(`ready`). Recurring products are left to renewals. Offers are `blocked` for
+detractors and for customers with an open opportunity (coordinate with its owner);
+promoters get a small boost. `min_support` (default 5) sets how many customers must
+have bought both products.
+
+### NPS (`op=record_nps`, `op=nps`, `op=nps_due`)
+
+- `nps_due` lists customers to survey: first survey `nps.first_after_days` (default 30)
+  after a purchase, then every `nps.interval_days` (default 90). Send it with your own
+  channel within the contact rules.
+- `record_nps {recipient, score 0..10, entity_id or opportunity_id, product?, source_id?}`.
+  A detractor (0–6) hands every open opportunity of that customer to a human
+  automatically (set `nps.detractor_takeover: false` to disable); promoters (9–10) are
+  flagged for referrals and offers.
+- `nps {days, group_by: product | owner | month}` returns NPS (% promoters − %
+  detractors), counts and an approximate 95% margin, using each customer's latest
+  answer per product.

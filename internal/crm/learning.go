@@ -992,3 +992,6 @@ type DecideInput struct {
 	Winner       string `json:"winner,omitempty"`
 	Stop         bool   `json:"stop,omitempty" jsonschema:"Stop without a winner"`
 }
+
+func sqrt(f float64) float64              { return math.Sqrt(f) }
+func jsonUnmarshal(s string, v any) error { return json.Unmarshal([]byte(s), v) }

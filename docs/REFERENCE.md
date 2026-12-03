@@ -132,18 +132,22 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 
 ## crm_learning
 
-Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
+Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `assign` | null object |  |
 | `attributes` | object | fit: lead attributes (e.g. segment, size, region, role) |
+| `customer` | string | offers: entity ID (or opportunity:<id>) to get offers for one customer |
 | `days` | integer | messages: look-back days (default 90) |
 | `decide` | null object |  |
 | `experiment` | null object |  |
 | `experiment_id` | string |  |
+| `group_by` | string | nps: product, owner or month |
 | `key` | string |  |
-| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, review, benchmark, coach, weekly |
+| `min_support` | integer | offers: minimum customers who bought both products (default 5) |
+| `nps` | null object |  |
+| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly |
 | `opportunity_id` | string |  |
 | `response` | null object |  |
 | `review` | null object |  |
@@ -282,3 +286,4 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `assign_variant` | learning:write |
 | `decide_experiment` | learning:write |
 | `save_review` | learning:write, sources:read |
+| `record_nps` | learning:write |

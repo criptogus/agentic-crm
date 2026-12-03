@@ -32,6 +32,8 @@ type Config struct {
 	Backup     *BackupPolicy   `json:"backup,omitempty"`
 	Access     AccessPolicy    `json:"access,omitempty"`
 	Modules    map[string]bool `json:"modules,omitempty" jsonschema:"Optional modules: intelligence, outbound, tasks, backups, reports; all on unless set false"`
+	Products   []Product       `json:"products,omitempty" jsonschema:"Product catalog used for opportunities, cross-sell and NPS"`
+	NPS        NPSPolicy       `json:"nps,omitempty"`
 	Language   string          `json:"language,omitempty" jsonschema:"en (default) or pt-BR for agent-facing recovery guidance"`
 	Contact    *ContactPolicy  `json:"contact,omitempty"`
 	Learning   LearningPolicy  `json:"learning,omitempty"`
@@ -164,6 +166,9 @@ func LoadConfig(path string) (Config, error) {
 		return c, e
 	}
 	if e = validateModules(c.Modules); e != nil {
+		return c, e
+	}
+	if e = validateProducts(c.Products); e != nil {
 		return c, e
 	}
 	if c.Language != "" && c.Language != "en" && c.Language != "pt-BR" {

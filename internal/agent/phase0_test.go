@@ -130,7 +130,7 @@ func TestScopeMatrixNoScopesNoData(t *testing.T) {
 		"crm_insights": {"list", "reserve", "save"}, "crm_backups": {"status", "run", "record_upload"},
 		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "access_audit"},
 		"crm_contacts": {"rules", "check_list", "optout", "takeover"},
-		"crm_learning": {"messages", "record_response", "experiment", "assign", "experiments", "decide", "icp", "fit", "review", "benchmark", "coach", "weekly"},
+		"crm_learning": {"messages", "record_response", "experiment", "assign", "experiments", "decide", "icp", "fit", "win_score", "offers", "record_nps", "nps", "nps_due", "review", "benchmark", "coach", "weekly"},
 	}
 	for _, tool := range Names {
 		variants := []string{`{}`}

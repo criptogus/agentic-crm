@@ -42,7 +42,16 @@ everything. Read the active PLAYBOOK, GUARDRAILS and VOICE first (playbook-autho
 3. After meetings and real conversations: `crm_learning op=review` with exact quotes,
    then `op=coach` and use the top gap in your next contact.
 
-## 5. Weekly
+## 5. Customers you already have
+1. Prioritize your book with `crm_learning op=win_score`: work the highest scores first
+   and read their reasons; for low scores, fix the negative signals (overdue promises,
+   stalled stages) before pushing.
+2. `op=nps_due` daily: send the survey through your channel, record answers with
+   `op=record_nps`. A detractor goes to a human; never sell to them until released.
+3. `op=offers`: offer only `ready` items without `blocked`, starting with promoters, and
+   say why the product fits using the customer's own history.
+
+## 6. Weekly
 `crm_learning op=weekly`. Report in plain language: rates vs last week, what to keep
 and stop, experiment decisions (`op=decide` when `winner` or `no_difference`), ICP
 changes. Propose at most one playbook change per week with its evidence. Never present

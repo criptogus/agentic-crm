@@ -7,6 +7,9 @@ func SaveLinked(s *Store, c Config, d Deal) (Deal, error) {
 	if e := ValidateLink(c, d); e != nil {
 		return d, e
 	}
+	if e := c.checkProducts(d.Products); e != nil {
+		return d, e
+	}
 	return s.SaveWith(c.Effective(), d)
 }
 

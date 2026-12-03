@@ -17,7 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const SchemaVersion = 11
+const SchemaVersion = 12
 
 var ErrConflict = errors.New("conflict: record changed; reload before retrying")
 
@@ -42,6 +42,7 @@ type Deal struct {
 	Due         string         `json:"due,omitempty"`
 	Owner       string         `json:"owner,omitempty"`
 	ExternalRef string         `json:"external_ref,omitempty" jsonschema:"Stable reference to the record in another system (set by import)"`
+	Products    []string       `json:"products,omitempty" jsonschema:"Product IDs from the catalog (config.json products) this opportunity sells"`
 	Version     int            `json:"version,omitempty"`
 	Updated     string         `json:"updated_at,omitempty"`
 	lastActor   string
@@ -384,7 +385,9 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS experiments(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS experiment_assignments(experiment_id TEXT NOT NULL,contact_key TEXT NOT NULL,variant TEXT NOT NULL,PRIMARY KEY(experiment_id,contact_key));
  CREATE TABLE IF NOT EXISTS conversation_reviews(id TEXT PRIMARY KEY,source_id TEXT NOT NULL,opportunity_id TEXT NOT NULL,payload BLOB NOT NULL,UNIQUE(source_id));
- PRAGMA user_version=11;`)
+ CREATE TABLE IF NOT EXISTS nps(id TEXT PRIMARY KEY,entity_id TEXT NOT NULL,opportunity_id TEXT NOT NULL,recipient_key TEXT NOT NULL,product TEXT NOT NULL,score INTEGER NOT NULL,source_id TEXT NOT NULL,actor TEXT NOT NULL,at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS nps_entity ON nps(entity_id,at);
+ PRAGMA user_version=12;`)
 	if e != nil {
 		return e
 	}
