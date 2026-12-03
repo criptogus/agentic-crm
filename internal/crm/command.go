@@ -9,23 +9,32 @@ import (
 	"time"
 )
 
+var ErrOwnership = errors.New("opportunity is owned by another agent")
+
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
-	Reserve     *ReserveInput  `json:"reserve,omitempty"`
-	Insight     *InsightInput  `json:"insight,omitempty"`
-	Monitor     *MonitorInput  `json:"monitor,omitempty"`
-	Ack         *AckInput      `json:"ack,omitempty"`
-	Key         string         `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
-	Operation   string         `json:"operation" jsonschema:"Mutation name from crm_capabilities"`
-	Opportunity *Deal          `json:"opportunity,omitempty"`
-	Draft       *Draft         `json:"draft,omitempty"`
-	Task        *Task          `json:"task,omitempty"`
-	Schedule    *ScheduleInput `json:"schedule,omitempty"`
-	Claim       *ClaimInput    `json:"claim,omitempty"`
-	Finish      *LeaseInput    `json:"finish,omitempty"`
-	Retry       *RetryInput    `json:"retry,omitempty"`
-	Cancel      *CancelInput   `json:"cancel,omitempty"`
+	Reserve     *ReserveInput           `json:"reserve,omitempty"`
+	Insight     *InsightInput           `json:"insight,omitempty"`
+	Monitor     *MonitorInput           `json:"monitor,omitempty"`
+	Ack         *AckInput               `json:"ack,omitempty"`
+	Source      *SourceInput            `json:"source,omitempty"`
+	Commitments *CommitmentsInput       `json:"commitments,omitempty"`
+	Resolve     *ResolveCommitmentInput `json:"resolve,omitempty"`
+	Action      *ActionInput            `json:"action,omitempty"`
+	Grant       *GrantInput             `json:"grant,omitempty"`
+	Dispatch    *DispatchInput          `json:"dispatch,omitempty"`
+	Outcome     *OutcomeInput           `json:"outcome,omitempty"`
+	Key         string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
+	Operation   string                  `json:"operation" jsonschema:"Mutation name from crm_capabilities"`
+	Opportunity *Deal                   `json:"opportunity,omitempty"`
+	Draft       *Draft                  `json:"draft,omitempty"`
+	Task        *Task                   `json:"task,omitempty"`
+	Schedule    *ScheduleInput          `json:"schedule,omitempty"`
+	Claim       *ClaimInput             `json:"claim,omitempty"`
+	Finish      *LeaseInput             `json:"finish,omitempty"`
+	Retry       *RetryInput             `json:"retry,omitempty"`
+	Cancel      *CancelInput            `json:"cancel,omitempty"`
 }
 type CommandResult struct {
 	Value    json.RawMessage `json:"value"`
@@ -49,17 +58,26 @@ func recordEvent(tx *sql.Tx, actor, operation, key, hash, id string) error {
 // Execute commits the mutation, attribution and replay response together. Failed
 // commands are rolled back and do not reserve their keys. No external effects.
 func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, error) {
+	return s.execute(actor, c, in, nil)
+}
+
+type commandAccess struct{ manageOpportunities bool }
+
+func (s *Store) ExecuteScoped(actor string, c Config, in Command, manageOpportunities bool) (CommandResult, error) {
+	return s.execute(actor, c, in, &commandAccess{manageOpportunities: manageOpportunities})
+}
+func (s *Store) execute(actor string, c Config, in Command, access *commandAccess) (CommandResult, error) {
 	var result CommandResult
 	if actor == "" || strings.TrimSpace(in.Key) == "" || len(in.Key) > 200 {
 		return result, errors.New("actor and key required; key max 200 bytes")
 	}
 	count := 0
-	for _, present := range []bool{in.Opportunity != nil, in.Draft != nil, in.Task != nil, in.Schedule != nil, in.Claim != nil, in.Finish != nil, in.Retry != nil, in.Cancel != nil, in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil} {
+	for _, present := range []bool{in.Opportunity != nil, in.Draft != nil, in.Task != nil, in.Schedule != nil, in.Claim != nil, in.Finish != nil, in.Retry != nil, in.Cancel != nil, in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil, in.Source != nil, in.Commitments != nil, in.Resolve != nil, in.Action != nil, in.Grant != nil, in.Dispatch != nil, in.Outcome != nil} {
 		if present {
 			count++
 		}
 	}
-	valid := map[string]bool{"save_opportunity": in.Opportunity != nil, "create_draft": in.Draft != nil, "save_task": in.Task != nil, "schedule_job": in.Schedule != nil, "claim_job": in.Claim != nil, "finish_job": in.Finish != nil, "retry_job": in.Retry != nil, "cancel_job": in.Cancel != nil, "reserve_reasoning": in.Reserve != nil, "save_insight": in.Insight != nil, "monitor": in.Monitor != nil, "ack_signal": in.Ack != nil}
+	valid := map[string]bool{"save_opportunity": in.Opportunity != nil, "create_draft": in.Draft != nil, "save_task": in.Task != nil, "schedule_job": in.Schedule != nil, "claim_job": in.Claim != nil, "finish_job": in.Finish != nil, "retry_job": in.Retry != nil, "cancel_job": in.Cancel != nil, "reserve_reasoning": in.Reserve != nil, "save_insight": in.Insight != nil, "monitor": in.Monitor != nil, "ack_signal": in.Ack != nil, "record_source": in.Source != nil, "save_commitments": in.Commitments != nil, "resolve_commitment": in.Resolve != nil, "plan_action": in.Action != nil, "grant_approval": in.Grant != nil, "begin_dispatch": in.Dispatch != nil, "record_outcome": in.Outcome != nil}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
 	}
@@ -84,6 +102,23 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 		if oldHash != hash {
 			return result, ErrKeyReuse
 		}
+		if in.Operation == "begin_dispatch" {
+			var prior DispatchResult
+			if e = json.Unmarshal(cached, &prior); e != nil {
+				return result, e
+			}
+			current, err := actionFrom(tx, in.Dispatch.ActionID)
+			if err != nil {
+				return result, err
+			}
+			prior.Action = current
+			prior.SendAuthorized = false
+			prior.Instruction = "Reconciliation only: this is a replay, not permission to send. Check the provider and record delivered, failed or unknown using the original token. Never resend based on a replayed response."
+			cached, e = json.Marshal(prior)
+			if e != nil {
+				return result, e
+			}
+		}
 		return CommandResult{Value: json.RawMessage(cached), Replayed: true}, nil
 	}
 	if !errors.Is(e, sql.ErrNoRows) {
@@ -93,6 +128,21 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 	var id string
 	switch in.Operation {
 	case "save_opportunity":
+		if access != nil {
+			if in.Opportunity.ID != "" {
+				current, err := dealFrom(tx, in.Opportunity.ID)
+				if err != nil {
+					return result, err
+				}
+				if current.Owner != "" && current.Owner != actor && !access.manageOpportunities {
+					return result, ErrOwnership
+				}
+			} else if in.Opportunity.Owner == "" {
+				owned := *in.Opportunity
+				owned.Owner = actor
+				in.Opportunity = &owned
+			}
+		}
 		if e = ValidateLink(c, *in.Opportunity); e != nil {
 			return result, e
 		}
@@ -119,6 +169,34 @@ func (s *Store) Execute(actor string, c Config, in Command) (CommandResult, erro
 		out, e = ackSignal(tx, *in.Ack, time.Now().UTC())
 		value = out
 		id = out.ID
+	case "record_source":
+		var out Source
+		out, e = recordSource(tx, actor, *in.Source, time.Now().UTC())
+		value, id = out, out.ID
+	case "save_commitments":
+		var out SaveCommitmentsResult
+		out, e = saveCommitments(tx, c, actor, *in.Commitments, time.Now().UTC())
+		value, id = out, in.Commitments.OpportunityID
+	case "resolve_commitment":
+		var out Commitment
+		out, e = resolveCommitment(tx, c, *in.Resolve, time.Now().UTC())
+		value, id = out, out.ID
+	case "plan_action":
+		var out Action
+		out, e = planAction(tx, c, actor, *in.Action, time.Now().UTC())
+		value, id = out, out.ID
+	case "grant_approval":
+		var out Action
+		out, e = grantApproval(tx, actor, *in.Grant, time.Now().UTC())
+		value, id = out, out.ID
+	case "begin_dispatch":
+		var out DispatchResult
+		out, e = beginDispatch(tx, c, actor, *in.Dispatch, time.Now().UTC())
+		value, id = out, out.Action.ID
+	case "record_outcome":
+		var out Action
+		out, e = recordOutcome(tx, c, *in.Outcome, time.Now().UTC())
+		value, id = out, out.ID
 	case "save_task":
 		var out Task
 		out, e = saveTask(tx, c, *in.Task)

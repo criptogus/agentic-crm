@@ -84,3 +84,13 @@ worker activation, clear host-model boundaries and absence of a false live-host
 claim with 1.00 probability each (6,495 input / 123 output tokens). Advisory
 results, evidence and complete distributions remain in local artifacts. No
 private vault or customer content was supplied to that review.
+
+## PR 1 review hardening
+
+Review reproduced failures for completed handoff replay and dispatch after approval
+expiry before applying fixes. The expanded follow-through E2E uses fresh CLI
+processes for handoff replay, rejects revoked scopes and unsafe agent paths,
+validates a manager's full scheduled-job lifecycle, and confirms that dispatch
+replays authorize reconciliation only. Isolated SQLite fixtures move approval
+deadlines into the past to test first-attempt/retry expiry without waiting hours.
+No real connector or recipient is used. Actual local verification: 12 checks passed.

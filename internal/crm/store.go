@@ -27,6 +27,7 @@ type Deal struct {
 	Currency   string `json:"currency"`
 	NextAction string `json:"next_action,omitempty"`
 	Due        string `json:"due,omitempty"`
+	Owner      string `json:"owner,omitempty"`
 	Version    int    `json:"version,omitempty"`
 	Updated    string `json:"updated_at,omitempty"`
 }
@@ -116,6 +117,9 @@ func saveDeal(tx *sql.Tx, d Deal) (Deal, error) {
 		if _, e := time.Parse("2006-01-02", d.Due); e != nil {
 			return d, errors.New("due must be YYYY-MM-DD")
 		}
+	}
+	if len(d.Owner) > 200 {
+		return d, errors.New("owner max 200 characters")
 	}
 	old := d.Version
 	fresh := d.ID == ""
@@ -230,7 +234,19 @@ func (s *Store) Export() (map[string]any, error) {
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"insights": insights, "signals": signals, "native_tasks": tasks, "jobs": jobs, "schema": "agentic-crm/v1", "deals": ds, "drafts": dr, "exported_at": time.Now().UTC(), "note": fmt.Sprint("Record export only: excludes command ledger, audit, reasoning reservations, budgets, lease tokens, external tasks and brain files. Back up the full workspace separately.")}, nil
+	commitments, e := s.Commitments()
+	if e != nil {
+		return nil, e
+	}
+	actions, e := s.Actions()
+	if e != nil {
+		return nil, e
+	}
+	sources, e := s.Sources()
+	if e != nil {
+		return nil, e
+	}
+	return map[string]any{"commitments": commitments, "actions": actions, "sources": sources, "insights": insights, "signals": signals, "native_tasks": tasks, "jobs": jobs, "schema": "agentic-crm/v1", "deals": ds, "drafts": dr, "exported_at": time.Now().UTC(), "note": fmt.Sprint("Record export only: excludes command ledger, audit, reasoning reservations, budgets, lease tokens, external tasks and brain files. Back up the full workspace separately.")}, nil
 }
 
 func migrate(db *sql.DB) error {
@@ -250,7 +266,7 @@ func migrate(db *sql.DB) error {
 	if e = conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); e != nil {
 		return e
 	}
-	if version > 4 {
+	if version > 5 {
 		return fmt.Errorf("unsupported database schema %d", version)
 	}
 	_, e = conn.ExecContext(context.Background(), `
@@ -269,7 +285,10 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS insights(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS signals(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS worker_status(actor TEXT PRIMARY KEY,at TEXT NOT NULL,payload BLOB NOT NULL);
- PRAGMA user_version=4;`)
+ CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,external_ref TEXT NOT NULL,revision TEXT NOT NULL,payload BLOB NOT NULL,UNIQUE(external_ref,revision));
+ CREATE TABLE IF NOT EXISTS commitments(id TEXT PRIMARY KEY,dedupe TEXT NOT NULL UNIQUE,payload BLOB NOT NULL,state TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS actions(id TEXT PRIMARY KEY,payload BLOB NOT NULL,state TEXT NOT NULL);
+ PRAGMA user_version=5;`)
 	if e != nil {
 		return e
 	}

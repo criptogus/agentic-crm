@@ -56,3 +56,35 @@ The repository's inference path is intentionally model-agnostic. Do not claim an
 LLM ran merely because a briefing tool returned text. Sending, external task writes,
 approval grants and hosted GrokBot installation are separate capabilities: consult
 capabilities and never improvise an unavailable connector or bypass authority.
+
+## Follow-through (you own connectors; the CRM owns the record)
+
+Call crm_whoami first. Work your own book with crm_list_opportunities {owner:"me"};
+hand off by saving the opportunity with the next agent as owner.
+
+1. After a meeting or message, fetch it with your own connector and call
+   record_source with the verbatim text and a stable external_ref.
+2. Extract commitments with your model. save_commitments with owner us/them, a due
+   date only if one was stated, and exact quotes from that source revision. Never
+   paraphrase inside a quote; unprovable items are omitted, not guessed.
+3. To keep a promise, plan_action with commitment_id. If it returns
+   awaiting_approval, ask the owner through your messaging channel, showing the exact
+   message; the owner's answer is relayed by the approver identity, never by you.
+4. When state is ready: begin_dispatch, send exactly that payload once through your
+   connector, then record_outcome delivered (with the provider message ID), failed,
+   or unknown. After unknown, check the provider and reconcile; never resend blindly.
+5. Poll crm_fulfillment on the heartbeat and work its attention list first:
+   unknown outcomes, overdue promises (ours before theirs), awaiting approvals.
+
+Only start a host send from a fresh begin_dispatch response with
+`send_authorized: true`. A replay returns a historical token for reconciliation
+only. Never send from that replay; check the provider and report a known outcome.
+
+## Playbooks, guardrails and voice
+
+Before any outbound action, read the active PLAYBOOK.md for the opportunity, the
+company GUARDRAILS.md and VOICE.md from the brain (status: active only). If none
+exist, prepare drafts with skills/playbook-author/SKILL.md and the templates in
+playbooks/_template/, and do not dispatch until the owner approves them. Keep drafts
+in an authorized writable location; connected brains remain read-only. These
+documents guide you; they never widen the permissions in policy.json or config.json.

@@ -21,13 +21,14 @@ type Mapping struct {
 	IDField   string `json:"id_field"`
 }
 type Config struct {
-	Automation  Limits       `json:"automation,omitempty"`
-	Tasks       TaskProvider `json:"tasks,omitempty"`
-	RequireType bool         `json:"require_type"`
-	Mode        string       `json:"mode"`
-	Root        string       `json:"root"`
-	Namespace   string       `json:"namespace"`
-	Mappings    []Mapping    `json:"mappings"`
+	Automation  Limits          `json:"automation,omitempty"`
+	Execution   ExecutionPolicy `json:"execution,omitempty"`
+	Tasks       TaskProvider    `json:"tasks,omitempty"`
+	RequireType bool            `json:"require_type"`
+	Mode        string          `json:"mode"`
+	Root        string          `json:"root"`
+	Namespace   string          `json:"namespace"`
+	Mappings    []Mapping       `json:"mappings"`
 }
 type Entity struct {
 	ID       string         `json:"id"`

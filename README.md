@@ -7,6 +7,23 @@ No browser, manual form entry or human-operated pipeline is required.
 Connect an existing second brain through a configurable adapter, or use the native
 Markdown brain. Go + SQLite. Self-hosted. Apache-2.0. Early alpha.
 
+## Follow-through: promised → done, with proof
+
+The CRM tracks every commitment from the meeting where it was made to the receipt
+that proves it was kept. It has **no connectors**: the host agent reads meetings and
+sends messages with its own tools, and the CRM enforces exact-quote evidence,
+payload-bound approval, single dispatch and honest outcomes (including *unknown*).
+Several agents (lead generation, SDR, sales, CRM manager) share one workspace with
+their own tokens, roles and opportunity ownership; no agent approves its own action.
+[Follow-through and multi-agent guide](docs/FOLLOW-THROUGH.md).
+
+## Company playbooks, guardrails and voice
+
+Any agent can author a company's playbook, guardrails and tone of voice with the
+[playbook-author skill](skills/playbook-author/SKILL.md) and the
+[templates](playbooks/README.md). They are company-agnostic and kept in the
+company's own brain.
+
 ## Ready for GrokBot
 
 Follow [GROKBOT.md](GROKBOT.md) for one-command bootstrap, automatic worker startup,
@@ -65,6 +82,11 @@ installation still require validation; MCP protocol tests are not proof of that.
 | `crm_playbooks` | Active rules, versions and stop conditions |
 | `crm_run_cycle` | Bounded proactive monitor and draft-worker cycle |
 | `crm_readiness` | Provider availability, features and worker heartbeat |
+| `crm_list_sources` / `crm_get_source` | Meeting and message text recorded by the agent, with revisions |
+| `crm_list_commitments` | Evidence-backed promises: who, what, by when, state |
+| `crm_list_actions` | Planned messages, approval state, dispatch attempts and receipts |
+| `crm_fulfillment` | On-time rate, overdue promises, unknown outcomes, pending approvals |
+| `crm_roles` / `crm_whoami` | Multi-agent role presets and the caller's effective scopes |
 
 The same contract works without MCP:
 

@@ -100,3 +100,7 @@ Opening an older database transactionally upgrades it through v4, preserving
 existing records and adding command, event, task, job, source watermark, insight, budget, signal and worker-status tables. Future schema versions are rejected. JSON export remains a
 record export and omits the ledger/audit; preserve the complete SQLite database
 and brain files for a backup, stopping all writers first.
+
+Dispatch replay exception: `begin_dispatch` returns the original attempt token
+with current action state and `send_authorized: false`. It is a reconciliation
+receipt, never another permission to send. See FOLLOW-THROUGH.md.
