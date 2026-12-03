@@ -120,3 +120,12 @@
   record_response, experiments, icp, fit, review, benchmark, coach, weekly).
 - Message tags on actions; `learning` config; protected attributes refused for ICP.
 - `skills/outbound-operator`. Schema v11; 18 tools.
+
+## 0.14.0-alpha
+
+- One-page README; STATUS shows only the current state with measured performance.
+- `crm reference` generates docs/REFERENCE.md from the registered tools; a test fails on drift.
+- Runtime-neutral adapters guide (GrokBot, Claude Code, Codex, isolated mode).
+- `language: pt-BR` translates agent recovery guidance; codes stay in English.
+- Tests for `cmd/crm`; opt-in volume test (100k notes, 50k opportunities).
+- Brain cache no longer resets above 25k notes (cached scans 6x faster on large brains).

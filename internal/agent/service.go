@@ -435,7 +435,7 @@ func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessa
 	s = s.withView()
 	result := s.call(ctx, name, raw)
 	s.audit(name, raw, result)
-	return result
+	return s.localize(result)
 }
 
 // Tools whose successful calls disclose records; every refusal is audited too.

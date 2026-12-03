@@ -241,6 +241,21 @@ func TestOutboundAndLearningTools(t *testing.T) {
 	}
 }
 
+func TestRecoveryInPortuguese(t *testing.T) {
+	s := setup(t)
+	s.Brain.Language = "pt-BR"
+	s.Principal = &Principal{ID: "x", Scopes: map[string]string{}}
+	r := s.Call("crm_search", []byte(`{}`))
+	if r.OK || r.Error.Code != "forbidden" || !strings.Contains(r.Error.Recovery, "permissão") {
+		t.Fatal(dump(r))
+	}
+	for code := range recoveryPT {
+		if strings.TrimSpace(recoveryPT[code]) == "" {
+			t.Fatal(code)
+		}
+	}
+}
+
 func TestEventsApplyBrainProjectionWithoutOpportunityRestrictions(t *testing.T) {
 	base := phase0Fixture(t)
 	for _, id := range []string{"native:ana", "native:secret", "native:board", "native:acme", "native:deleted"} {
