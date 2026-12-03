@@ -82,7 +82,13 @@ func ownerData(cmd string, args []string) error {
 	if e != nil {
 		return e
 	}
-	return enc.Encode(r)
+	if e := enc.Encode(r); e != nil {
+		return e
+	}
+	if r.Failed > 0 {
+		return fmt.Errorf("import contains %d failed records; review the report before retrying", r.Failed)
+	}
+	return nil
 }
 
 func fileExists(p string) bool { _, e := os.Stat(p); return e == nil }

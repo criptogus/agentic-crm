@@ -4,9 +4,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -30,12 +33,20 @@ func AssignIDs(c Config, apply, allowExternal bool) (IdentityReport, error) {
 	if apply && c.Mode != "native" && !allowExternal {
 		return r, errors.New("external brain: rerun with --allow-external to write IDs into its notes")
 	}
+	root, err := os.OpenRoot(c.Root)
+	if err != nil {
+		return r, err
+	}
+	defer root.Close()
 	seen := map[string]bool{}
 	for _, m := range c.effectiveMappings() {
 		field := firstNonEmptyS(m.IDField, "id")
 		dir := filepath.Join(c.Root, filepath.FromSlash(m.Folder))
 		e := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.Type()&os.ModeSymlink != 0 {
+			if err != nil {
+				return err
+			}
+			if d.Type()&os.ModeSymlink != 0 {
 				return nil
 			}
 			if d.IsDir() {
@@ -47,9 +58,16 @@ func AssignIDs(c Config, apply, allowExternal bool) (IdentityReport, error) {
 			if !strings.HasSuffix(strings.ToLower(p), ".md") {
 				return nil
 			}
-			b, err := os.ReadFile(p)
-			if err != nil || len(b) > 1<<20 {
-				return nil
+			rel, err := filepath.Rel(c.Root, p)
+			if err != nil {
+				return err
+			}
+			b, err := root.ReadFile(rel)
+			if err != nil {
+				return err
+			}
+			if len(b) > 1<<20 {
+				return fmt.Errorf("%s: note exceeds 1 MiB", rel)
 			}
 			s := string(b)
 			nl := "\n"
@@ -61,8 +79,11 @@ func AssignIDs(c Config, apply, allowExternal bool) (IdentityReport, error) {
 			body := strings.ReplaceAll(s, "\r\n", "\n")
 			parts := strings.SplitN(body[4:], "\n---", 2)
 			meta := map[string]any{}
-			if len(parts) != 2 || yaml.Unmarshal([]byte(parts[0]), &meta) != nil {
-				return nil
+			if len(parts) != 2 {
+				return fmt.Errorf("%s: unterminated frontmatter", rel)
+			}
+			if err := yaml.Unmarshal([]byte(parts[0]), &meta); err != nil {
+				return fmt.Errorf("%s: %w", rel, err)
 			}
 			r.Notes++
 			if id, _ := meta[field].(string); strings.TrimSpace(id) != "" {
@@ -72,8 +93,10 @@ func AssignIDs(c Config, apply, allowExternal bool) (IdentityReport, error) {
 				seen[id] = true
 				return nil
 			}
+			if _, exists := meta[field]; exists {
+				return fmt.Errorf("%s: existing %s must be a nonempty string; refusing to overwrite it", rel, field)
+			}
 			r.WithoutID++
-			rel, _ := filepath.Rel(c.Root, p)
 			if len(r.Files) < 50 {
 				r.Files = append(r.Files, filepath.ToSlash(rel))
 			}
@@ -85,14 +108,38 @@ func AssignIDs(c Config, apply, allowExternal bool) (IdentityReport, error) {
 				return err
 			}
 			id := hex.EncodeToString(buf[:])
-			out := "---" + nl + field + ": " + id + nl + s[len("---"+nl):]
-			info, _ := os.Stat(p)
-			tmp := p + ".crm-id.tmp"
-			if err = os.WriteFile(tmp, []byte(out), info.Mode().Perm()); err != nil {
+			key := field
+			if !regexpIdentityKey.MatchString(key) {
+				key = strconv.Quote(key)
+			}
+			out := "---" + nl + key + ": " + strconv.Quote(id) + nl + s[len("---"+nl):]
+			info, err := root.Stat(rel)
+			if err != nil {
 				return err
 			}
-			if err = os.Rename(tmp, p); err != nil {
-				os.Remove(tmp)
+			tmp := rel + ".crm-id-" + id + ".tmp"
+			file, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+			if err != nil {
+				return err
+			}
+			_, writeErr := file.WriteString(out)
+			closeErr := file.Close()
+			if writeErr != nil {
+				root.Remove(tmp)
+				return writeErr
+			}
+			if closeErr != nil {
+				root.Remove(tmp)
+				return closeErr
+			}
+			// Do not overwrite a source edit made while assigning the ID.
+			current, err := root.ReadFile(rel)
+			if err != nil || string(current) != string(b) {
+				root.Remove(tmp)
+				return fmt.Errorf("%s changed during ID assignment", rel)
+			}
+			if err = root.Rename(tmp, rel); err != nil {
+				root.Remove(tmp)
 				return err
 			}
 			r.Assigned++
@@ -104,3 +151,5 @@ func AssignIDs(c Config, apply, allowExternal bool) (IdentityReport, error) {
 	}
 	return r, nil
 }
+
+var regexpIdentityKey = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)

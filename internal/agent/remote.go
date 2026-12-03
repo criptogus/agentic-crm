@@ -62,8 +62,30 @@ func RemoteCaller(base, token string, client *http.Client) (Caller, error) {
 }
 
 // NewRemoteMCP exposes the same tools as NewMCP, forwarded to a remote service.
-func NewRemoteMCP(call Caller) *mcp.Server {
+func NewRemoteMCP(call Caller) (*mcp.Server, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	result := call(ctx, "crm_status", json.RawMessage(`{"section":"capabilities"}`))
+	if !result.OK {
+		return nil, errors.New("remote capability discovery failed")
+	}
+	raw, err := json.Marshal(result.Data)
+	if err != nil {
+		return nil, err
+	}
+	var caps struct {
+		Tools []string `json:"tools"`
+	}
+	if err = json.Unmarshal(raw, &caps); err != nil || len(caps.Tools) == 0 {
+		return nil, errors.New("remote capabilities missing tools")
+	}
+	modules := map[string]bool{}
+	for _, tool := range caps.Tools {
+		if module := toolModule[tool]; module != "" {
+			modules[module] = true
+		}
+	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.12.0-alpha"}, &mcp.ServerOptions{Instructions: mcpInstructions + " This process is a remote proxy (isolated mode); read capabilities with crm_status."})
-	registerTools(server, call, nil)
-	return server
+	registerTools(server, call, func(module string) bool { return modules[module] })
+	return server, nil
 }
