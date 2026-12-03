@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -20,20 +21,37 @@ import (
 // token and never opens the workspace, database or brain files (isolated mode).
 func RemoteCaller(base, token string, client *http.Client) (Caller, error) {
 	u, e := url.Parse(strings.TrimRight(base, "/"))
-	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("remote must be an http(s) URL of crm serve")
-	}
-	if u.Scheme == "http" {
-		h := u.Hostname()
-		if h != "127.0.0.1" && h != "localhost" && h != "::1" && !strings.HasSuffix(h, ".sock") {
-			return nil, errors.New("plain http is allowed only on loopback; use https for other hosts")
-		}
 	}
 	if token == "" {
 		return nil, errors.New("agent token required")
 	}
-	if client == nil {
-		client = &http.Client{Timeout: 45 * time.Second}
+	secure := http.Client{Timeout: 45 * time.Second}
+	if client != nil {
+		secure = *client
+	}
+	if secure.Timeout <= 0 {
+		secure.Timeout = 45 * time.Second
+	}
+	secure.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if u.Scheme == "http" {
+		h := u.Hostname()
+		if h == "localhost" {
+			h = "127.0.0.1"
+		}
+		ip := net.ParseIP(h)
+		if ip == nil || !ip.IsLoopback() {
+			return nil, errors.New("plain http is allowed only on loopback; use https for other hosts")
+		}
+		port := u.Port()
+		if port == "" {
+			port = "80"
+		}
+		u.Host = net.JoinHostPort(h, port)
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.Proxy = nil
+		secure.Transport = transport
 	}
 	return func(ctx context.Context, name string, raw json.RawMessage) Result {
 		req, e := http.NewRequestWithContext(ctx, http.MethodPost, u.String()+"/api/tools/"+url.PathEscape(name), bytes.NewReader(raw))
@@ -42,20 +60,29 @@ func RemoteCaller(base, token string, client *http.Client) (Caller, error) {
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
-		resp, e := client.Do(req)
+		resp, e := secure.Do(req)
 		if e != nil {
 			r := failure("unavailable", "CRM service unreachable: "+e.Error(), "Check that crm serve is running; retry the same command key.")
 			r.Error.Retryable = true
 			return r
 		}
 		defer resp.Body.Close()
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			return failure("operation_failed", "CRM redirects are not followed", "Configure the final trusted service URL.")
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, (32<<20)+1))
+		if readErr != nil || len(body) > 32<<20 {
+			return failure("operation_failed", "invalid or oversized CRM response", "Check the CRM service.")
+		}
 		var out Result
 		if json.Unmarshal(body, &out) != nil {
 			if resp.StatusCode == http.StatusUnauthorized {
 				return failure("forbidden", "token rejected by CRM service", "Use the token file the owner issued for this agent.")
 			}
 			return failure("operation_failed", fmt.Sprintf("unexpected response %d", resp.StatusCode), "Check the CRM service logs.")
+		}
+		if out.OK && (resp.StatusCode < 200 || resp.StatusCode >= 300) {
+			return failure("operation_failed", fmt.Sprintf("CRM HTTP status %d", resp.StatusCode), "Check service availability and credentials.")
 		}
 		return out
 	}, nil
