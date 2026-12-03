@@ -36,6 +36,12 @@ will not silently create a competing task authority. The knowledge adapter maps
 approved Markdown folders/fields and does not modify the source. See
 [task configuration](docs/TASKS-AND-SCHEDULER.md) and the `examples/` mappings.
 
+For multiple agents, add `--agents leads:lead_gen,sdr:sdr,closer:sales,ops:crm_manager`
+to bootstrap. Each gets a separate credential and MCP configuration; the approver
+and worker identities are created automatically. Before outbound work, follow the
+[operating skill](skills/grokbot/SKILL.md), including approved company playbooks,
+guardrails and voice. Connected second brains remain read-only.
+
 ## Register with the host
 
 Load the generated `~/.local/share/agentic-crm/mcp.json` into the host's MCP
@@ -102,8 +108,13 @@ not the truth of a model conclusion. Reasoning budgets reserve daily ceilings;
 actual provider usage is reported and enforced by the host. No model-vendor lock-in.
 
 Scheduled actions create **local drafts** with durable receipts. This release has
-no outbound sender, external task writer or approval-grant workflow. GrokBot must
-not mistake a draft for a delivered message or invent unavailable authority.
+no outbound connector or external task writer. Follow-through supports sources,
+commitments, payload-bound approval grants, dispatch authorization and host-reported
+receipts. GrokBot sends through its own connectors only after a fresh
+`begin_dispatch` response with `send_authorized: true`; replay is reconciliation
+only. A separate approver identity relays the owner’s decision and must not be
+shared with the planning agent. See [follow-through](docs/FOLLOW-THROUGH.md).
+GrokBot must not mistake a draft for a delivered message or invent authority.
 The JSON task bridge requires the source to publish fresh canonical snapshots;
 it is not a preinstalled ops_store connector. The complete PRD contains further
 release work; see [status](docs/STATUS.md).
