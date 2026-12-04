@@ -12,6 +12,7 @@ what is planned is in the [PRD](PRD.md).
 | Pipeline | Owner-defined pipelines, open/won/lost stages, typed custom fields, post-sale pipelines, date alerts | [SCHEMA-AND-REALTIME](SCHEMA-AND-REALTIME.md) |
 | Follow-through | Sources, exact-quote commitments, planned and scheduled actions, payload-bound approval, single dispatch, receipts, fulfillment report | [FOLLOW-THROUGH](FOLLOW-THROUGH.md) |
 | Approval modes | `approval` (default: the owner approves each message with a key no agent holds, in the owner console) or `autonomous` (agents send within contact rules, `always_ask` channels excepted); legacy chat approval as opt-in | [APPROVAL-MODES](APPROVAL-MODES.md) |
+| Accounts | Duplicate detection (email, phone, website, name), explicit audited merge that repoints CRM references, headquarters/branch hierarchy with pipeline rollup | [ACCOUNTS](ACCOUNTS.md) |
 | Multi-agent | Roles, owners, handoffs, person/team/own visibility, scoreboards, event wake-ups | [PEOPLE-AND-TEAMS](PEOPLE-AND-TEAMS.md) |
 | Privacy | Access levels, confidential scope, per-agent brain projections, read audit, LGPD export/erase, isolated mode | [PRIVACY-AND-ISOLATION](PRIVACY-AND-ISOLATION.md) |
 | Adoption | Checksum-verified installer for released binaries, import with suggested schema, shadow divergence report, coexistence shim | [ADOPTION](ADOPTION.md) |
@@ -46,5 +47,5 @@ Figures depend on hardware and fixture contents. Rerun on the deployment host.
 - The owner approval key is a file on the host: approvals are only as separate from
   the agents as their access to that file. Use isolated mode for a hard guarantee.
 - Learning findings are associations within your own data and need minimum samples.
-- Win scores are heuristic estimates, not calibrated forecasts. No account hierarchy
-  or record-merge workflow yet.
+- Win scores are heuristic estimates, not calibrated forecasts.
+- A merge repoints this CRM's references; it does not edit brain notes.

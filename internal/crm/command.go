@@ -37,6 +37,7 @@ type Command struct {
 	Outcome       *OutcomeInput           `json:"outcome,omitempty"`
 	Upload        *UploadInput            `json:"upload,omitempty"`
 	OptOut        *OptOutInput            `json:"optout,omitempty"`
+	Merge         *MergeInput             `json:"merge,omitempty"`
 	Takeover      *TakeoverInput          `json:"takeover,omitempty"`
 	Response      *ResponseInput          `json:"response,omitempty"`
 	Experiment    *ExperimentInput        `json:"experiment,omitempty"`
@@ -109,7 +110,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		in.Grant != nil, in.Dispatch != nil, in.Outcome != nil, in.Upload != nil,
 		in.OptOut != nil, in.Takeover != nil, in.Response != nil, in.Experiment != nil, in.Assign != nil, in.Decide != nil, in.Review != nil, in.NPS != nil,
 		in.Capture != nil, in.Touches != nil, in.Spend != nil, in.Segment != nil, in.Journey != nil, in.Enroll != nil, in.Advance != nil,
-		in.Quote != nil, in.QuoteDecision != nil, in.QuoteUpdate != nil, in.Snapshot != nil,
+		in.Quote != nil, in.QuoteDecision != nil, in.QuoteUpdate != nil, in.Snapshot != nil, in.Merge != nil,
 	} {
 		if present {
 			count++
@@ -154,6 +155,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		"decide_quote":         in.QuoteDecision != nil,
 		"update_quote":         in.QuoteUpdate != nil,
 		"snapshot_forecast":    in.Snapshot != nil,
+		"merge_entities":       in.Merge != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
@@ -173,6 +175,13 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	for _, link := range links {
 		if err := ValidateLink(c, link); err != nil {
+			return result, err
+		}
+	}
+	mergeKind := ""
+	if in.Merge != nil {
+		var err error
+		if mergeKind, err = ValidateMerge(c, *in.Merge); err != nil {
 			return result, err
 		}
 	}
@@ -337,6 +346,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_optout":
 		value, e = recordOptOut(tx, actor, *in.OptOut, time.Now().UTC())
 		id = "optout"
+	case "merge_entities":
+		value, e = mergeEntities(tx, actor, mergeKind, *in.Merge, time.Now().UTC())
+		id = in.Merge.DuplicateID
 	case "takeover":
 		value, e = recordTakeover(tx, actor, *in.Takeover, time.Now().UTC())
 		id = in.Takeover.OpportunityID

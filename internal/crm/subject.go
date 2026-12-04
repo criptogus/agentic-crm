@@ -903,6 +903,10 @@ func eraseMarketing(tx *sql.Tx, q SubjectSelector, ids map[string]bool, idents [
 		}
 		n, _ := r.RowsAffected()
 		res.MarketingRowsDeleted += n
+		// Merge records hold the subject's IDs and a free-text reason.
+		if _, e = tx.Exec("DELETE FROM entity_merges WHERE duplicate_id=? OR survivor_id=?", id, id); e != nil {
+			return e
+		}
 	}
 	return nil
 }

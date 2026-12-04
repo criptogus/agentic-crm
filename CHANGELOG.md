@@ -179,3 +179,8 @@
   workspace); turn them on in `config.json` `modules`.
 - Docs: approval modes guide; stale tool names from early alphas replaced with the
   current contract; README, GrokBot guide and install prompt use the installer.
+- Accounts: `crm_contacts` `op=duplicates` (likely/possible groups), `op=merge`
+  (explicit, audited, `opportunities:manage`; repoints opportunities, sources, NPS,
+  touches and enrollments; merged IDs resolve to the survivor) and `op=merges`.
+  Organizations take `parent_id`; entity context rolls up branches. Database schema 14
+  (backups from schema 13 must be restored with the 0.16 binary).

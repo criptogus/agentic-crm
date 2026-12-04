@@ -619,7 +619,8 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
 | --- | --- | --- |
 | `contacts` | null array | For check_list: up to 500 contacts from Apollo, Clay or any list |
 | `key` | string |  |
-| `op` | string | rules (default), check_list, optout or takeover |
+| `merge` | null object | For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage |
+| `op` | string | rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor) or merges (merge history) |
 | `optout` | null object |  |
 | `takeover` | null object |  |
 
@@ -665,8 +666,35 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
     "key": {
       "type": "string"
     },
+    "merge": {
+      "additionalProperties": false,
+      "description": "For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage",
+      "properties": {
+        "duplicate_id": {
+          "description": "Entity merged into the survivor; its CRM references move to the survivor",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why they are the same (for example the duplicates group reason), max 500 bytes",
+          "type": "string"
+        },
+        "survivor_id": {
+          "description": "Entity that stays",
+          "type": "string"
+        }
+      },
+      "required": [
+        "survivor_id",
+        "duplicate_id",
+        "reason"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "op": {
-      "description": "rules (default), check_list, optout or takeover",
+      "description": "rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor) or merges (merge history)",
       "type": "string"
     },
     "optout": {
@@ -2356,7 +2384,7 @@ Create or update a native entity or playbook with idempotency key and expected_r
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Optional frontmatter string fields (email, phone, role, company, website, status, owner_approved_at)",
+          "description": "Optional frontmatter string fields (email, phone, role, company, website, status, owner_approved_at, parent_id for an organization's parent organization)",
           "type": "object"
         },
         "name": {
@@ -2920,3 +2948,4 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `decide_quote` | approvals:grant, revenue:read |
 | `update_quote` | revenue:write |
 | `snapshot_forecast` | revenue:write, analytics:read |
+| `merge_entities` | opportunities:manage, brain:read |

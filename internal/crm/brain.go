@@ -74,7 +74,7 @@ type SaveEntityInput struct {
 	Kind             string            `json:"kind" jsonschema:"person, organization or playbook"`
 	Name             string            `json:"name"`
 	Body             string            `json:"body,omitempty" jsonschema:"Optional Markdown body text, max 200000 bytes"`
-	Metadata         map[string]string `json:"metadata,omitempty" jsonschema:"Optional frontmatter string fields (email, phone, role, company, website, status, owner_approved_at)"`
+	Metadata         map[string]string `json:"metadata,omitempty" jsonschema:"Optional frontmatter string fields (email, phone, role, company, website, status, owner_approved_at, parent_id for an organization's parent organization)"`
 }
 
 type cachedNote struct {
@@ -463,7 +463,7 @@ func ScanBrain(c Config) (Scan, error) {
 
 var allowedEntityMeta = map[string]bool{
 	"email": true, "phone": true, "role": true, "company": true, "website": true,
-	"linkedin": true, "x": true, "telegram": true, "status": true,
+	"linkedin": true, "x": true, "telegram": true, "status": true, "parent_id": true,
 	"owner_approved_at": true, "version": true, "doc_kind": true,
 }
 
@@ -502,6 +502,9 @@ func SaveEntity(c Config, in SaveEntityInput) (Entity, error) {
 		}
 	}
 
+	if e := validateParent(c, in.ID, in.Kind, strings.TrimSpace(in.Metadata["parent_id"])); e != nil {
+		return Entity{}, e
+	}
 	if in.ID == "" {
 		if in.ExpectedRevision != "" {
 			return Entity{}, errors.New("new entity must omit expected_revision")

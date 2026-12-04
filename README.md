@@ -62,6 +62,9 @@ Agentic CRM is built for agents from day one.
   visibility, per-agent slices of the knowledge base, read audit and LGPD/GDPR requests.
 - **Context in one call.** Opportunity, contacts, recent meetings and messages, open
   promises and timeline before the agent acts.
+- **Clean records.** Duplicate people and companies are found by email, phone, website
+  or name and merged only on an explicit, audited request. Headquarters and branches
+  roll up their pipeline. See [accounts](docs/ACCOUNTS.md).
 - **Outbound that learns.** Contact hours, caps, opt-outs and human takeover enforced at
   send time; list checks, A/B tests, ideal customer profile and conversation coaching.
 - **Optional modules, off by default.** Turn them on in `config.json` `modules` once
@@ -201,6 +204,7 @@ tied to one industry.
 | Follow-through, approvals, receipts | [FOLLOW-THROUGH](docs/FOLLOW-THROUGH.md) |
 | Pipelines, fields, real-time events, history | [SCHEMA-AND-REALTIME](docs/SCHEMA-AND-REALTIME.md) |
 | People, teams, visibility | [PEOPLE-AND-TEAMS](docs/PEOPLE-AND-TEAMS.md) |
+| Duplicates, merges, headquarters and branches | [ACCOUNTS](docs/ACCOUNTS.md) |
 | Privacy, LGPD, isolated mode | [PRIVACY-AND-ISOLATION](docs/PRIVACY-AND-ISOLATION.md) |
 | Import, shadow mode, coexistence | [ADOPTION](docs/ADOPTION.md) |
 | Outbound rules and learning | [OUTBOUND-AND-LEARNING](docs/OUTBOUND-AND-LEARNING.md) |

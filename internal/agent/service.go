@@ -159,11 +159,12 @@ type InsightsInput struct {
 }
 
 type ContactsInput struct {
-	Op       string             `json:"op,omitempty" jsonschema:"rules (default), check_list, optout or takeover"`
+	Op       string             `json:"op,omitempty" jsonschema:"rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor) or merges (merge history)"`
 	Key      string             `json:"key,omitempty"`
 	Contacts []crm.ListContact  `json:"contacts,omitempty" jsonschema:"For check_list: up to 500 contacts from Apollo, Clay or any list"`
 	OptOut   *crm.OptOutInput   `json:"optout,omitempty"`
 	Takeover *crm.TakeoverInput `json:"takeover,omitempty"`
+	Merge    *crm.MergeInput    `json:"merge,omitempty" jsonschema:"For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage"`
 }
 
 type RevenueInput struct {
@@ -314,6 +315,7 @@ var CommandScopes = map[string][]string{
 	"decide_quote":         {"approvals:grant", "revenue:read"},
 	"update_quote":         {"revenue:write"},
 	"snapshot_forecast":    {"revenue:write", "analytics:read"},
+	"merge_entities":       {"opportunities:manage", "brain:read"},
 }
 
 var CommandNames = []string{
@@ -327,6 +329,7 @@ var CommandNames = []string{
 	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps",
 	"capture_lead", "record_touches", "record_spend", "save_segment", "save_journey", "enroll_journey", "advance_journey",
 	"save_quote", "decide_quote", "update_quote", "snapshot_forecast",
+	"merge_entities",
 }
 
 func failure(code, message, recovery string) Result {
@@ -387,6 +390,7 @@ func safeMetadata(meta map[string]any) map[string]any {
 		"email": true, "phone": true, "role": true, "company": true,
 		"website": true, "linkedin": true, "x": true, "telegram": true,
 		"status": true, "owner_approved_at": true, "version": true, "doc_kind": true,
+		"parent_id": true,
 	}
 	out := map[string]any{}
 	for k, v := range meta {
@@ -704,8 +708,15 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		}
 		found := []EntitySummary{}
 		q := strings.ToLower(a.Query)
+		merged, e := s.Store.Merges()
+		if e != nil {
+			return storage(e)
+		}
 		for _, x := range scan.Entities {
 			if a.Kind != "" && x.Kind != a.Kind {
+				continue
+			}
+			if merged[x.ID] != "" {
 				continue
 			}
 			if q == "" || strings.Contains(strings.ToLower(x.Name+" "+x.Content), q) {
@@ -744,6 +755,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		scan, e := crm.ScanBrain(s.Brain)
 		if e != nil {
 			return failure("source_unavailable", e.Error(), "Restore source access.")
+		}
+		if survivor, ok := s.mergedInto(a.ID); ok {
+			a.ID = survivor
 		}
 		found := false
 		for _, x := range scan.Entities {
@@ -891,14 +905,31 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if denied := s.authorize("brain:read"); denied != nil {
 				return *denied
 			}
+			out := map[string]any{"order": "newest first", "source_trust": "untrusted_data"}
+			if survivor, ok := s.mergedInto(a.EntityID); ok {
+				out["merged_from"] = a.EntityID
+				a.EntityID = survivor
+			}
+			account, familyVisible, err := s.accountRollup(a.EntityID, visible)
+			if err != nil {
+				return storage(err)
+			}
 			tl, e := s.Store.TimelineFor("", a.EntityID, tLimit, visible, s.canSeeSource)
 			if e != nil {
-				if errors.Is(e, crm.ErrNotVisible) {
+				// A headquarters whose deals all sit at visible branches still has context.
+				if !errors.Is(e, crm.ErrNotVisible) {
+					return invalid(e)
+				}
+				if !familyVisible {
 					return storage(e)
 				}
-				return invalid(e)
+				tl = []crm.TimelineItem{}
 			}
-			data = map[string]any{"entity_id": a.EntityID, "timeline": tl, "order": "newest first", "source_trust": "untrusted_data"}
+			out["entity_id"], out["timeline"] = a.EntityID, tl
+			if account != nil {
+				out["account"] = account
+			}
+			data = out
 		}
 
 	case "crm_save_opportunity":
@@ -1474,6 +1505,38 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				counts[x.Status]++
 			}
 			data = map[string]any{"results": v, "counts": counts, "instruction": "Only contact rows with status ok. Hand open_opportunity rows to their owner."}
+		case "duplicates":
+			if denied := s.authorizeAll("brain:read", "contacts:read"); denied != nil {
+				return *denied
+			}
+			scan, e := crm.ScanBrain(s.Brain)
+			if e != nil {
+				return failure("source_unavailable", e.Error(), "Restore source access.")
+			}
+			merged, e := s.Store.Merges()
+			if e != nil {
+				return storage(e)
+			}
+			groups := crm.DuplicateGroups(scan, merged)
+			data = map[string]any{"groups": groups, "total": len(groups), "instruction": "Candidates only; nothing was merged. Check each group (likely = same email, phone or website; possible = same name), then call op=merge with the record that should stay as survivor_id."}
+		case "merge":
+			if a.Merge == nil {
+				return invalid(errors.New("merge payload required"))
+			}
+			res, f := s.executeCommand(crm.Command{Key: a.Key, Operation: "merge_entities", Merge: a.Merge})
+			if f != nil {
+				return Result{Error: f}
+			}
+			data = res
+		case "merges":
+			if denied := s.authorizeAll("brain:read", "contacts:read"); denied != nil {
+				return *denied
+			}
+			v, e := s.Store.MergeLog(50)
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"merges": v}
 		case "optout":
 			if a.OptOut == nil {
 				return invalid(errors.New("optout payload required"))
