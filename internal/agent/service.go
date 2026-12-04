@@ -885,6 +885,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if denied := s.authorize("brain:read"); denied != nil {
 				return *denied
 			}
+			if !s.entityVisible(a.EntityID) {
+				return failure("not_found", "entity not found", "Use crm_search to find visible entities.")
+			}
 			tl, e := s.Store.TimelineFor("", a.EntityID, tLimit, visible, s.canSeeSource)
 			if e != nil {
 				if errors.Is(e, crm.ErrNotVisible) {
