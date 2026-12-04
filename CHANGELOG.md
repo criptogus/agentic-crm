@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Default opportunity lists to compact summaries, retaining explicit full-record reads and priority recommendations.
+- Document one-command Claude Code/Codex registration and Claude Desktop setup with client validation limits.
+
 - Recommend one token-efficient weekly GitHub release check per deployment, with cached results, deduplicated notices and policy-bound verified upgrades.
 
 - Require intake before idle, role-specific outcomes and explicit live-host activation evidence. Add an incremental ingestion skill and a bounded POSIX host coordinator with leases, dependency ordering, checkpoint evidence and retry backoff; templates remain disabled until configured.

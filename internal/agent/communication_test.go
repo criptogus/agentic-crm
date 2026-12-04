@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -102,5 +103,71 @@ func TestResourcesHaveAByteBudget(t *testing.T) {
 	r, err = jsonResource("crm://playbooks", map[string]any{"text": "synthetic"})
 	if err != nil || len(r.Contents) != 1 || strings.Contains(r.Contents[0].Text, "\n") {
 		t.Fatalf("resource JSON: %+v %v", r, err)
+	}
+}
+
+func TestListOpportunitiesDefaultsToCompactSummary(t *testing.T) {
+	s := phase0Fixture(t)
+	note := strings.Repeat("follow up with the stakeholder about the draft. ", 30)
+	for i := 0; i < 40; i++ {
+		body, _ := json.Marshal(map[string]any{
+			"key": "deal-" + strconv.Itoa(i),
+			"opportunity": map[string]any{
+				"title":        "Synthetic Deal " + strconv.Itoa(i),
+				"stage":        "proposal",
+				"currency":     "BRL",
+				"amount_minor": 100000 + i,
+				"next_action":  note,
+			},
+		})
+		r := s.Call("crm_save_opportunity", body)
+		if !r.OK {
+			t.Fatalf("save %d: %s", i, dump(r))
+		}
+	}
+	compact := s.Call("crm_list_opportunities", []byte(`{"limit":100}`))
+	got, _ := json.Marshal(compact)
+	if !compact.OK {
+		t.Fatal(dump(compact))
+	}
+	if len(got) > DefaultResponseBytes {
+		t.Fatalf("compact list exceeded budget: %d", len(got))
+	}
+	if strings.Contains(string(got), "next_action") || strings.Contains(string(got), "follow up with the stakeholder") {
+		t.Fatal("compact list leaked bulky fields")
+	}
+	data, _ := compact.Data.(map[string]any)
+	if data == nil {
+		t.Fatalf("compact data type %T", compact.Data)
+	}
+	items, _ := data["items"].([]any)
+	if len(items) != 40 || int(data["total"].(float64)) != 40 {
+		t.Fatalf("expected 40 compact items, got %d total=%v", len(items), data["total"])
+	}
+	item, _ := items[0].(map[string]any)
+	for _, k := range []string{"id", "title", "stage", "amount_minor", "currency", "updated_at"} {
+		if item[k] == nil {
+			t.Fatalf("missing %s in compact item: %v", k, item)
+		}
+	}
+	full := s.Call("crm_list_opportunities", []byte(`{"limit":100,"output":{"fields":["items"],"max_bytes":262144}}`))
+	fullRaw, _ := json.Marshal(full)
+	if !full.OK {
+		t.Fatal(dump(full))
+	}
+	if len(fullRaw) <= len(got) || !strings.Contains(string(fullRaw), "next_action") {
+		t.Fatalf("full list should be larger and include next_action: compact=%d full=%d", len(got), len(fullRaw))
+	}
+	_, budget, err := prepareCommunication("crm_list_opportunities", json.RawMessage(`{}`))
+	if err != nil || budget == nil || strings.Join(budget.Fields, ",") != strings.Join(DefaultListOpportunityFields, ",") {
+		t.Fatalf("default fields: %v %v", budget, err)
+	}
+	_, budget, err = prepareCommunication("crm_list_opportunities", json.RawMessage(`{"output":{"fields":["items.id"]}}`))
+	if err != nil || len(budget.Fields) != 1 || budget.Fields[0] != "items.id" {
+		t.Fatalf("explicit fields should win: %v %v", budget, err)
+	}
+	_, budget, err = prepareCommunication("crm_list_opportunities", json.RawMessage(`{"rank_priority":true}`))
+	if err != nil || budget == nil || len(budget.Fields) != 0 {
+		t.Fatalf("rank_priority must keep recommendation fields: %v %v", budget, err)
 	}
 }

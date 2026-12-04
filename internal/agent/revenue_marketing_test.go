@@ -32,7 +32,7 @@ func TestRevenueAndMarketingTools(t *testing.T) {
 	if cap["value"].(map[string]any)["status"] != "new_opportunity" {
 		t.Fatal(cap)
 	}
-	mine := must(sales.Call("crm_list_opportunities", []byte(`{"owner":"me"}`)))
+	mine := must(sales.Call("crm_list_opportunities", []byte(`{"owner":"me","output":{"fields":["items"]}}`)))
 	opp := mine["items"].([]any)[0].(map[string]any)
 	id := opp["id"].(string)
 	path := must(sales.Call("crm_marketing", []byte(`{"op":"path","opportunity_id":"`+id+`"}`)))

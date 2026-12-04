@@ -36,7 +36,14 @@ All tools advertise optional read controls:
 ```
 
 `output.fields` selects paths inside `data` (up to 20, dot separated). Paths work
-through arrays, for example `items.id`. Omit it for all fields. Pagination cursors,
+through arrays, for example `items.id`. Omit it for all fields, except on
+`crm_list_opportunities`, which defaults to a compact summary (`items.id`,
+`items.title`, `items.stage`, `items.amount_minor`, `items.currency`,
+`items.entity_id`, `items.contact_ids`, `items.updated_at`) so a full page stays
+inside the 16 KiB budget. Pass `output.fields=["items"]` for the complete
+records, and raise `output.max_bytes` only if that page still exceeds the budget.
+Do not send a compact list item back to `crm_save_opportunity`; that write
+replaces the stored record. Pagination cursors,
 counts, issues and source trust/truncation flags remain available. Selection runs
 **after authorization, visibility filtering and read audit**. A selector cannot
 restore hidden data or suppress a refusal.

@@ -1563,7 +1563,7 @@ Learn what converts: message performance by tag and timing (messages), record re
 
 ## crm_list_opportunities
 
-List visible opportunities (filter by owner=me|none|<agent>, pipeline, category) or set rank_priority=true for priority-ranked open deals.
+List visible opportunities (filter by owner=me|none|<agent>, pipeline, category) or set rank_priority=true for priority-ranked open deals. Defaults to a compact summary; pass output.fields=["items"] for full records.
 
 | Argument | Type | Description |
 | --- | --- | --- |
