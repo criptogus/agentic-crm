@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Document one-command Claude Code and Codex registration, Claude Desktop setup and the default tool set; record the client versions checked.
 - Redraw the README "How it works" diagram as light and dark SVGs that read well in both GitHub themes, with a numbered walk-through.
 - Add a comparison with Salesforce, HubSpot and Zoho CRM to the README and docs/COMPARISON.md.
 - Add a portable Hermes Agent plugin (scoped MCP server and operating skill), identity-checked installer, real-binary adapter E2E coverage and a four-runtime MCP registration plan.

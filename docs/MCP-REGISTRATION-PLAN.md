@@ -9,8 +9,8 @@ it does not register all four runtimes automatically.
 
 | Runtime | Available today | Remaining validation |
 | --- | --- | --- |
-| Claude Code | Documented project MCP config and CLI registration path | Automatic merge and live-client acceptance |
-| Codex | Documented TOML server config | Automatic registration and live-client acceptance |
+| Claude Code | `claude mcp add` and project `.mcp.json`; Claude Code 2.1.336 health check connects to a v0.18.0 install | Automatic registration and a live model session through the full acceptance list |
+| Codex | `codex mcp add` writes the documented TOML entry (Codex CLI 0.174.0) | Automatic registration and a live model session through the full acceptance list |
 | GrokBot | Per-agent generated MCP configs, install prompt and operating skill | Registration against the operator's actual runtime config |
 | Hermes Agent (Nous Research) | Portable plugin, scoped stdio MCP bridge, skill and local installer | Live model session, reload/profile behavior and wake integration on the operator's host |
 
