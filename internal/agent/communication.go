@@ -9,6 +9,25 @@ import (
 
 const DefaultResponseBytes = 16384
 
+// DefaultListOpportunityFields is the compact list summary used when the
+// caller omits output.fields on crm_list_opportunities. It keeps id, name
+// (title), stage, company/person links (entity_id, contact_ids), value
+// (amount_minor + currency) and updated_at — enough to triage a page inside
+// the 16 KiB budget. For the full record, pass output.fields=["items"] and
+// raise output.max_bytes only if that page still exceeds the budget. Do not
+// send a compact list item back to crm_save_opportunity; that write replaces
+// the stored record.
+var DefaultListOpportunityFields = []string{
+	"items.id",
+	"items.title",
+	"items.stage",
+	"items.amount_minor",
+	"items.currency",
+	"items.entity_id",
+	"items.contact_ids",
+	"items.updated_at",
+}
+
 // ResponseOptions apply only to read operations. Writes always return their
 // complete receipt; a delivery limit must never disguise a completed mutation.
 type ResponseOptions struct {
@@ -50,6 +69,14 @@ func communicationRead(name string, args map[string]json.RawMessage) bool {
 	return false
 }
 
+func rankPriorityRequested(args map[string]json.RawMessage) bool {
+	var rank bool
+	if value, ok := args["rank_priority"]; ok {
+		_ = json.Unmarshal(value, &rank)
+	}
+	return rank
+}
+
 func prepareCommunication(name string, raw json.RawMessage) (json.RawMessage, *ResponseBudget, error) {
 	var args map[string]json.RawMessage
 	if len(raw) == 0 {
@@ -82,6 +109,9 @@ func prepareCommunication(name string, raw json.RawMessage) (json.RawMessage, *R
 	}
 	if budget.MaxBytes == 0 {
 		budget.MaxBytes = DefaultResponseBytes
+	}
+	if len(budget.Fields) == 0 && name == "crm_list_opportunities" && !rankPriorityRequested(args) {
+		budget.Fields = append([]string(nil), DefaultListOpportunityFields...)
 	}
 	if budget.MaxBytes < 512 || budget.MaxBytes > 262144 {
 		return nil, nil, errors.New("output.max_bytes must be 512..262144")
