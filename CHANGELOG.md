@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Derive stable external note identities from configured frontmatter fields without writing to the source; isolate duplicate identities and report identity sources in doctor.
+
 ## 0.1.0-alpha — 2026-12-03
 
 - Native Markdown brain and configurable read-only external adapter.

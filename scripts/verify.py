@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
  if build.returncode==0:
   run('second-brain-mapping',[binary,'doctor','--config','examples/second-brain/config.json'])
   run('alternate-mapping',[binary,'doctor','--config','examples/alternate/config.json'])
+  run('identity-fields-cli-e2e',[sys.executable,'scripts/e2e_identity_fields.py',binary])
   run('native-initialization',[binary,'init','--workspace',tmp+'/native'])
   run('native-empty-is-not-success',[binary,'doctor','--workspace',tmp+'/native'],expected_failure=True)
   run('headless-cli-and-stdio-mcp',[sys.executable,'scripts/smoke_agent.py',binary,tmp+'/native'])

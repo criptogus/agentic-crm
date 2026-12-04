@@ -39,6 +39,7 @@ func AssignIDs(c Config, apply, allowExternal bool) (IdentityReport, error) {
 	}
 	defer root.Close()
 	seen := map[string]bool{}
+	canonical := map[string]string{}
 	for _, m := range c.effectiveMappings() {
 		field := firstNonEmptyS(m.IDField, "id")
 		dir := filepath.Join(c.Root, filepath.FromSlash(m.Folder))
@@ -86,6 +87,13 @@ func AssignIDs(c Config, apply, allowExternal bool) (IdentityReport, error) {
 				return fmt.Errorf("%s: %w", rel, err)
 			}
 			r.Notes++
+			derived, source := noteIdentity(c, m, meta, filepath.ToSlash(rel))
+			if previous, ok := canonical[derived]; ok && (source == "identity_fields" || previous == "identity_fields") {
+				r.DuplicateIDs = append(r.DuplicateIDs, derived)
+			}
+			if source != "path" {
+				canonical[derived] = source
+			}
 			if id, _ := meta[field].(string); strings.TrimSpace(id) != "" {
 				if seen[id] {
 					r.DuplicateIDs = append(r.DuplicateIDs, id)

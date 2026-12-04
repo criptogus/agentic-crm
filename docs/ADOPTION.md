@@ -49,11 +49,25 @@ decide on promotion (for example below 2% over two weeks).
 
 ## 4. Stable identity
 
-Notes without an `id` are identified by path, so renaming a file changes their
-identity. `crm assign-ids --workspace ~/crm` lists them; `--apply` writes a random ID
-into each note's frontmatter (only that line). External brains also need
-`--allow-external`, because the CRM otherwise never writes to them. `type` values with
-or without quotes are accepted.
+Mappings can derive a stable ID without changing source notes:
+
+```json
+{"folder":"People","kind":"person","name_field":"title","id_field":"id",
+ "identity_fields":["external_id","linkedin","email"]}
+```
+
+The configured `id_field` takes precedence. Otherwise the first non-empty string in
+`identity_fields` is trimmed, lowercased and hashed with SHA-256; the ID contains
+the namespace, field name and first 24 hexadecimal characters, never the raw value.
+Changing the selected field or its value changes the ID. Choose stable, unique values;
+duplicates are reported and all affected notes are isolated. Hashes of predictable
+values can still be guessed. Doctor reports counts by `id_field`, `identity_fields`
+and `path` for scanned notes, including duplicates.
+
+If none of these fields is populated, the ID uses the path and changes on rename.
+`crm assign-ids --workspace ~/crm` lists notes without explicit IDs; `--apply` writes
+a random ID into each note's frontmatter. External brains also need `--allow-external`.
+`type` values with or without quotes are accepted.
 
 ## 5. Approval from another system
 
