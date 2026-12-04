@@ -8,6 +8,7 @@ what is planned is in the [PRD](PRD.md).
 | Area | Capability | Guide |
 |---|---|---|
 | Agent surface | 20 MCP tools (17 with default modules) + 3 resources, JSON CLI, loopback HTTP; idempotent writes with keys | [REFERENCE](REFERENCE.md) |
+| Communication | Compact session discovery, selective reads, 16 KiB default read budget, compact machine JSON, event-driven operating protocol | [COMMUNICATION](COMMUNICATION.md) |
 | Knowledge | Native Markdown brain or read-only external brain; stable IDs; cached scans | [ADOPTION](ADOPTION.md) |
 | Pipeline | Owner-defined pipelines, open/won/lost stages, typed custom fields, post-sale pipelines, date alerts | [SCHEMA-AND-REALTIME](SCHEMA-AND-REALTIME.md) |
 | Follow-through | Sources, exact-quote commitments, planned and scheduled actions, payload-bound approval, single dispatch, receipts, fulfillment report | [FOLLOW-THROUGH](FOLLOW-THROUGH.md) |

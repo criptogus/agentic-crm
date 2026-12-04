@@ -229,7 +229,7 @@ func run() error {
 					fmt.Fprintln(os.Stderr, "wake delivery:", err)
 				}
 			}
-			if e := encode(result); e != nil {
+			if e := json.NewEncoder(os.Stdout).Encode(result); e != nil {
 				return e
 			}
 			if *once {
@@ -264,7 +264,7 @@ func run() error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		result := (agent.Service{Store: s, Brain: c, Principal: principal}).CallContext(ctx, *tool, raw)
-		if e := encode(result); e != nil {
+		if e := json.NewEncoder(os.Stdout).Encode(result); e != nil {
 			return e
 		}
 		if !result.OK {

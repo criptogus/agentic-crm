@@ -43,6 +43,7 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
 | `op` | string | list (default), plan, approve, dispatch, outcome, cancel, claim, activate or retry |
 | `opportunity_id` | string |  |
 | `outcome` | null object |  |
+| `output` | null object | Optional read output controls |
 | `plan` | null object |  |
 | `retry` | null object |  |
 | `state` | string |  |
@@ -207,6 +208,28 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
         "object"
       ]
     },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "plan": {
       "additionalProperties": false,
       "properties": {
@@ -357,6 +380,7 @@ Inspect encrypted local backups and pending uploads (op=status), seal a backup n
 | --- | --- | --- |
 | `key` | string | Idempotency key for op=record_upload |
 | `op` | string | status (default), run or record_upload |
+| `output` | null object | Optional read output controls |
 | `upload` | null object |  |
 
 <details>
@@ -373,6 +397,28 @@ Inspect encrypted local backups and pending uploads (op=status), seal a backup n
     "op": {
       "description": "status (default), run or record_upload",
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     },
     "upload": {
       "additionalProperties": false,
@@ -427,6 +473,7 @@ List promises (op=list), extract exact-quote commitments (op=save), or resolve/c
 | `offset` | integer |  |
 | `op` | string | list (default), save or resolve |
 | `opportunity_id` | string |  |
+| `output` | null object | Optional read output controls |
 | `resolve` | null object |  |
 | `save` | null object |  |
 | `state` | string | open, overdue, fulfilled or cancelled |
@@ -454,6 +501,28 @@ List promises (op=list), extract exact-quote commitments (op=save), or resolve/c
     },
     "opportunity_id": {
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     },
     "resolve": {
       "additionalProperties": false,
@@ -622,6 +691,7 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
 | `merge` | null object | For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage |
 | `op` | string | rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor) or merges (merge history) |
 | `optout` | null object |  |
+| `output` | null object | Optional read output controls |
 | `takeover` | null object |  |
 
 <details>
@@ -720,6 +790,28 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
         "object"
       ]
     },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "takeover": {
       "additionalProperties": false,
       "properties": {
@@ -763,6 +855,7 @@ Read or wait up to 30s for new mutation events after a cursor (instant wake + co
 | `audit_all` | boolean | Return workspace-wide audit ledger (requires audit:read) |
 | `limit` | integer |  |
 | `operations` | null array | Only these operations, e.g. save_opportunity, plan_action, record_outcome |
+| `output` | null object | Optional read output controls |
 | `record_ids` | null array |  |
 | `skip_actor` | string | Ignore events written by this actor (usually yourself) |
 | `skip_self` | boolean | Ignore events written by yourself |
@@ -794,6 +887,28 @@ Read or wait up to 30s for new mutation events after a cursor (instant wake + co
       "type": [
         "null",
         "array"
+      ]
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
       ]
     },
     "record_ids": {
@@ -832,6 +947,7 @@ All-in-one context reader: pass opportunity_id (brief + entities/contacts + meet
 | --- | --- | --- |
 | `entity_id` | string | Return entity context + timeline across visible opportunities |
 | `opportunity_id` | string | Return full context brief + timeline for this opportunity |
+| `output` | null object | Optional read output controls |
 | `source_id` | string | Return verbatim text of one visible recorded source |
 | `timeline_limit` | integer | Timeline item limit (1..500, default 50) |
 
@@ -849,6 +965,28 @@ All-in-one context reader: pass opportunity_id (brief + entities/contacts + meet
     "opportunity_id": {
       "description": "Return full context brief + timeline for this opportunity",
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     },
     "source_id": {
       "description": "Return verbatim text of one visible recorded source",
@@ -872,6 +1010,7 @@ Read one entity or playbook Markdown document (up to 8000 runes) with safe metad
 | Argument | Type | Description |
 | --- | --- | --- |
 | `id` | string | Opaque entity ID from crm_search |
+| `output` | null object | Optional read output controls |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -883,6 +1022,28 @@ Read one entity or playbook Markdown document (up to 8000 runes) with safe metad
     "id": {
       "description": "Opaque entity ID from crm_search",
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     }
   },
   "required": [
@@ -905,6 +1066,7 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 | `offset` | integer |  |
 | `op` | string | list (default), reserve or save |
 | `opportunity_id` | string |  |
+| `output` | null object | Optional read output controls |
 | `reserve` | null object |  |
 | `save` | null object |  |
 
@@ -931,6 +1093,28 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
     },
     "opportunity_id": {
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     },
     "reserve": {
       "additionalProperties": false,
@@ -1066,6 +1250,7 @@ Learn what converts: message performance by tag and timing (messages), record re
 | `nps` | null object |  |
 | `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly |
 | `opportunity_id` | string |  |
+| `output` | null object | Optional read output controls |
 | `response` | null object |  |
 | `review` | null object |  |
 | `segment` | string |  |
@@ -1236,6 +1421,28 @@ Learn what converts: message performance by tag and timing (messages), record re
     "opportunity_id": {
       "type": "string"
     },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "response": {
       "additionalProperties": false,
       "properties": {
@@ -1363,6 +1570,7 @@ List visible opportunities (filter by owner=me|none|<agent>, pipeline, category)
 | `category` | string | open, won or lost |
 | `limit` | integer |  |
 | `offset` | integer |  |
+| `output` | null object | Optional read output controls |
 | `owner` | string | Filter by owning agent ID; use 'me' for caller and 'none' for unassigned |
 | `pipeline` | string |  |
 | `rank_priority` | boolean | When true, rank open opportunities by transparent priority rules |
@@ -1383,6 +1591,28 @@ List visible opportunities (filter by owner=me|none|<agent>, pipeline, category)
     },
     "offset": {
       "type": "integer"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     },
     "owner": {
       "description": "Filter by owning agent ID; use 'me' for caller and 'none' for unassigned",
@@ -1421,6 +1651,7 @@ Marketing without connectors: capture site leads with consent and attribution (c
 | `only_mql` | boolean |  |
 | `op` | string | engagement (default), capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance |
 | `opportunity_id` | string | path: every touch that led to this opportunity |
+| `output` | null object | Optional read output controls |
 | `segment` | null object |  |
 | `segment_id` | string |  |
 | `spend` | null array |  |
@@ -1889,6 +2120,28 @@ Marketing without connectors: capture site leads with consent and attribution (c
       "description": "path: every touch that led to this opportunity",
       "type": "string"
     },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "segment": {
       "additionalProperties": false,
       "properties": {
@@ -2167,6 +2420,7 @@ Read commercial and operational reports: owner (plain-language report for the wo
 | `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7 |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
 | `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit |
+| `output` | null object | Optional read output controls |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -2210,6 +2464,28 @@ Read commercial and operational reports: owner (plain-language report for the wo
     "kind": {
       "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit",
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     }
   },
   "type": "object"
@@ -2229,6 +2505,7 @@ Revenue: weighted forecast by month with commit/best-case categories, quotas, at
 | `months` | integer | forecast/snapshot: current month plus the next ones (default 3, max 12) |
 | `op` | string | forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes |
 | `opportunity_id` | string | quotes: only this opportunity |
+| `output` | null object | Optional read output controls |
 | `owner` | string | forecast: one owner (me = yourself) |
 | `quote` | null object |  |
 | `update` | null object |  |
@@ -2283,6 +2560,28 @@ Revenue: weighted forecast by month with commit/best-case categories, quotas, at
     "opportunity_id": {
       "description": "quotes: only this opportunity",
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     },
     "owner": {
       "description": "forecast: one owner (me = yourself)",
@@ -2353,6 +2652,7 @@ Create or update a native entity or playbook with idempotency key and expected_r
 | --- | --- | --- |
 | `entity` | object |  |
 | `key` | string | Idempotency key (required for authenticated agents) |
+| `output` | null object | Optional read output controls |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -2400,6 +2700,28 @@ Create or update a native entity or playbook with idempotency key and expected_r
     "key": {
       "description": "Idempotency key (required for authenticated agents)",
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     }
   },
   "required": [
@@ -2419,6 +2741,7 @@ Create or update an opportunity with optimistic version check, contact_ids, cust
 | --- | --- | --- |
 | `key` | string | Idempotency key (required for authenticated agents) |
 | `opportunity` | object |  |
+| `output` | null object | Optional read output controls |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -2559,6 +2882,28 @@ Create or update an opportunity with optimistic version check, contact_ids, cust
         "currency"
       ],
       "type": "object"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     }
   },
   "required": [
@@ -2580,6 +2925,7 @@ Search authorized brain entities (person, organization, playbook). Returns bound
 | `kind` | string | Optional filter: person, organization or playbook |
 | `limit` | integer |  |
 | `offset` | integer |  |
+| `output` | null object | Optional read output controls |
 | `query` | string |  |
 
 <details>
@@ -2609,6 +2955,28 @@ Search authorized brain entities (person, organization, playbook). Returns bound
     "offset": {
       "type": "integer"
     },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "query": {
       "type": "string"
     }
@@ -2632,6 +3000,7 @@ List proactive signals (op=list), acknowledge handled signals (op=ack), run the 
 | `monitor` | null object |  |
 | `offset` | integer |  |
 | `op` | string | list (default), ack, monitor or run_cycle |
+| `output` | null object | Optional read output controls |
 | `state` | string | open, acknowledged or resolved |
 
 <details>
@@ -2698,6 +3067,28 @@ List proactive signals (op=list), acknowledge handled signals (op=ack), run the 
       "description": "list (default), ack, monitor or run_cycle",
       "type": "string"
     },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "state": {
       "description": "open, acknowledged or resolved",
       "type": "string"
@@ -2720,6 +3111,7 @@ List source metadata (op=list) or ingest verbatim meeting/email/message/call/not
 | `offset` | integer |  |
 | `op` | string | list (default) or record |
 | `opportunity_id` | string |  |
+| `output` | null object | Optional read output controls |
 | `source` | null object |  |
 
 <details>
@@ -2745,6 +3137,28 @@ List source metadata (op=list) or ingest verbatim meeting/email/message/call/not
     },
     "opportunity_id": {
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     },
     "source": {
       "additionalProperties": false,
@@ -2814,7 +3228,8 @@ Discover capabilities, caller identity/scopes, provider readiness, pipeline/fiel
 
 | Argument | Type | Description |
 | --- | --- | --- |
-| `section` | string | Optional filter: all (default), capabilities, whoami, readiness, schema, rules, roles or directory |
+| `output` | null object | Optional read output controls |
+| `section` | string | Optional filter: session (default), all, capabilities, whoami, readiness, schema, rules, roles or directory |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -2823,8 +3238,30 @@ Discover capabilities, caller identity/scopes, provider readiness, pipeline/fiel
 {
   "additionalProperties": false,
   "properties": {
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "section": {
-      "description": "Optional filter: all (default), capabilities, whoami, readiness, schema, rules, roles or directory",
+      "description": "Optional filter: session (default), all, capabilities, whoami, readiness, schema, rules, roles or directory",
       "type": "string"
     }
   },
@@ -2844,6 +3281,7 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `limit` | integer |  |
 | `offset` | integer |  |
 | `op` | string | list (default) or save |
+| `output` | null object | Optional read output controls |
 | `task` | null object |  |
 
 <details>
@@ -2866,6 +3304,28 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
     "op": {
       "description": "list (default) or save",
       "type": "string"
+    },
+    "output": {
+      "additionalProperties": false,
+      "description": "Optional read output controls",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
     },
     "task": {
       "additionalProperties": false,

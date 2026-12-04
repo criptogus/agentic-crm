@@ -17,10 +17,9 @@ disabled module returns `module_disabled`. Never infer a tool or permission that
 
 ## Operating loop
 
-1. Call `crm_status` first. It returns capabilities (enabled tools, idempotent
-   operations, approval policy, task provider, budget limits), `whoami` (actor,
-   role, scopes, visibility), readiness, schema, automation rules, role presets and
-   the agent directory. Pass `section` to read one part.
+1. Call `crm_status` once per session (default `section=session`): identity,
+   enabled tools, approval policy and communication rules. Fetch additional
+   sections only for a concrete task. See [communication budgets](COMMUNICATION.md).
 2. Find work with `crm_signals` (open signals), `crm_list_opportunities` (filter by
    owner, pipeline or category; `rank_priority=true` for priority order) or
    `crm_tasks`. To react to changes, call `crm_events` with a cursor and an optional

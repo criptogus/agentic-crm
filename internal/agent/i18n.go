@@ -5,6 +5,7 @@ import "strings"
 // Recovery guidance in the workspace language (config.json "language"). Codes,
 // tool names and messages stay in English so agents and logs remain stable.
 var recoveryPT = map[string]string{
+	"response_too_large":   "Restrinja filtros, limit ou output.fields. Aumente output.max_bytes apenas para evidências necessárias; não repita a mesma chamada.",
 	"already_dispatched":   "Verifique no provedor se a mensagem saiu. Registre delivered com o recibo ou failed; nunca reenvie enquanto o resultado for unknown.",
 	"approval_required":    "Aguarde o dono aprovar o texto exato (payload_hash) no painel do dono. Qualquer mudança exige novo plan e nova aprovação.",
 	"budget_exhausted":     "O orçamento diário acabou. Espere o próximo dia (UTC) ou peça ao dono para ajustar os limites.",

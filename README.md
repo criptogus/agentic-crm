@@ -228,6 +228,13 @@ tied to one industry.
 
 Full list in [STATUS](docs/STATUS.md#boundaries).
 
+## Agent communication cost
+
+`crm_status` starts with a compact session contract. Reads default to a 16 KiB
+output budget; use filters, `limit=5` and `output.fields` to request only the data
+needed for the next action. Agents stop when idle and resume on worker wakes.
+See [communication and budgets](docs/COMMUNICATION.md).
+
 ## Verify and contribute
 
 Every change runs real-binary CLI, MCP and HTTP journeys, not only unit tests:

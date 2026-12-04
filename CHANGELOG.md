@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Default status to compact session discovery; preserve full discovery with `section=all`.
+- Enforce 16 KiB read response budgets with `output.fields` and explicit byte overrides; keep write receipts complete. Compact machine JSON and document the task-driven stop/wake protocol.
+
 - Add per-agent brain exclusions by folder, entity ID, and frontmatter value.
 - Add optional fail-closed read auditing and expose audit write failures in readiness.
 - Derive stable external note identities from configured frontmatter fields without writing to the source; isolate duplicate identities and report identity sources in doctor.

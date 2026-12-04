@@ -11,7 +11,7 @@ def cli(tool, args):
     assert value['ok'], value
     return value['data']
 
-status = cli('crm_status', {})
+status = cli('crm_status', {'section':'all'})
 cap = status['capabilities']
 assert cap['primary_client'] == 'ai_agent' and not cap['outbound_execution'] and len(cap["tools"]) == 17 and 'crm_revenue' not in cap["tools"]
 
@@ -93,6 +93,10 @@ try:
 
     result = request(5, 'tools/call', {'name': 'crm_search', 'arguments': {'query': 'Alex', 'limit': 1}})
     assert result['structuredContent']['ok'] and result['structuredContent']['data']['total'] == 1
+    focused = request(50, 'tools/call', {'name':'crm_search', 'arguments':{'query':'Alex','limit':1,'output':{'fields':['items.id'],'max_bytes':512}}})['structuredContent']
+    assert focused['ok'] and list(focused['data']['items'][0]) == ['id'] and 'next_offset' in focused['data']
+    invalid_budget = request(51, 'tools/call', {'name':'crm_search','arguments':{'output':{'max_bytes':1}}})
+    assert invalid_budget['isError'] and invalid_budget['structuredContent']['error']['code'] == 'invalid_input'
     result = request(6, 'tools/call', {'name': 'crm_search', 'arguments': {'limit': 101}})
     assert result['isError'] and result['structuredContent']['error']['code'] == 'invalid_input'
     result = request(7, 'tools/call', {'name': 'crm_save_opportunity', 'arguments': op_cmd})
