@@ -1,4 +1,4 @@
-# Status — alpha 0.17
+# Status — alpha 0.18
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).

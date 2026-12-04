@@ -2,14 +2,19 @@
 
 ## Unreleased
 
+- Add per-agent brain exclusions by folder, entity ID, and frontmatter value.
+- Add optional fail-closed read auditing and expose audit write failures in readiness.
+- Derive stable external note identities from configured frontmatter fields without writing to the source; isolate duplicate identities and report identity sources in doctor.
+
+## 0.18.0-alpha — 2026-12-04
+
 - Document token-efficient communication in the GitHub overview, GrokBot onboarding and transport examples, with a reproducible byte-size benchmark and migration guidance.
 
 - Default status to compact session discovery; preserve full discovery with `section=all`.
 - Enforce 16 KiB read response budgets with `output.fields` and explicit byte overrides; keep write receipts complete. Compact machine JSON and document the task-driven stop/wake protocol.
-
-- Add per-agent brain exclusions by folder, entity ID, and frontmatter value.
-- Add optional fail-closed read auditing and expose audit write failures in readiness.
-- Derive stable external note identities from configured frontmatter fields without writing to the source; isolate duplicate identities and report identity sources in doctor.
+- Add a GitHub-native product page and versioned release notes.
+- Update local and isolated MCP server metadata to 0.18.0-alpha.
+- Compatibility: full status discovery now requires `section=all`; reads over 16 KiB need narrower fields or an explicit byte budget. Mutation receipts remain complete.
 
 ## 0.1.0-alpha — 2026-12-03
 

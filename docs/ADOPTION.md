@@ -102,7 +102,7 @@ curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/main/scripts/
   | sh -s -- --workspace ~/crm --mode approval
 ```
 
-Pin a version with `CRM_VERSION=v0.17.0`; set `CRM_INSTALL_ONLY=1` to download only.
+Pin a version with `CRM_VERSION=v0.18.0`; set `CRM_INSTALL_ONLY=1` to download only.
 On Windows, download the `.zip` from Releases and run `crm setup`.
 
 Import identity defaults to the canonical source path. Set `source.namespace` to a

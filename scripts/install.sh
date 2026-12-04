@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/main/scripts/install.sh \
 #     | sh -s -- --workspace "$HOME/agentic-crm" --mode approval --language pt-BR
 #
-# Every argument is passed to `crm setup`. Set CRM_VERSION=v0.17.0 to pin a
+# Every argument is passed to `crm setup`. Set CRM_VERSION=v0.18.0 to pin a
 # release, or CRM_INSTALL_ONLY=1 to download without running setup.
 set -eu
 
