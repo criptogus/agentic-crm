@@ -88,30 +88,49 @@ Agentic CRM is built for agents from day one.
 ## How it works
 
 ```mermaid
-flowchart LR
-    subgraph Runtime["Your agent runtime: GrokBot, Claude Code, Codex..."]
-        A1[Lead gen agent]
-        A2[SDR agent]
-        A3[Sales agent]
-        A4[CRM manager agent]
-        C[(Email, WhatsApp,<br/>calendar, analytics)]
+sequenceDiagram
+    autonumber
+    participant Owner
+    participant Agent as Agent team
+    participant CRM as Agentic CRM
+    participant Channel as Your connectors
+    participant Worker as Local worker
+
+    Note over Worker: Runs without a model
+    Worker-->>Agent: Wake when work needs attention
+
+    rect rgb(239, 246, 255)
+        Agent->>CRM: Request focused context
+        CRM-->>Agent: Authorized data (16 KiB default read budget)
     end
-    subgraph CRM["Agentic CRM: one Go binary"]
-        T[MCP tools<br/>JSON CLI, local HTTP]
-        P{{Policy: roles, scopes,<br/>visibility, approvals}}
-        D[(SQLite +<br/>Markdown brain)]
-        W[Worker: schedules,<br/>signals, wake-ups, backups]
+
+    rect rgb(240, 253, 250)
+        Agent->>CRM: Plan action with a stable retry key
+        opt Owner approval required by policy
+            Owner->>CRM: Approve the exact message
+        end
+        Agent->>CRM: Request single dispatch
+        CRM-->>Agent: Dispatch clearance after policy checks
     end
-    H((You))
-    A1 & A2 & A3 & A4 -- MCP --> T
-    T --> P --> D
-    W -- wake digest --> A4
-    H -->|approves in the owner console| P
-    A3 -- sends with its own tools --> C
+
+    rect rgb(254, 243, 199)
+        Agent->>Channel: Send through its own connector
+        Channel-->>Agent: Delivery outcome or uncertainty
+        Agent->>CRM: Record delivered, failed or unknown
+        CRM-->>Agent: Complete write receipt
+    end
+
+    Note over Agent: No actionable work? Stop until the next wake.
 ```
 
-The CRM keeps state, evidence and rules. Your agent brings the model and the connectors:
-it reads meetings, sends messages with its own tools, and reports the outcome back.
+**Read → decide → act → record → stop.** Agents request focused context, plan an
+intent under CRM policy, send through their own connectors after dispatch clearance,
+and record the outcome. The owner controls approval mode. The local worker can wake
+agents when attention is needed; agents stop when there is no actionable work.
+
+Solid arrows show requests and owner approval. Dashed arrows show responses
+and worker wake-ups. The CRM keeps state, evidence and rules; the runtime supplies the model
+and connectors. Read responses default to 16 KiB; write receipts remain complete.
 
 **Every promise follows the same path:**
 
