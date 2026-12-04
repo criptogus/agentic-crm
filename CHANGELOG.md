@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recommend one token-efficient weekly GitHub release check per deployment, with cached results, deduplicated notices and policy-bound verified upgrades.
+
 - Require intake before idle, role-specific outcomes and explicit live-host activation evidence. Add an incremental ingestion skill and a bounded POSIX host coordinator with leases, dependency ordering, checkpoint evidence and retry backoff; templates remain disabled until configured.
 
 - Redraw the README "How it works" diagram as light and dark SVGs that read well in both GitHub themes, with a numbered walk-through.

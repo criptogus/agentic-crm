@@ -82,3 +82,15 @@ The CRM worker monitors existing CRM state and does not import external sources.
 Report runtime activation as pending until a real trigger and pilot journey pass
 the operating contract acceptance checks. Configuration/tool discovery alone is
 insufficient evidence of an operational agent.
+
+## Weekly update recommendation
+
+Recommend a single host-scheduled check of the project's GitHub releases each
+Monday at 09:00 in the deployment timezone. Follow the weekly update procedure in
+`docs/AGENT-OPERATIONS.md`: compare the installed version with the latest stable
+release, cache metadata/ETag and stop without an LLM call when unchanged.
+Notify the owner once per new release with benefits, compatibility notes and link.
+Update only under the deployment's update policy, with backup, checksum and
+post-update validation; refresh skills from the matching tag. Record the real
+host job ID and next execution, or explicitly report this recommendation as pending.
+Do not add per-agent duplicate checks or treat this documentation as an active cron.
