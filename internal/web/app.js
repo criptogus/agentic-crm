@@ -6,7 +6,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const T = {
   en: {
-    console: 'OWNER CONSOLE', nav_approvals: 'Approvals', nav_pipeline: 'Pipeline', nav_messages: 'Messages', logout: 'Sign out',
+    console: 'OWNER CONSOLE', nav_approvals: 'Approvals', nav_pipeline: 'Pipeline', nav_messages: 'Messages', nav_report: 'Report', logout: 'Sign out',
+    report_title: 'Report.', report_sub: 'The last 7 days, in plain words.', late: 'Late promises', due_soon: 'Next steps due', waiting: 'Waiting for you', none: 'None.',
     login_title: 'Paste your owner approval key', login_help: 'Setup created it for you (tokens/owner.token in the workspace). It stays in this browser tab only. Never give it to an agent.',
     login_label: 'Owner key', login_button: 'Open console', footer: 'AI agents work through MCP. You decide what goes out.',
     bad_key: 'This key was not accepted.', connecting: 'Connecting to workspace…',
@@ -22,7 +23,8 @@ const T = {
     state: {awaiting_approval: 'Waiting for you', ready: 'Ready to send', scheduled: 'Scheduled', dispatched: 'Sending', delivered: 'Delivered', failed: 'Failed', unknown: 'Outcome unknown', rejected: 'Rejected', cancelled: 'Cancelled', expired: 'Expired'}
   },
   'pt-BR': {
-    console: 'PAINEL DO DONO', nav_approvals: 'Aprovações', nav_pipeline: 'Funil', nav_messages: 'Mensagens', logout: 'Sair',
+    console: 'PAINEL DO DONO', nav_approvals: 'Aprovações', nav_pipeline: 'Funil', nav_messages: 'Mensagens', nav_report: 'Relatório', logout: 'Sair',
+    report_title: 'Relatório.', report_sub: 'Os últimos 7 dias, em palavras simples.', late: 'Promessas atrasadas', due_soon: 'Próximos passos vencendo', waiting: 'Esperando você', none: 'Nenhum.',
     login_title: 'Cole sua chave de aprovação', login_help: 'A instalação criou essa chave para você (tokens/owner.token na pasta do CRM). Ela fica só nesta aba do navegador. Nunca entregue a um agente.',
     login_label: 'Chave do dono', login_button: 'Abrir painel', footer: 'Os agentes trabalham pelo MCP. Você decide o que sai.',
     bad_key: 'Essa chave não foi aceita.', connecting: 'Conectando ao CRM…',
@@ -89,7 +91,12 @@ $('#login-form').onsubmit = e => {
   token = $('#token').value.trim();
   try { sessionStorage.setItem('crm-owner-key', token) } catch {}
   $('#token').value = '';
-  start();
+  function report(r) {
+  heading(t('report_title'), t('report_sub'));
+  const list = (label, rows) => `<article class="card"><h3>${esc(label)}</h3>${rows.length ? '<ul>' + rows.map(x => `<li>${esc(x.opportunity ? x.opportunity + ': ' : '')}${esc(x.what)}${x.due ? ' · ' + esc(x.due.slice(0, 10)) : ''}</li>`).join('') + '</ul>' : `<p>${esc(t('none'))}</p>`}</article>`;
+  $('#content').innerHTML = `<article class="card wide"><pre>${esc(r.text)}</pre></article><div class="grid">${list(t('waiting'), r.waiting_for_you)}${list(t('late'), r.late_promises)}${list(t('due_soon'), r.next_actions_due)}</div>`;
+}
+start();
 };
 $('#logout').onclick = () => { token = ''; try { sessionStorage.removeItem('crm-owner-key') } catch {}; showLogin('') };
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.view; render() });
@@ -104,6 +111,7 @@ async function render() {
     if (view === 'approvals') approvals(items(pending), titles);
     if (view === 'pipeline') pipeline(items(deals));
     if (view === 'messages') messages(items(await tool('crm_actions', {op: 'list', limit: 100})), titles);
+    if (view === 'report') report(await tool('crm_reports', {kind: 'owner', days: 7}));
   } catch (e) { e.auth ? showLogin(e.message) : fail(e) }
 }
 function heading(title, sub) { $('#title').textContent = title; $('#subtitle').textContent = sub }
@@ -148,5 +156,10 @@ function messages(list, titles) {
   heading(t('messages_title'), t('messages_sub'));
   list.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
   $('#content').innerHTML = list.length ? '<div class="grid">' + list.map(a => messageCard(a, titles, false)).join('') + '</div>' : `<div class="card empty">${esc(t('none_messages'))}</div>`;
+}
+function report(r) {
+  heading(t('report_title'), t('report_sub'));
+  const list = (label, rows) => `<article class="card"><h3>${esc(label)}</h3>${rows.length ? '<ul>' + rows.map(x => `<li>${esc(x.opportunity ? x.opportunity + ': ' : '')}${esc(x.what)}${x.due ? ' · ' + esc(x.due.slice(0, 10)) : ''}</li>`).join('') + '</ul>' : `<p>${esc(t('none'))}</p>`}</article>`;
+  $('#content').innerHTML = `<article class="card wide"><pre>${esc(r.text)}</pre></article><div class="grid">${list(t('waiting'), r.waiting_for_you)}${list(t('late'), r.late_promises)}${list(t('due_soon'), r.next_actions_due)}</div>`;
 }
 start();

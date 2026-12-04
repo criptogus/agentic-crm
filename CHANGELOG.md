@@ -184,3 +184,10 @@
   touches and enrollments; merged IDs resolve to the survivor) and `op=merges`.
   Organizations take `parent_id`; entity context rolls up branches. Database schema 14
   (backups from schema 13 must be restored with the 0.16 binary).
+- Owner report: `crm_reports kind=owner` (approvals waiting, sent outcomes, late and
+  kept promises, open pipeline, won/lost, next steps due) as data plus ready-to-send
+  text in `config.json` language; shown in the owner console's Report view and
+  readable with the owner key.
+- One HTTP data path: the legacy `/api/deals`, `/api/brain`, `/api/entities`,
+  `/api/actions`, `/api/schema` and `/api/export` routes were removed; the console and
+  every client use `POST /api/tools/NAME` (`crm export` remains for JSON export).

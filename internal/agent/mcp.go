@@ -134,7 +134,7 @@ func registerTools(server *mcp.Server, call Caller, on func(string) bool) {
 		register[InsightsInput](server, call, "crm_insights", "List saved assessments (op=list), optionally reserve budget (op=reserve), or save an evidence-backed insight in 1 step (op=save; used_tokens optional).")
 	}
 	if on(toolModule["crm_reports"]) {
-		register[ReportsInput](server, call, "crm_reports", "Read commercial and operational reports: summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.")
+		register[ReportsInput](server, call, "crm_reports", "Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.")
 	}
 	register[EventsInput](server, call, "crm_events", "Read or wait up to 30s for new mutation events after a cursor (instant wake + context cancellation).")
 	if on(toolModule["crm_backups"]) {

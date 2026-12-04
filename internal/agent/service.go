@@ -219,9 +219,9 @@ type LearningInput struct {
 }
 
 type ReportsInput struct {
-	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), analytics, fulfillment, scoreboard, pipeline_history or access_audit"`
+	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit"`
 	GroupBy string          `json:"group_by,omitempty" jsonschema:"For scoreboard: agent, person (default) or team"`
-	Days    int             `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90)"`
+	Days    int             `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7"`
 	Audit   crm.AuditFilter `json:"audit,omitempty" jsonschema:"For access_audit (requires audit:read): filter by actor, record_id, decision or since"`
 }
 
@@ -1324,6 +1324,18 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		kind := firstNonEmpty(a.Kind, "summary")
 		filter := func(id string) bool { return allow == nil || allow(id) }
 		switch kind {
+		case "owner":
+			if denied := s.authorizeAll("opportunities:read", "actions:read", "commitments:read"); denied != nil {
+				return *denied
+			}
+			if a.Days < 0 || a.Days > 90 {
+				return invalid(errors.New("days must be 1..90 for kind=owner (default 7)"))
+			}
+			v, e := s.ownerReport(a.Days, allow)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
 		case "summary":
 			if denied := s.authorizeAll("analytics:read", "commitments:read"); denied != nil {
 				return *denied

@@ -87,6 +87,15 @@ and use the [generated reference](docs/REFERENCE.md) for current operation schem
 External approval authorities are revalidated at dispatch; a prior approval cannot
 bypass a revoked authority.
 
+## Owner report
+
+The owner reads one report, not the agents' tools. Once a week (or when asked), call
+`crm_reports` (`kind: "owner"`, optional `days` 1..90, default 7) and send its `text`
+to the owner as is: what waits for their approval, what was sent and its outcome, late
+promises, promises kept, open pipeline, deals won and lost and next steps due. It is
+written in `config.json` `language` (`en` or `pt-BR`). The owner console shows the
+same report under Report.
+
 ## Validate
 
 ```sh

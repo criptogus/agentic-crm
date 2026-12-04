@@ -55,7 +55,8 @@ crm serve --workspace ~/crm          # then open http://127.0.0.1:7331
 
 Paste the owner key once; it stays in that browser tab only. The console shows the
 messages waiting for approval with recipient, channel, opportunity, the agent's reason
-and the exact text, plus the pipeline and the message history. It follows
+and the exact text, plus the pipeline, the message history and the owner report
+(`crm_reports` `kind=owner`). It follows
 `config.json` `language` (`en` or `pt-BR`; `crm setup --language pt-BR`).
 
 The console listens on loopback only. To approve from another computer, reach that

@@ -2159,14 +2159,14 @@ Marketing without connectors: capture site leads with consent and attribution (c
 
 ## crm_reports
 
-Read commercial and operational reports: summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
+Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `audit` | object | For access_audit (requires audit:read): filter by actor, record_id, decision or since |
-| `days` | integer | For pipeline_history: look-back window in days (1..730, default 90) |
+| `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7 |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
-| `kind` | string | summary (default: analytics + fulfillment), analytics, fulfillment, scoreboard, pipeline_history or access_audit |
+| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -2200,7 +2200,7 @@ Read commercial and operational reports: summary (analytics + fulfillment), anal
       "type": "object"
     },
     "days": {
-      "description": "For pipeline_history: look-back window in days (1..730, default 90)",
+      "description": "For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7",
       "type": "integer"
     },
     "group_by": {
@@ -2208,7 +2208,7 @@ Read commercial and operational reports: summary (analytics + fulfillment), anal
       "type": "string"
     },
     "kind": {
-      "description": "summary (default: analytics + fulfillment), analytics, fulfillment, scoreboard, pipeline_history or access_audit",
+      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit",
       "type": "string"
     }
   },

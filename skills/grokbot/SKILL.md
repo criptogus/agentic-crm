@@ -36,7 +36,7 @@ wake trigger or routine:
 Always reuse the exact `key` when retrying an uncertain mutation; use a fresh `key`
 for every new intent.
 
-## Follow-through & Human Approval inside GrokBot
+## Follow-through and approval modes
 
 1. **Ingest**: Fetch transcripts or messages with your connector and call
    `crm_sources` (`op: "record"`, passing `opportunity_id` and `entity_ids` when known).
@@ -60,6 +60,13 @@ for every new intent.
    (`op: "outcome"`) with `delivered` (and provider `receipt_ref`), `failed`, or
    `unknown`. If `unknown`, check the provider before reconciling — never resend
    blindly.
+
+## Owner report
+
+Weekly, or when the owner asks how things are going, call `crm_reports`
+(`kind: "owner"`) and send the owner its `text` as is. It is already in their
+language and covers approvals waiting, messages sent, late promises, pipeline and
+next steps. Do not send them raw tool output.
 
 ## Playbooks, teams and backups
 

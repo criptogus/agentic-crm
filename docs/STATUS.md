@@ -21,7 +21,8 @@ what is planned is in the [PRD](PRD.md).
 | Customers (learning module) | Product catalog, next best offer from co-purchases, NPS surveys due, answers, detractor takeover, NPS reports | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
 | Revenue (module off by default) | Line items with catalog prices and discounts, MRR, versioned quotes with discount approval and acceptance receipts, weighted forecast with commit/best case, quotas, coverage, risks, weekly snapshots and accuracy | [REVENUE-AND-MARKETING](REVENUE-AND-MARKETING.md) |
 | Marketing (module off by default) | Lead capture with consent, touches from analytics and ad platforms stitched to the person, channel classification, first/last/linear attribution with spend and ROAS, engagement and MQLs, segments, journeys | [REVENUE-AND-MARKETING](REVENUE-AND-MARKETING.md) |
-| Operations | Encrypted rotated backups, verify/restore, doctor, modules, pt-BR recovery guidance and owner console | [BACKUPS](BACKUPS.md) |
+| Owner surface | Owner console (approvals, pipeline, messages, report) and `crm_reports kind=owner`, in en or pt-BR; HTTP has one data path, the scoped tools | [APPROVAL-MODES](APPROVAL-MODES.md) |
+| Operations | Encrypted rotated backups, verify/restore, doctor, modules, pt-BR recovery guidance | [BACKUPS](BACKUPS.md) |
 
 ## Measured performance
 

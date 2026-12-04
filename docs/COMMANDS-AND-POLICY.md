@@ -80,8 +80,11 @@ CLI and MCP read the token from `--token-file` (a mode-0600 file, preferred) or
 `POST /api/tools/NAME`. Identity comes from the token, never from tool arguments.
 Calls enforce scopes before source access.
 
-In policy mode, HTTP serves only the owner console's static files (which carry no
-data) and the scoped tool endpoint; legacy API routes are disabled. The CLI allows
+HTTP has one data path, `POST /api/tools/NAME`, with or without a policy; the old
+`/api/deals`, `/api/brain`, `/api/entities`, `/api/actions`, `/api/schema` and
+`/api/export` routes were removed (use `crm export` for a JSON export). In policy
+mode, HTTP serves only the owner console's static files (which carry no data) and
+the scoped tool endpoint. The CLI allows
 only `serve`, `mcp`, `call`, `work` and `doctor`. The service binds to 127.0.0.1 and
 rejects non-loopback hosts and cross-origin requests. This is not a public remote
 service, per-record tenancy or an OS sandbox: an actor with host file or process

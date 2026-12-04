@@ -127,4 +127,7 @@ func TestOwnerConsoleApprovesWithOwnerKeyOnly(t *testing.T) {
 	if code, out = post("owner-key", "crm_status", `{"section":"capabilities"}`); code != 200 || out["data"].(map[string]any)["owner_language"] != "en" {
 		t.Fatal(code, out)
 	}
+	if code, out = post("owner-key", "crm_reports", `{"kind":"owner"}`); code != 200 || out["data"].(map[string]any)["text"] == "" {
+		t.Fatal("owner key cannot read the owner report", code, out)
+	}
 }

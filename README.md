@@ -71,6 +71,9 @@ Agentic CRM is built for agents from day one.
   you have the data: `learning` (win chance, next best offer, NPS, A/B tests, coaching),
   `revenue` (line items, quotes, forecast, quotas) and `marketing` (lead capture,
   attribution, ROAS, journeys).
+- **One report for you.** `crm_reports kind=owner` and the owner console tell you, in
+  English or Portuguese, what waits for your approval, what went out, which promises
+  are late and how the pipeline stands. Agents use MCP; you read one page.
 - **Wakes up only when needed.** A worker with no model inside watches for due actions and
   signals, and wakes your agent with a digest instead of burning tokens on idle polling.
 - **Your data, your backups.** Encrypted snapshots to your own Dropbox, OneDrive or Google

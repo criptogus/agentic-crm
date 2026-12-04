@@ -50,48 +50,7 @@ func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Ha
 		}
 		return nil
 	}
-	mux.HandleFunc("GET /api/brain", func(w http.ResponseWriter, r *http.Request) {
-		v, e := crm.ScanBrain(c)
-		if e == nil {
-			q := strings.ToLower(r.URL.Query().Get("q"))
-			if q != "" {
-				entities := []crm.Entity{}
-				for _, x := range v.Entities {
-					if strings.Contains(strings.ToLower(x.Name+" "+x.Content), q) {
-						entities = append(entities, x)
-					}
-				}
-				v.Entities = entities
-			}
-		}
-		respond(w, v, e)
-	})
-	mux.HandleFunc("POST /api/entities", func(w http.ResponseWriter, r *http.Request) {
-		var a crm.SaveEntityInput
-		if e := decode(w, r, &a); e != nil {
-			respond(w, nil, e)
-			return
-		}
-		v, e := crm.SaveEntity(c, a)
-		respond(w, v, e)
-	})
-	mux.HandleFunc("GET /api/deals", func(w http.ResponseWriter, r *http.Request) { v, e := s.Deals(); respond(w, v, e) })
-	mux.HandleFunc("POST /api/deals", func(w http.ResponseWriter, r *http.Request) {
-		var d crm.Deal
-		if e := decode(w, r, &d); e != nil {
-			respond(w, nil, e)
-			return
-		}
-		v, e := crm.SaveLinked(s, c, d)
-		respond(w, v, e)
-	})
-	mux.HandleFunc("GET /api/actions", func(w http.ResponseWriter, r *http.Request) { v, e := s.Actions(); respond(w, v, e) })
-	mux.HandleFunc("GET /api/schema", func(w http.ResponseWriter, r *http.Request) { respond(w, c.Effective(), nil) })
-	mux.HandleFunc("GET /api/export", func(w http.ResponseWriter, r *http.Request) {
-		v, e := s.Export()
-		w.Header().Set("Content-Disposition", "attachment; filename=crm-export.json")
-		respond(w, v, e)
-	})
+	// One data path: the scoped tools. The owner console uses it too.
 	mux.HandleFunc("POST /api/tools/{name}", func(w http.ResponseWriter, r *http.Request) {
 		var raw json.RawMessage
 		if e := decode(w, r, &raw); e != nil {
