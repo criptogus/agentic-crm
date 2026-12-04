@@ -284,7 +284,15 @@ func fileExists(p string) bool { _, e := os.Stat(p); return e == nil }
 
 // rotate keeps the newest backup of each of the last N days, weeks and months.
 func rotate(b *BackupPolicy, s *Store) error {
-	list, e := s.recordedBackups(b.Dir)
+	tx, e := s.DB.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if _, e = tx.Exec("UPDATE backups SET rotated=rotated WHERE 0"); e != nil {
+		return e
+	}
+	list, e := recordedBackups(tx, b.Dir)
 	if e != nil {
 		return e
 	}
@@ -320,12 +328,12 @@ func rotate(b *BackupPolicy, s *Store) error {
 			if e := os.Remove(filepath.Join(b.Dir, m.File+".json")); e != nil && !errors.Is(e, fs.ErrNotExist) {
 				return e
 			}
-			if _, e := s.DB.Exec("UPDATE backups SET rotated=1 WHERE file=?", m.File); e != nil {
+			if _, e := tx.Exec("UPDATE backups SET rotated=1 WHERE file=?", m.File); e != nil {
 				return e
 			}
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 func ListBackups(dir string) ([]Manifest, error) {

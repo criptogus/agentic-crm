@@ -226,3 +226,5 @@
   publication on full source verification and packaged Linux E2E.
 - Add `scripts/verify_release.py --version v0.19.0` for checksum-verified public
   installation and the existing binary-only E2E suite, without invoking Go.
+- Serialize backup inspection and retention across processes to prevent concurrent
+  rotation from removing an archive during verification; cover eight concurrent backups.

@@ -72,7 +72,25 @@ func publishManifest(path string, raw []byte) error {
 
 // Only files tied to this workspace's ledger may influence retention or scheduling.
 // Foreign, stale or forged sidecars never authorize deletion or defer a backup.
+// Serialize manifest inspection with retention across processes. A reader must
+// not validate a ledger row and then lose its archive to another rotator.
 func (s *Store) recordedBackups(dir string) ([]Manifest, error) {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec("UPDATE backups SET rotated=rotated WHERE 0"); err != nil {
+		return nil, err
+	}
+	list, err := recordedBackups(tx, dir)
+	if err != nil {
+		return nil, err
+	}
+	return list, tx.Commit()
+}
+
+func recordedBackups(q snapshotQuery, dir string) ([]Manifest, error) {
 	list, e := ListBackups(dir)
 	if e != nil {
 		return nil, e
@@ -80,7 +98,7 @@ func (s *Store) recordedBackups(dir string) ([]Manifest, error) {
 	out := []Manifest{}
 	for _, m := range list {
 		var count int
-		e = s.DB.QueryRow("SELECT count(*) FROM backups WHERE file=? AND created=? AND bytes=? AND sha256=? AND rotated=0", m.File, m.Created, m.Bytes, m.SHA256).Scan(&count)
+		e = q.QueryRow("SELECT count(*) FROM backups WHERE file=? AND created=? AND bytes=? AND sha256=? AND rotated=0", m.File, m.Created, m.Bytes, m.SHA256).Scan(&count)
 		if e != nil {
 			return nil, e
 		}

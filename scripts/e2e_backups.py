@@ -118,9 +118,9 @@ with tempfile.TemporaryDirectory(prefix='crm-backups-e2e-') as tmp:
         server.terminate()
         server.wait(timeout=5)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        manifests = list(pool.map(lambda _: cli('crm_backups', {'op': 'run'}), range(2)))
-    assert len({m['file'] for m in manifests}) == 2, manifests
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        manifests = list(pool.map(lambda _: cli('crm_backups', {'op': 'run'}), range(8)))
+    assert len({m['file'] for m in manifests}) == 8, manifests
     checks.append('simultaneous backup invocations produce distinct names')
 
     latest = cli('crm_backups', {'op': 'run'})
