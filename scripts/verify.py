@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
  if a.binary and (not pathlib.Path(binary).is_file() or not os.access(binary,os.X_OK)):
   p.error('--binary must name an existing executable')
  if a.binary or build.returncode==0:
+  run('coverage-isolation-e2e',[sys.executable,'scripts/e2e_coverage.py',binary])
   run('agent-operations-e2e',[sys.executable,'scripts/e2e_agent_ops.py',binary])
   run('complete-agent-profile-e2e',[sys.executable,'scripts/e2e_agent_profile.py',binary])
   run('second-brain-mapping',[binary,'doctor','--config','examples/second-brain/config.json'])

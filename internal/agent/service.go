@@ -52,7 +52,7 @@ type PageResult struct {
 
 type StatusInput struct {
 	ResponseOptions
-	Section string `json:"section,omitempty" jsonschema:"Optional filter: session (default), all, capabilities, whoami, readiness, schema, rules, roles or directory"`
+	Section string `json:"section,omitempty" jsonschema:"Optional filter: session (default), all, capabilities, whoami, readiness, coverage, schema, rules, roles or directory"`
 }
 
 type Search struct {
@@ -526,7 +526,7 @@ func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessa
 	raw = prepared
 	result := s.call(ctx, name, raw)
 	failed := s.audit(name, raw, result)
-	if result.OK && auditedReads[name] && (s.Store == nil || s.Store.DB == nil) {
+	if result.OK && (auditedReads[name] || coverageQuery(name, raw)) && (s.Store == nil || s.Store.DB == nil) {
 		failed = true // nowhere to record the read
 	}
 	if failed && result.OK && s.Brain.Access.ReadAuditRequired {
@@ -552,7 +552,7 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) bool {
 			return false
 		}
 		decision = r.Error.Code
-	} else if !auditedReads[name] {
+	} else if !auditedReads[name] && !coverageQuery(name, raw) {
 		return false
 	}
 	var args map[string]any
@@ -637,9 +637,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		}
 		sec := firstNonEmpty(a.Section, "session")
 		switch sec {
-		case "all", "session", "capabilities", "whoami", "readiness", "schema", "rules", "roles", "directory":
+		case "all", "session", "capabilities", "whoami", "readiness", "coverage", "schema", "rules", "roles", "directory":
 		default:
-			return invalid(errors.New("section must be session, all, capabilities, whoami, readiness, schema, rules, roles or directory"))
+			return invalid(errors.New("section must be session, all, capabilities, whoami, readiness, coverage, schema, rules, roles or directory"))
 		}
 		if sec != "capabilities" {
 			if denied := s.authorize("health:read"); denied != nil {
@@ -700,6 +700,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		case "session":
 			data = map[string]any{"contract": "agentic-crm/v2", "whoami": whoami,
 				"tools": s.enabledTools(), "approval_policy": caps["approval_policy"],
+				"coverage_notice": map[string]any{"verification": "not_checked", "details": "crm_status section=coverage", "rule": "After install/import, request caller-scoped coverage and owner reconciliation; session discovery does not verify migration."},
 				"communication": map[string]any{"default_max_bytes": DefaultResponseBytes, "max_bytes": 262144, "page_limit": 5,
 					"start": "Read session once; fetch schema or capabilities only for a concrete task.",
 					"work":  "Use IDs and filters; get one context; mutate with a stable key; inspect the receipt.",
@@ -709,6 +710,8 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			data = caps
 		case "whoami":
 			data = whoami
+		case "coverage":
+			return s.coverage()
 		case "readiness":
 			data = s.Readiness()
 		case "schema":

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -156,6 +157,24 @@ func run() error {
 			if ids, err := crm.AssignIDs(c, false, false); err == nil {
 				report["identity"] = map[string]any{"notes": ids.Notes, "without_id": ids.WithoutID, "duplicate_ids": ids.DuplicateIDs, "identity_sources": v.IdentitySources, "fix": "crm assign-ids --workspace DIR [--apply]"}
 			}
+			var covStore *crm.Store
+			if dbPath := filepath.Join(*dir, "crm.db"); fileExists(dbPath) {
+				if st, err := crm.Open(dbPath); err == nil {
+					covStore = st
+					defer st.DB.Close()
+				}
+			}
+			var withConf []string
+			if policy != nil {
+				withConf = []string{}
+				for _, p := range policy.Principals {
+					if p.Scopes["brain:read_confidential"] == "allow" {
+						withConf = append(withConf, p.ID)
+					}
+				}
+			}
+			sort.Strings(withConf)
+			report["coverage"] = crm.BuildCoverage(c, v, covStore, nil, policy == nil, withConf)
 			report["modules"] = map[string]bool{}
 			for _, m := range crm.KnownModules {
 				report["modules"].(map[string]bool)[m] = c.ModuleOn(m)

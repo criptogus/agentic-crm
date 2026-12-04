@@ -63,11 +63,30 @@ type Entity struct {
 }
 
 type Scan struct {
-	Entities        []Entity       `json:"entities"`
-	Issues          []string       `json:"issues"`
-	ReadOnly        bool           `json:"read_only"`
-	Mode            string         `json:"mode"`
-	IdentitySources map[string]int `json:"identity_sources"`
+	Entities        []Entity         `json:"entities"`
+	Issues          []string         `json:"issues"`
+	ReadOnly        bool             `json:"read_only"`
+	Mode            string           `json:"mode"`
+	IdentitySources map[string]int   `json:"identity_sources"`
+	Coverage        []FolderCoverage `json:"coverage" jsonschema:"Per mapped folder: how many notes exist and why some were not loaded"`
+}
+
+// FolderCoverage explains, per mapped folder, what the CRM loaded and what it
+// left out. It answers "does the CRM see all of my old data?" without asking.
+type FolderCoverage struct {
+	Folder        string `json:"folder"`
+	Kind          string `json:"kind"`
+	Notes         int    `json:"markdown_notes"`
+	Loaded        int    `json:"loaded"`
+	Confidential  int    `json:"loaded_confidential" jsonschema:"Loaded, but visible only to agents with brain:read_confidential"`
+	NoFrontmatter int    `json:"skipped_no_frontmatter"`
+	OtherType     int    `json:"skipped_other_type" jsonschema:"Frontmatter type is not this kind (e.g. a meeting note inside the people folder)"`
+	NoName        int    `json:"skipped_no_name"`
+	Blocked       int    `json:"skipped_blocked" jsonschema:"confidentiality restricted/secret: never shown to agents"`
+	HiddenStatus  int    `json:"skipped_hidden_status"`
+	Duplicates    int    `json:"skipped_duplicate_id"`
+	Unreadable    int    `json:"skipped_unreadable"`
+	Missing       bool   `json:"folder_missing,omitempty"`
 }
 
 type SaveEntityInput struct {
@@ -393,11 +412,17 @@ func ScanBrain(c Config) (Scan, error) {
 	defer root.Close()
 	seen := map[string]int{}
 	duplicates := map[string]bool{}
+	cov := []*FolderCoverage{}
+	folderOf := map[string]*FolderCoverage{}
 	for _, m := range c.effectiveMappings() {
+		fc := &FolderCoverage{Folder: m.Folder, Kind: m.Kind}
+		cov = append(cov, fc)
+		out.Coverage = append(out.Coverage, FolderCoverage{})
 		if _, statErr := root.Stat(m.Folder); statErr != nil {
 			if c.Mode == "native" && m.Kind == "playbook" && errors.Is(statErr, fs.ErrNotExist) {
 				continue
 			}
+			fc.Missing = true
 		}
 		e = fs.WalkDir(root.FS(), m.Folder, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -416,30 +441,37 @@ func ScanBrain(c Config) (Scan, error) {
 			if !strings.HasSuffix(strings.ToLower(p), ".md") {
 				return nil
 			}
+			fc.Notes++
 			info, err := d.Info()
 			if err != nil || info.Size() > 1024*1024 {
 				out.Issues = append(out.Issues, p+": unreadable or larger than 1 MiB")
+				fc.Unreadable++
 				return nil
 			}
 			parsed := readCachedNote(root, c.Root, p, info)
 			if parsed.issue != "" {
 				out.Issues = append(out.Issues, parsed.issue)
+				fc.Unreadable++
 				return nil
 			}
 			if parsed.skip {
+				fc.NoFrontmatter++
 				return nil
 			}
 			meta := parsed.meta
 			if status, _ := meta["status"].(string); c.Access.hidden(status) {
+				fc.HiddenStatus++
 				return nil
 			}
 			if class, _ := meta["confidentiality"].(string); c.Access.blocked(class) {
+				fc.Blocked++
 				return nil
 			}
 			typ, _ := meta["type"].(string)
 			typ = strings.Trim(strings.TrimSpace(typ), `"'`)
 			validType := typ == m.Kind || (m.Kind == "organization" && typ == "company") || (m.Kind == "playbook" && (typ == "guardrails" || typ == "voice"))
 			if (typ != "" || c.RequireType) && !validType {
+				fc.OtherType++
 				return nil
 			}
 			name, _ := meta[m.NameField].(string)
@@ -450,6 +482,7 @@ func ScanBrain(c Config) (Scan, error) {
 				name, _ = meta["title"].(string)
 			}
 			if strings.TrimSpace(name) == "" {
+				fc.NoName++
 				return nil
 			}
 			id, source := noteIdentity(c, m, meta, p)
@@ -460,9 +493,11 @@ func ScanBrain(c Config) (Scan, error) {
 					duplicates[id] = true
 				}
 				out.Issues = append(out.Issues, p+": duplicate source ID")
+				fc.Duplicates++
 				return nil
 			}
 			seen[id] = len(out.Entities)
+			folderOf[id] = fc
 			out.Entities = append(out.Entities, Entity{id, m.Kind, name, p, parsed.revision, parsed.body, meta})
 			return nil
 		})
@@ -472,13 +507,27 @@ func ScanBrain(c Config) (Scan, error) {
 	}
 	keptUnique := out.Entities[:0]
 	for _, entity := range out.Entities {
+		fc := folderOf[entity.ID]
 		if !duplicates[entity.ID] {
 			keptUnique = append(keptUnique, entity)
+			if fc != nil {
+				fc.Loaded++
+				if c.Access.Confidential(entity.Metadata) {
+					fc.Confidential++
+				}
+			}
+		} else if fc != nil {
+			fc.Duplicates++
 		}
+	}
+	for i := range cov {
+		out.Coverage[i] = *cov[i]
 	}
 	out.Entities = keptUnique
 	sort.Slice(out.Entities, func(i, j int) bool { return out.Entities[i].Name < out.Entities[j].Name })
 	if c.View != nil {
+		// Global ingestion diagnostics belong only to the owner view.
+		out.Coverage = nil
 		kept := out.Entities[:0]
 		for _, x := range out.Entities {
 			if v, ok := c.View(x); ok {

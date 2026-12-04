@@ -4,6 +4,12 @@ Alpha 0.12 lets a company try the CRM without migrating anything: connect or imp
 what exists, run in shadow, measure divergence, then decide. Every command here is an
 owner command run as the OS owner; agents cannot run them.
 
+> **Nothing is migrated by itself.** The CRM reads a second brain in place, only from the
+> mapped folders, and hides confidential notes from agents without
+> `brain:read_confidential`. Deals require explicit import; previous pipeline history is not reconstructed automatically.
+> Run the owner CLI `crm doctor` and read its `coverage` object.
+> Agent `crm_status section=coverage` reports expose only caller-visible counts.
+
 ## 1. Import with a suggested schema
 
 ```sh
@@ -119,3 +125,15 @@ acceptance. The optional `scripts/agent_ops.py` coordinates leases and dependenc
 without model calls. Its template is disabled by default; CRM setup and its worker
 do not activate source imports or host crons. Live activation remains pending until
 a real trigger and pilot journey are verified.
+
+## Migration coverage verification
+
+After installation or import, request `crm_status` with `section=coverage`.
+Agent reports require brain/opportunity read scopes and count only caller-visible
+records; they do not reveal hidden folders, global totals or other agents grants.
+The owner runs `crm doctor --workspace DIR` for mapped-folder diagnostics and
+compares them with an explicit source inventory. Unmapped sources and prior CRM
+history cannot be inferred from record counts. Never claim a complete migration
+without that reconciliation and acceptance of intentional exclusions. Session
+discovery provides a static reminder and does not scan the brain for coverage.
+Do not change external notes, broaden scopes or import data without source authority.

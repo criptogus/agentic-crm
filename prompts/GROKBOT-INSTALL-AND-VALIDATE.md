@@ -94,3 +94,15 @@ Update only under the deployment's update policy, with backup, checksum and
 post-update validation; refresh skills from the matching tag. Record the real
 host job ID and next execution, or explicitly report this recommendation as pending.
 Do not add per-agent duplicate checks or treat this documentation as an active cron.
+
+## Migration coverage verification
+
+After installation or import, request `crm_status` with `section=coverage`.
+Agent reports require brain/opportunity read scopes and count only caller-visible
+records; they do not reveal hidden folders, global totals or other agents grants.
+The owner runs `crm doctor --workspace DIR` for mapped-folder diagnostics and
+compares them with an explicit source inventory. Unmapped sources and prior CRM
+history cannot be inferred from record counts. Never claim a complete migration
+without that reconciliation and acceptance of intentional exclusions. Session
+discovery provides a static reminder and does not scan the brain for coverage.
+Do not change external notes, broaden scopes or import data without source authority.

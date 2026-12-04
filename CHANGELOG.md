@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add owner-only mapped-folder coverage diagnostics and on-demand caller-scoped agent coverage. Preserve hidden data boundaries and keep session discovery free of coverage scans; migration verification remains unknown until owner source reconciliation.
+
 - Default opportunity lists to compact summaries, retaining explicit full-record reads and priority recommendations.
 - Document one-command Claude Code/Codex registration and Claude Desktop setup with client validation limits.
 
