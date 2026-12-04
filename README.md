@@ -192,6 +192,7 @@ Setup already starts the worker; do not launch a second copy. If you used
 |---|---|
 | GrokBot | Primary integration: [GROKBOT.md](GROKBOT.md) · [operating skill](skills/grokbot/SKILL.md) |
 | Claude Code | Project `.mcp.json` or `claude mcp add` · [adapter](adapters/README.md#claude-code) |
+| Hermes Agent | [Portable MCP plugin and installer](adapters/hermes/README.md) · [registration plan](docs/MCP-REGISTRATION-PLAN.md) |
 | Codex | `~/.codex/config.toml` · [adapter](adapters/README.md#codex) |
 | Any other MCP client | Isolated mode with a token file · [adapter](adapters/README.md#isolated-mode-any-runtime) |
 

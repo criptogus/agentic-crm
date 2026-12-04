@@ -36,6 +36,16 @@ command = "/absolute/path/to/crm/bin/crm"
 args = ["mcp", "--workspace", "/absolute/path/to/crm", "--token-file", "/absolute/path/to/crm/tokens/AGENT.token"]
 ```
 
+## Hermes Agent (Nous Research)
+
+Use the [portable MCP plugin and installer](hermes/README.md). It includes the
+CRM operating skill and validates the agent identity before starting MCP.
+
+## Registration roadmap
+
+See the [MCP registration plan](../docs/MCP-REGISTRATION-PLAN.md) for the current
+client matrix, safe configuration rules and live-client acceptance criteria.
+
 ## Isolated mode (any runtime)
 
 Run `crm serve` as its own OS user and give agents only a token file. Replace the

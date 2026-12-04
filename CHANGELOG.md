@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a portable Hermes Agent plugin (scoped MCP server and operating skill), identity-checked installer, real-binary adapter E2E coverage and a four-runtime MCP registration plan.
+
 - Add per-agent brain exclusions by folder, entity ID, and frontmatter value.
 - Add optional fail-closed read auditing and expose audit write failures in readiness.
 - Derive stable external note identities from configured frontmatter fields without writing to the source; isolate duplicate identities and report identity sources in doctor.

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agentic-crm",
+  "version": "0.1.0",
+  "description": "Operate Agentic CRM through scoped MCP tools with focused reads, evidence and owner-controlled approvals.",
+  "author": {"name": "Zero Agency", "url": "https://zeroagency.ai"},
+  "homepage": "https://zeroagency.ai/products/agentic-crm",
+  "repository": "https://github.com/criptogus/agentic-crm",
+  "license": "Apache-2.0",
+  "keywords": ["crm", "mcp", "sales", "token-efficiency"]
+}
