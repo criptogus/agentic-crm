@@ -18,6 +18,8 @@ var assets embed.FS
 
 type principalKey struct{}
 
+var consoleAssets = map[string]bool{"/": true, "/index.html": true, "/app.js": true, "/style.css": true}
+
 func Handler(s *crm.Store, c crm.Config) http.Handler { return HandlerWithPolicy(s, c, nil) }
 
 func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Handler {
@@ -134,6 +136,12 @@ func HandlerWithPolicy(s *crm.Store, c crm.Config, policy *agent.Policy) http.Ha
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		if policy != nil {
+			// The owner console's static files carry no data; every data call goes
+			// through the scoped tools with the owner's bearer token.
+			if r.Method == "GET" && consoleAssets[r.URL.Path] {
+				mux.ServeHTTP(w, r)
+				return
+			}
 			if r.Method != "POST" || !strings.HasPrefix(r.URL.Path, "/api/tools/") {
 				http.Error(w, "policy mode exposes scoped tools only", 403)
 				return

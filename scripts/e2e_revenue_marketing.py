@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     config_path = ws / 'config.json'
     config = json.loads(config_path.read_text())
     config.setdefault('execution', {})['auto_approve'] = ['*']
+    config['modules'] = {'learning': True, 'revenue': True, 'marketing': True}
     config['execution']['require_separate_approver'] = True
     config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD', 'recurring': True, 'interval': 'month'}]
     config_path.write_text(json.dumps(config))

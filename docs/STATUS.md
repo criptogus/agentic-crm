@@ -1,4 +1,4 @@
-# Status — alpha 0.16
+# Status — alpha 0.17
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -7,19 +7,20 @@ what is planned is in the [PRD](PRD.md).
 
 | Area | Capability | Guide |
 |---|---|---|
-| Agent surface | 20 MCP tools + 3 resources, JSON CLI, loopback HTTP; idempotent writes with keys | [REFERENCE](REFERENCE.md) |
+| Agent surface | 20 MCP tools (17 with default modules) + 3 resources, JSON CLI, loopback HTTP; idempotent writes with keys | [REFERENCE](REFERENCE.md) |
 | Knowledge | Native Markdown brain or read-only external brain; stable IDs; cached scans | [ADOPTION](ADOPTION.md) |
 | Pipeline | Owner-defined pipelines, open/won/lost stages, typed custom fields, post-sale pipelines, date alerts | [SCHEMA-AND-REALTIME](SCHEMA-AND-REALTIME.md) |
-| Follow-through | Sources, exact-quote commitments, planned and scheduled actions, payload-bound approval (in chat, separate approver or external authority), single dispatch, receipts, fulfillment report | [FOLLOW-THROUGH](FOLLOW-THROUGH.md) |
+| Follow-through | Sources, exact-quote commitments, planned and scheduled actions, payload-bound approval, single dispatch, receipts, fulfillment report | [FOLLOW-THROUGH](FOLLOW-THROUGH.md) |
+| Approval modes | `approval` (default: the owner approves each message with a key no agent holds, in the owner console) or `autonomous` (agents send within contact rules, `always_ask` channels excepted); legacy chat approval as opt-in | [APPROVAL-MODES](APPROVAL-MODES.md) |
 | Multi-agent | Roles, owners, handoffs, person/team/own visibility, scoreboards, event wake-ups | [PEOPLE-AND-TEAMS](PEOPLE-AND-TEAMS.md) |
 | Privacy | Access levels, confidential scope, per-agent brain projections, read audit, LGPD export/erase, isolated mode | [PRIVACY-AND-ISOLATION](PRIVACY-AND-ISOLATION.md) |
-| Adoption | Import with suggested schema, shadow divergence report, coexistence shim, release binaries | [ADOPTION](ADOPTION.md) |
+| Adoption | Checksum-verified installer for released binaries, import with suggested schema, shadow divergence report, coexistence shim | [ADOPTION](ADOPTION.md) |
 | Outbound | Contact hours, caps, spacing, opt-outs, human takeover, list checks | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
-| Learning | Message performance, A/B tests, ICP and fit, win likelihood per open deal, conversation reviews, benchmark, coaching, weekly report | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
-| Customers | Product catalog, next best offer from co-purchases, NPS surveys due, answers, detractor takeover, NPS reports | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
-| Revenue | Line items with catalog prices and discounts, MRR, versioned quotes with discount approval and acceptance receipts, weighted forecast with commit/best case, quotas, coverage, risks, weekly snapshots and accuracy | [REVENUE-AND-MARKETING](REVENUE-AND-MARKETING.md) |
-| Marketing | Lead capture with consent, touches from analytics and ad platforms stitched to the person, channel classification, first/last/linear attribution with spend and ROAS, engagement and MQLs, segments, journeys | [REVENUE-AND-MARKETING](REVENUE-AND-MARKETING.md) |
-| Operations | Encrypted rotated backups, verify/restore, doctor, modules, pt-BR recovery guidance | [BACKUPS](BACKUPS.md) |
+| Learning (module off by default) | Message performance, A/B tests, ICP and fit, win likelihood per open deal, conversation reviews, benchmark, coaching, weekly report | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
+| Customers (learning module) | Product catalog, next best offer from co-purchases, NPS surveys due, answers, detractor takeover, NPS reports | [OUTBOUND-AND-LEARNING](OUTBOUND-AND-LEARNING.md) |
+| Revenue (module off by default) | Line items with catalog prices and discounts, MRR, versioned quotes with discount approval and acceptance receipts, weighted forecast with commit/best case, quotas, coverage, risks, weekly snapshots and accuracy | [REVENUE-AND-MARKETING](REVENUE-AND-MARKETING.md) |
+| Marketing (module off by default) | Lead capture with consent, touches from analytics and ad platforms stitched to the person, channel classification, first/last/linear attribution with spend and ROAS, engagement and MQLs, segments, journeys | [REVENUE-AND-MARKETING](REVENUE-AND-MARKETING.md) |
+| Operations | Encrypted rotated backups, verify/restore, doctor, modules, pt-BR recovery guidance and owner console | [BACKUPS](BACKUPS.md) |
 
 ## Measured performance
 
@@ -40,7 +41,10 @@ Figures depend on hardware and fixture contents. Rerun on the deployment host.
 - One workspace per company. Visibility and projections are organizational
   boundaries for authenticated agents, not encryption; use isolated mode to keep
   agents away from the files.
-- Not a hosted multi-tenant service; plain HTTP only on loopback.
+- Not a hosted multi-tenant service; plain HTTP only on loopback. The owner console
+  is reachable from the same machine, or through a trusted tunnel.
+- The owner approval key is a file on the host: approvals are only as separate from
+  the agents as their access to that file. Use isolated mode for a hard guarantee.
 - Learning findings are associations within your own data and need minimum samples.
 - Win scores are heuristic estimates, not calibrated forecasts. No account hierarchy
   or record-merge workflow yet.

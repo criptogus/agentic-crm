@@ -58,8 +58,8 @@ The desktop app uploads by itself. Your job is to confirm it did:
    which are not SHA-256: compare size only, or download the file and hash it yourself
    if the owner asked for full verification. Google Drive can return `sha256Checksum`
    for binary files when you request that field.
-4. Call `crm_execute_command` `record_backup_upload` with
-   `{file, destination, remote_ref, remote_bytes, remote_sha256?}` and a stable key
+4. Call `crm_backups` (`op: "record_upload"`) with `upload:
+   {file, destination, remote_ref, remote_bytes, remote_sha256?}` and a stable key
    such as `upload:<file>:<destination>`.
 5. On `size mismatch` or `checksum mismatch`, delete only the bad remote copy you just
    created, upload again once, and report if it fails twice.

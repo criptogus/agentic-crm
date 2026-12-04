@@ -69,9 +69,10 @@ both are stored on the action. The reference is an identifier, never a secret.
 
 ## 6. Smaller surface
 
-- `modules` in `config.json` turns off optional tool groups (`intelligence`,
-  `outbound`, `tasks`, `backups`, `reports`); disabled tools are not even listed to
-  agents. Everything is on by default.
+- `modules` in `config.json` turns optional tool groups on or off; disabled tools are
+  not even listed to agents. `intelligence`, `outbound`, `tasks`, `backups` and
+  `reports` are on by default; `learning`, `revenue` and `marketing` are off until you
+  set them to `true`, because they need data a new workspace does not have yet.
 - `crm_search` takes `fields` to return only the metadata needed, saving tokens.
 - `crm doctor` works with a policy too and reports notes without IDs, duplicate IDs,
   modules and opportunity owners missing from the policy.
@@ -79,7 +80,16 @@ both are stored on the action. The reference is an identifier, never a secret.
 ## 7. Install without Go
 
 Tagged releases publish binaries for Linux, macOS (Intel, Apple silicon) and Windows
-with a `SHA256SUMS` file. Download, verify, then `crm setup`.
+with a `SHA256SUMS` file. `scripts/install.sh` picks the right one, verifies the
+checksum (a mismatch installs nothing) and runs `crm setup` with your flags:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/main/scripts/install.sh \
+  | sh -s -- --workspace ~/crm --mode approval
+```
+
+Pin a version with `CRM_VERSION=v0.17.0`; set `CRM_INSTALL_ONLY=1` to download only.
+On Windows, download the `.zip` from Releases and run `crm setup`.
 
 Import identity defaults to the canonical source path. Set `source.namespace` to a
 stable owner-chosen name before moving an import source. Existing unnamespaced

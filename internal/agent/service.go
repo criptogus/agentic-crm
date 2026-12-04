@@ -427,9 +427,9 @@ func mapStorageError(e error) *Failure {
 	case errors.Is(e, crm.ErrOwnership):
 		return &Failure{Code: "forbidden", Message: e.Error(), Recovery: "Ask the owner to hand off the opportunity or use opportunities:manage."}
 	case errors.Is(e, crm.ErrApproval):
-		return &Failure{Code: "approval_required", Message: e.Error(), Recovery: "Ask the human directly in GrokBot showing the exact message, then record their answer via crm_actions op=approve with payload_hash and a confirmation note."}
+		return &Failure{Code: "approval_required", Message: e.Error(), Recovery: "Wait for the owner to approve this exact message (payload_hash) in the owner console. Only when crm_status approval_policy.allow_chat_approval is true may you show the human the exact message and record their answer via crm_actions op=approve with a confirmation note."}
 	case errors.Is(e, crm.ErrSelfGrant):
-		return &Failure{Code: "forbidden", Message: e.Error(), Recovery: "This workspace requires a separate approver identity (require_separate_approver=true)."}
+		return &Failure{Code: "forbidden", Message: e.Error(), Recovery: "Leave the action awaiting approval and tell the owner to approve the exact text in the owner console (crm serve) or the CLI, then dispatch."}
 	case errors.Is(e, crm.ErrDispatched):
 		return &Failure{Code: "already_dispatched", Message: e.Error(), Recovery: "Check the provider for the message. Record delivered with its receipt or failed; never send again while the outcome is unknown."}
 	case errors.Is(e, crm.ErrConflict):
@@ -609,25 +609,31 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			role = s.Principal.Role
 		}
 		whoami := map[string]any{"actor": s.actor(), "role": role, "scopes": s.scopes(), "person": personOf(s.Principal), "team": teamOf(s.Principal), "visibility": visibilityOf(s.Principal)}
-		approvalMode := "grokbot_human_in_the_loop"
-		if s.Brain.Execution.RequireSeparateApprover {
-			approvalMode = "separate_approver_principal"
+		approvedBy := "owner_approver_credential"
+		if s.Brain.Execution.AllowChatApproval {
+			approvedBy = "agent_relays_human_yes_from_chat"
+		}
+		if s.Principal == nil {
+			approvedBy = "local_os_owner"
 		}
 		caps := map[string]any{
 			"contract":                     "agentic-crm/v2",
 			"process_audit_write_failures": auditFailures.Load(),
 			"language":                     "en",
+			"owner_language":               firstNonEmpty(s.Brain.Language, "en"),
 			"primary_client":               "ai_agent",
 			"tools":                        s.enabledTools(),
 			"brain_mode":                   s.Brain.Mode,
 			"native_writes":                s.Brain.Mode == "native",
 			"external_writes":              false,
 			"outbound_execution":           false,
-			"delivery_gate":                "host agent plans via crm_actions, asks the human in GrokBot when approval is needed, calls dispatch once and records the receipt",
+			"delivery_gate":                "host agent plans via crm_actions; when needs_approval is true it waits for the owner's approval, then calls dispatch once and records the receipt",
 			"approval_policy": map[string]any{
-				"mode":                       approvalMode,
+				"mode":                       s.Brain.ExecutionMode(),
+				"approved_by":                approvedBy,
 				"auto_approve_channels":      s.Brain.Execution.AutoApprove,
-				"default":                    "require_approval",
+				"always_ask_channels":        s.Brain.Execution.AlwaysAsk,
+				"allow_chat_approval":        s.Brain.Execution.AllowChatApproval,
 				"binding":                    "payload_hash",
 				"require_separate_approver":  s.Brain.Execution.RequireSeparateApprover,
 				"require_external_authority": s.Brain.Execution.RequireExternalAuthority,
@@ -1063,6 +1069,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		case "approve":
 			if a.Approve == nil {
 				return invalid(errors.New("approve payload required"))
+			}
+			if s.Principal != nil && !s.Brain.Execution.AllowChatApproval && s.Principal.Role != "approver" {
+				return failure("forbidden", "approvals in this workspace come only from the owner's approver credential; an agent cannot record a human's yes", "Leave the action awaiting approval and tell the owner to approve the exact text in the owner console (crm serve) or the CLI, then dispatch.")
 			}
 			res, fail := s.executeCommand(crm.Command{Key: a.Key, Operation: "grant_approval", Grant: a.Approve})
 			if fail != nil {

@@ -63,17 +63,23 @@ func validateAccess(a AccessPolicy) error {
 
 var KnownModules = []string{"intelligence", "outbound", "tasks", "backups", "reports", "learning", "revenue", "marketing"}
 
-// ModuleOn reports whether an optional module is enabled (default on).
+// DefaultOffModules are advanced modules a new workspace does not need on day
+// one: they need data a new customer does not have yet. Enable them in
+// config.json modules (for example "revenue": true).
+var DefaultOffModules = []string{"learning", "revenue", "marketing"}
+
+// ModuleOn reports whether an optional module is enabled. Core modules are on
+// unless set false; DefaultOffModules are off unless set true.
 func (c Config) ModuleOn(name string) bool {
 	if v, ok := c.Modules[name]; ok {
 		return v
 	}
-	return true
+	return !has(DefaultOffModules, name)
 }
 func validateModules(m map[string]bool) error {
 	for k := range m {
 		if !has(KnownModules, k) {
-			return errors.New("unknown module " + k + "; known: intelligence, outbound, tasks, backups, reports, learning")
+			return errors.New("unknown module " + k + "; known: " + strings.Join(KnownModules, ", "))
 		}
 	}
 	return nil

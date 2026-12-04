@@ -1,6 +1,6 @@
 ---
 name: grokbot-crm
-description: Operate Agentic CRM headlessly using the capability-discovered MCP contract, event-driven wake-ups, direct human approval in GrokBot and verified receipts.
+description: Operate Agentic CRM headlessly using the capability-discovered MCP contract, event-driven wake-ups, owner approval (or autonomous mode) and verified receipts.
 ---
 # GrokBot CRM operating contract
 
@@ -46,12 +46,15 @@ for every new intent.
    (`email`, `whatsapp`, `x`, `telegram`, `slack`, `discord`, `linkedin`, `sms`,
    `call`, `meeting`, `other`). Set `scheduled_for` (and optional `task`) to defer
    activation until due.
-4. **Ask the human directly when required**: If the action state is
-   `awaiting_approval`, show the human the channel, recipient, subject and exact body
-   in GrokBot chat and wait for their explicit answer. Never approve on your own.
-   Once the human answers, call `crm_actions` (`op: "approve"`) with the exact
-   `payload_hash`, `decision` (`approve` or `reject`), and `note` summarizing the
-   human's confirmation.
+4. **Respect the approval mode**: read `crm_status` `approval_policy`.
+   - `mode: "autonomous"` and `needs_approval: false`: go straight to dispatch.
+   - State `awaiting_approval`: do not approve it yourself. Tell the owner in chat
+     that a message is waiting in the owner console (show channel, recipient and the
+     exact body so they recognize it), then wait for a wake-up or check the action
+     again later. Never ask the owner for their approval key.
+   - Only when `allow_chat_approval` is `true` may you record the owner's answer
+     yourself with `crm_actions` (`op: "approve"`), the exact `payload_hash`,
+     `decision` and a `note` summarizing what they said.
 5. **Single dispatch & honest receipts**: Call `crm_actions` (`op: "dispatch"`).
    Send **only** when `send_authorized: true`. Then call `crm_actions`
    (`op: "outcome"`) with `delivered` (and provider `receipt_ref`), `failed`, or

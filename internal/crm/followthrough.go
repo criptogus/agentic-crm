@@ -1,9 +1,9 @@
 package crm
 
 // Follow-through & unified scheduled actions: the CRM records what was promised,
-// schedules or prepares actions, gates approval (asked directly by the GrokBot
-// agent to the human, or via a separate approver when configured), enforces
-// single dispatch and records honest outcomes including "unknown".
+// schedules or prepares actions, gates approval (the owner's approver credential
+// in execution mode "approval"; no gate in mode "autonomous" except always_ask
+// channels), enforces single dispatch and records honest outcomes including "unknown".
 
 import (
 	"crypto/rand"
@@ -25,12 +25,24 @@ var (
 	ErrLease      = errors.New("lease is expired, stale or owned by another agent")
 )
 
-// ExecutionPolicy is owner-controlled configuration. Channels listed in
-// AutoApprove (or "*") skip the approval gate; everything else requires approval.
-// By default (RequireSeparateApprover=false), the GrokBot agent asks the human
-// directly in chat and records the human's decision with a confirmation note.
+// ExecutionPolicy is owner-controlled configuration.
+//
+// Mode chooses how much the agents may do on their own, like the permission
+// modes of a coding agent:
+//   - "approval" (default): every outbound action waits for a human approval,
+//     except channels listed in AutoApprove (or "*").
+//   - "autonomous": agents send on their own within the outbound guards, except
+//     channels listed in AlwaysAsk (or "*"), which still wait for a human.
+//
+// When a policy file is in use, an approval must come from a principal with the
+// approver role: the owner's own credential, used in the owner console or the
+// CLI and never handed to an agent. AllowChatApproval restores the weaker legacy
+// flow in which an agent relays the human's yes from chat with a note.
 type ExecutionPolicy struct {
+	Mode                    string   `json:"mode,omitempty" jsonschema:"approval (default) or autonomous"`
 	AutoApprove             []string `json:"auto_approve,omitempty"`
+	AlwaysAsk               []string `json:"always_ask,omitempty"`
+	AllowChatApproval       bool     `json:"allow_chat_approval,omitempty"`
 	ApprovalHours           int      `json:"approval_hours,omitempty"`
 	RequireSeparateApprover bool     `json:"require_separate_approver,omitempty"`
 	// External approval authorities (e.g. a one-time token issued by another
@@ -38,6 +50,31 @@ type ExecutionPolicy struct {
 	// approval must cite one of them and its reference.
 	ExternalAuthorities      []string `json:"external_authorities,omitempty"`
 	RequireExternalAuthority bool     `json:"require_external_authority,omitempty"`
+}
+
+// ExecutionModes lists the accepted values of execution.mode.
+var ExecutionModes = []string{"approval", "autonomous"}
+
+// ExecutionMode returns the effective mode ("approval" when unset).
+func (c Config) ExecutionMode() string {
+	if c.Execution.Mode == "" {
+		return "approval"
+	}
+	return c.Execution.Mode
+}
+
+func validateExecution(x ExecutionPolicy) error {
+	if x.Mode != "" && !has(ExecutionModes, x.Mode) {
+		return errors.New("execution.mode must be approval or autonomous")
+	}
+	for _, list := range [][]string{x.AutoApprove, x.AlwaysAsk} {
+		for _, ch := range list {
+			if ch != "*" && !Channels[ch] {
+				return errors.New("unknown channel in execution: " + ch)
+			}
+		}
+	}
+	return nil
 }
 
 var Channels = map[string]bool{
@@ -50,6 +87,14 @@ func (c Config) needsApproval(channel string) bool {
 	if c.Execution.RequireExternalAuthority {
 		return true
 	}
+	if c.ExecutionMode() == "autonomous" {
+		for _, v := range c.Execution.AlwaysAsk {
+			if v == "*" || v == channel {
+				return true
+			}
+		}
+		return false
+	}
 	for _, v := range c.Execution.AutoApprove {
 		if v == "*" || v == channel {
 			return false
@@ -57,6 +102,9 @@ func (c Config) needsApproval(channel string) bool {
 	}
 	return true
 }
+
+// NeedsApproval reports whether an outbound action on channel waits for a human.
+func (c Config) NeedsApproval(channel string) bool { return c.needsApproval(channel) }
 
 func (c Config) approvalWindow() time.Duration {
 	h := c.Execution.ApprovalHours
@@ -1095,7 +1143,7 @@ func (s *Store) FulfillmentFor(now time.Time, allow func(opportunityID string) b
 		case "unknown":
 			r.Attention = append(r.Attention, AttentionItem{"outcome_unknown", a.ID, a.Input.OpportunityID, "Delivery outcome unknown; check the provider and reconcile before any resend", ""})
 		case "awaiting_approval":
-			r.Attention = append(r.Attention, AttentionItem{"awaiting_approval", a.ID, a.Input.OpportunityID, "Ask the human in GrokBot to approve or reject " + a.Input.Channel + " to " + a.Input.Recipient, ""})
+			r.Attention = append(r.Attention, AttentionItem{"awaiting_approval", a.ID, a.Input.OpportunityID, "Owner approval pending in the owner console for " + a.Input.Channel + " to " + a.Input.Recipient, ""})
 		case "ready":
 			r.Attention = append(r.Attention, AttentionItem{"ready_to_dispatch", a.ID, a.Input.OpportunityID, "Approved/ready action waiting for dispatch on " + a.Input.Channel, ""})
 		case "dispatched":

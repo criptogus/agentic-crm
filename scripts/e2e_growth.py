@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory(prefix='crm-growth-e2e-') as tmp:
     config_path = ws / 'config.json'
     config = json.loads(config_path.read_text())
     config.setdefault('execution', {})['auto_approve'] = ['*']
+    config['modules'] = {'learning': True, 'revenue': True, 'marketing': True}
     config['products'] = [{'id': p, 'name': 'Synthetic ' + p} for p in ('a', 'b', 'c')]
     config_path.write_text(json.dumps(config))
     tokens = {name: 'synthetic-growth-' + name for name in ('north', 'south')}

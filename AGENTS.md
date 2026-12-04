@@ -12,7 +12,10 @@ change external task authority or implement silent entity merges. Never describe
 fixture tests as validation of a user's live GrokBot environment.
 
 The primary users are AI agents, not human CRM operators. English is mandatory for
-product-owned code-facing descriptions, console text, examples and documentation.
+product-owned code-facing descriptions, examples and documentation. Owner-facing
+surfaces (the owner console and agent recovery guidance) follow config.json
+`language`: English by default, pt-BR as an option; tool names and error codes stay
+English. Approval mode is the default; never let an agent role approve its own work.
 Preserve the language/content of external sources. New core flows must be possible
 through structured tools without browser interaction. The console is optional.
 Authorization is explicit policy; do not assume every operation requires a human

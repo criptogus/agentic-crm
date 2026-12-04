@@ -32,12 +32,12 @@ type Config struct {
 	Wake       *WakePolicy     `json:"wake,omitempty"`
 	Backup     *BackupPolicy   `json:"backup,omitempty"`
 	Access     AccessPolicy    `json:"access,omitempty"`
-	Modules    map[string]bool `json:"modules,omitempty" jsonschema:"Optional modules: intelligence, outbound, tasks, backups, reports; all on unless set false"`
+	Modules    map[string]bool `json:"modules,omitempty" jsonschema:"Optional modules: intelligence, outbound, tasks, backups, reports (on unless set false); learning, revenue, marketing (off unless set true)"`
 	Products   []Product       `json:"products,omitempty" jsonschema:"Product catalog used for opportunities, cross-sell and NPS"`
 	NPS        NPSPolicy       `json:"nps,omitempty"`
 	Revenue    RevenuePolicy   `json:"revenue,omitempty"`
 	Marketing  MarketingPolicy `json:"marketing,omitempty"`
-	Language   string          `json:"language,omitempty" jsonschema:"en (default) or pt-BR for agent-facing recovery guidance"`
+	Language   string          `json:"language,omitempty" jsonschema:"en (default) or pt-BR for agent-facing recovery guidance and the owner console"`
 	Contact    *ContactPolicy  `json:"contact,omitempty"`
 	Learning   LearningPolicy  `json:"learning,omitempty"`
 	// View is set per caller by the agent layer: it hides or projects entities.
@@ -246,6 +246,9 @@ func LoadConfig(path string) (Config, error) {
 		return c, e
 	}
 	if e = validateModules(c.Modules); e != nil {
+		return c, e
+	}
+	if e = validateExecution(c.Execution); e != nil {
 		return c, e
 	}
 	if e = validateProducts(c.Products); e != nil {

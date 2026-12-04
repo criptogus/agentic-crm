@@ -160,3 +160,22 @@
 - Include resolved entity identifiers and analytics identities in subject export/erase.
 - Recheck consent, suppression and action association for journeys; filter segment evidence.
 - Add real-binary revenue/marketing regression journeys across CLI, MCP and HTTP.
+
+## 0.17.0-alpha
+
+- Approval modes in `execution.mode`: `approval` (default) or `autonomous`, with
+  `auto_approve` and `always_ask` channel exceptions, like a coding agent's permission
+  modes. Invalid modes and channels are rejected at load.
+- In approval mode with a policy, only the owner's `approver` credential can approve;
+  agents (including `crm_manager`) get `forbidden`. Chat-relayed approval with a note is
+  now an explicit opt-in (`allow_chat_approval`).
+- `crm setup --mode approval|autonomous --language en|pt-BR` and an owner approval key
+  (`tokens/owner.token`) with no MCP config.
+- Owner console rebuilt on the scoped tools API: approvals with the exact text,
+  pipeline and message history; works in policy mode with the owner key; English or
+  Portuguese from `config.json` `language`.
+- `scripts/install.sh`: checksum-verified install of released binaries, then setup.
+- Modules `learning`, `revenue` and `marketing` are off by default (17 tools on a fresh
+  workspace); turn them on in `config.json` `modules`.
+- Docs: approval modes guide; stale tool names from early alphas replaced with the
+  current contract; README, GrokBot guide and install prompt use the installer.

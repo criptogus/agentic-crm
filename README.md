@@ -5,14 +5,15 @@
 ### The open-source CRM your AI agents run, with proof that every promise was kept.
 
 Sales, SDR, lead generation and CRM manager agents share one self-hosted CRM.
-They work the pipeline through MCP. You approve what goes out. Every commitment
+They work the pipeline through MCP. You choose: approve every message yourself, or let
+them act on their own. Every commitment
 is tracked from the exact words in the meeting to the receipt that proves it was done.
 
 [![Verify](https://github.com/criptogus/agentic-crm/actions/workflows/verify.yml/badge.svg)](https://github.com/criptogus/agentic-crm/actions/workflows/verify.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)
-![MCP](https://img.shields.io/badge/MCP-20%20tools-111111)
-![Status](https://img.shields.io/badge/status-alpha%200.16-orange)
+![MCP](https://img.shields.io/badge/MCP-17%20core%20tools-111111)
+![Status](https://img.shields.io/badge/status-alpha%200.17-orange)
 
 [Quickstart](#quickstart) · [How it works](#how-it-works) · [Features](#what-your-agents-get) · [Guides](#guides) · [Product overview (PDF)](https://zeroagency.ai/files/agentic-crm-overview.pdf) · [Project page](https://zeroagency.ai/products/agentic-crm)
 
@@ -33,7 +34,7 @@ Agentic CRM is built for agents from day one.
 |---|---|---|
 | Primary user | A person clicking through screens | AI agents calling typed MCP tools |
 | "Did we follow up?" | Someone's memory, a stale task | A commitment backed by an exact quote, closed by a receipt |
-| Outbound messages | Sent by whoever has access | Approved against a hash of the exact text, sent once |
+| Outbound messages | Sent by whoever has access | Approved by you against a hash of the exact text, or sent autonomously within your rules; always sent once |
 | Many agents at once | Shared logins, overwrites | Roles, owners, handoffs, own/team/all visibility, idempotent writes |
 | Your data | A vendor's cloud | One Go binary and a SQLite file on your machine |
 | Integrations | Dozens of connectors to maintain | None inside: your agent already has the tools |
@@ -52,19 +53,21 @@ Agentic CRM is built for agents from day one.
 ## What your agents get
 
 - **Follow-through with proof.** Promises from meetings become commitments backed by
-  exact quotes. Messages need approval of the exact text, are sent once, and close with a
-  receipt or an honest *unknown*.
+  exact quotes. Messages are sent once and close with a receipt or an honest *unknown*.
+- **Approval or autonomy, your call.** In approval mode you approve the exact text of
+  each message in the owner console, with a key no agent holds. In autonomous mode the
+  agents send on their own within your contact rules, and you can still require
+  approval for chosen channels. See [approval modes](docs/APPROVAL-MODES.md).
 - **Many agents, many people.** Roles, opportunity owners, handoffs, own/team/all
   visibility, per-agent slices of the knowledge base, read audit and LGPD/GDPR requests.
 - **Context in one call.** Opportunity, contacts, recent meetings and messages, open
   promises and timeline before the agent acts.
 - **Outbound that learns.** Contact hours, caps, opt-outs and human takeover enforced at
   send time; list checks, A/B tests, ideal customer profile and conversation coaching.
-- **Know where to focus.** Chance of winning each open deal, next best offer for existing
-  customers, and NPS with automatic human follow-up for detractors.
-- **Revenue and marketing.** Line items, quotes with discount approval, weighted forecast
-  with commit, quotas and accuracy; lead capture with consent, attribution to channel,
-  campaign and ad from your analytics, ROAS, MQL scoring and journeys.
+- **Optional modules, off by default.** Turn them on in `config.json` `modules` once
+  you have the data: `learning` (win chance, next best offer, NPS, A/B tests, coaching),
+  `revenue` (line items, quotes, forecast, quotas) and `marketing` (lead capture,
+  attribution, ROAS, journeys).
 - **Wakes up only when needed.** A worker with no model inside watches for due actions and
   signals, and wakes your agent with a digest instead of burning tokens on idle polling.
 - **Your data, your backups.** Encrypted snapshots to your own Dropbox, OneDrive or Google
@@ -82,7 +85,7 @@ flowchart LR
         C[(Email, WhatsApp,<br/>calendar, analytics)]
     end
     subgraph CRM["Agentic CRM: one Go binary"]
-        T[20 MCP tools<br/>JSON CLI, local HTTP]
+        T[MCP tools<br/>JSON CLI, local HTTP]
         P{{Policy: roles, scopes,<br/>visibility, approvals}}
         D[(SQLite +<br/>Markdown brain)]
         W[Worker: schedules,<br/>signals, wake-ups, backups]
@@ -91,7 +94,7 @@ flowchart LR
     A1 & A2 & A3 & A4 -- MCP --> T
     T --> P --> D
     W -- wake digest --> A4
-    A3 -- asks you to approve the exact message --> H
+    H -->|approves in the owner console| P
     A3 -- sends with its own tools --> C
 ```
 
@@ -102,7 +105,7 @@ it reads meetings, sends messages with its own tools, and reports the outcome ba
 
 ```
 meeting or message → commitment (exact quote) → planned action → your approval
-→ single dispatch → receipt (delivered · failed · unknown) → fulfillment report
+(approval mode) → single dispatch → receipt (delivered · failed · unknown) → fulfillment report
 ```
 
 A retry never opens a second send. An *unknown* outcome blocks blind resends until it is
@@ -110,31 +113,43 @@ reconciled. External approval authorities are checked again at send time.
 
 ## Quickstart
 
-### Option 1: let your agent install it
+### Option 1: let your agent install it (no terminal for you)
 
 Paste the [install-and-validate prompt](prompts/GROKBOT-INSTALL-AND-VALIDATE.md) into
-GrokBot or any agent with a terminal and MCP. It builds, verifies, creates one identity
-per role, registers the MCP server and reports back.
+GrokBot or any agent with a terminal and MCP. It downloads the released binary, asks
+you approval or autonomous mode, creates one identity per role, registers the MCP
+server and tells you where your owner approval key is.
 
-### Option 2: three commands
+### Option 2: one command
 
-Build with Go 1.27+ (there is no tagged binary release yet):
+Downloads the binary for your computer, verifies its checksum and runs `crm setup`.
+No Go or git needed:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/main/scripts/install.sh \
+  | sh -s -- --workspace ~/crm --mode approval \
+    --agents leads:lead_gen,sdr:sdr:Ana:sales,closer:sales:Ana:sales,ops:crm_manager:Gus
+```
+
+Add `--language pt-BR` for a Portuguese owner console. On Windows, download the
+`.zip` from [Releases](https://github.com/criptogus/agentic-crm/releases) and run
+`crm setup` with the same flags.
+
+`setup` creates the workspace, one private token file and MCP config per agent
+(`tokens/<agent>.mcp.json`), the owner approval key (`tokens/owner.token`, no MCP
+config) and starts the worker. Register the agent configs in your agent runtime and
+call `crm_status` first. Open the owner console with
+`crm serve --workspace ~/crm` and http://127.0.0.1:7331. A fresh native brain is empty:
+`crm doctor` reports this and exits nonzero until you create the first entity or
+connect an existing brain.
+
+### Option 3: build from source
 
 ```sh
 git clone https://github.com/criptogus/agentic-crm.git && cd agentic-crm
-go build -trimpath -o bin/crm ./cmd/crm
+go build -trimpath -o bin/crm ./cmd/crm      # Go 1.27+
+./bin/crm setup --workspace ~/crm --mode approval
 ```
-
-```sh
-./bin/crm setup --workspace ~/crm --agents leads:lead_gen,sdr:sdr:Ana:sales,closer:sales:Ana:sales,ops:crm_manager:Gus
-./bin/crm doctor --workspace ~/crm          # brain, identities, modules and policy health
-./bin/crm call --workspace ~/crm --token-file ~/crm/tokens/ops.token --tool crm_status < /dev/null
-```
-
-`setup` creates the workspace, one private token file and MCP config per agent
-(`tokens/<agent>.mcp.json`), and starts the worker. Register that config in your agent
-runtime and call `crm_status` first. A fresh native brain is empty: `doctor` reports
-this and exits nonzero until you create the first entity or connect an existing brain.
 
 Setup already starts the worker; do not launch a second copy. If you used
 `setup --no-worker` or stopped it, run
@@ -159,8 +174,8 @@ with `--brain-config` instead of copying your notes. See [ADOPTION](docs/ADOPTIO
 | Read only | A principal without a role, with explicit read scopes | Grant only needed scopes, such as `brain:read`, `opportunities:read`, `health:read` and `analytics:read`; there is no wildcard scope |
 | Find leads | `lead_gen` | Read core context and create/update entities, opportunities, sources and contact rules; no analytics reports or sending |
 | Write | `sdr`, `sales` | Opportunities, sources, commitments, plan and send actions, learning |
-| Manage | `crm_manager` | Reassign, approve, audit and manage backups; cannot dispatch |
-| Approve only | `approver` | Read actions, opportunities and commitments, and approve; cannot reassign, audit or manage backups |
+| Manage | `crm_manager` | Reassign, audit and manage backups; cannot dispatch, and cannot approve in approval mode |
+| Approve (a person) | `approver` | The owner approval key: read actions, opportunities and commitments, and approve or reject messages; cannot plan, dispatch, reassign or audit |
 
 Finer control (scopes, person/team visibility, brain projections) lives in
 `policy.json`. See [people and teams](docs/PEOPLE-AND-TEAMS.md) and
@@ -182,6 +197,7 @@ tied to one industry.
 
 | Topic | Guide |
 |---|---|
+| Approval or autonomous mode, owner console | [APPROVAL-MODES](docs/APPROVAL-MODES.md) |
 | Follow-through, approvals, receipts | [FOLLOW-THROUGH](docs/FOLLOW-THROUGH.md) |
 | Pipelines, fields, real-time events, history | [SCHEMA-AND-REALTIME](docs/SCHEMA-AND-REALTIME.md) |
 | People, teams, visibility | [PEOPLE-AND-TEAMS](docs/PEOPLE-AND-TEAMS.md) |
@@ -190,7 +206,7 @@ tied to one industry.
 | Outbound rules and learning | [OUTBOUND-AND-LEARNING](docs/OUTBOUND-AND-LEARNING.md) |
 | Forecast, quotes, attribution, journeys | [REVENUE-AND-MARKETING](docs/REVENUE-AND-MARKETING.md) |
 | Encrypted backups | [BACKUPS](docs/BACKUPS.md) |
-| Every tool, op and scope | [REFERENCE](docs/REFERENCE.md) (generated) |
+| Every tool, op and scope (20 tools; 17 on by default) | [REFERENCE](docs/REFERENCE.md) (generated) |
 | What exists today | [STATUS](docs/STATUS.md) · [CHANGELOG](CHANGELOG.md) |
 
 ## Honest limits

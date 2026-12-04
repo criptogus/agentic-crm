@@ -4,26 +4,30 @@
 
 Agentic CRM is a single-binary headless CRM built for GrokBot. GrokBot provides the
 reasoning model, human chat interface and external connectors; the CRM enforces
-evidence, state transitions, unified scheduled actions, approvals and receipts.
+evidence, state transitions, unified scheduled actions, the owner's approval mode and
+receipts.
 
-## One-command setup (zero Python runtime required)
+## One-command setup (no Go, git or Python required)
 
 ```sh
-git clone https://github.com/criptogus/agentic-crm.git "$HOME/agentic-crm"
-cd "$HOME/agentic-crm"
-go build -trimpath -o bin/crm ./cmd/crm
-./bin/crm setup --workspace "$HOME/.local/share/agentic-crm"
+curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/main/scripts/install.sh \
+  | sh -s -- --workspace "$HOME/.local/share/agentic-crm" --mode approval
 ```
 
-`crm setup` copies the compiled `crm` binary into the workspace, generates private
-mode-`0600` credentials, writes standalone `mcp.json` using `--token-file` (no
-dependency on Python or the git checkout path), starts `crm work` and confirms its
-heartbeat.
+The installer downloads the released binary for the machine, verifies it against
+`SHA256SUMS` and runs `crm setup`. Setup copies the binary into the workspace,
+generates private mode-`0600` credentials, writes standalone `mcp.json` using
+`--token-file`, creates the owner approval key (`tokens/owner.token`, never wired to an
+agent), starts `crm work` and confirms its heartbeat. Ask the owner which mode they
+want before running it: `--mode approval` (they approve each message) or
+`--mode autonomous` (agents send on their own within the contact rules). Add
+`--language pt-BR` for a Portuguese owner console. To build from source instead:
+`go build -trimpath -o bin/crm ./cmd/crm && ./bin/crm setup ...`.
 
 ### Existing second brain (read-only)
 
 ```sh
-./bin/crm setup \
+crm setup \
   --workspace "$HOME/.local/share/agentic-crm" \
   --brain-config /private/path/brain.json \
   --native-tasks
@@ -35,7 +39,7 @@ bridge (`tasks.mode = "json"`).
 ### Multi-agent & team visibility
 
 ```sh
-./bin/crm setup \
+crm setup \
   --workspace "$HOME/.local/share/agentic-crm" \
   --agents ana_sdr:sdr:Ana:south,ana_sales:sales:Ana:south:own,caio:sales:Caio:north,ops:crm_manager:Gus
 ```
@@ -52,34 +56,33 @@ block in `config.json`). The zero-LLM `crm work` process monitors conditions eve
 60 seconds and posts a wake digest **only when open signals, ready actions or
 attention items exist**.
 
-## Approval inside GrokBot
+## Approval or autonomy
 
-By default (`approval_policy.mode = "grokbot_human_in_the_loop"`):
+Read `crm_status` (`section: "capabilities"`) `approval_policy`. Full guide:
+[docs/APPROVAL-MODES.md](docs/APPROVAL-MODES.md).
 
-1. GrokBot plans an outbound message with `crm_actions` (`op: "plan"`).
-2. Read the current approval policy from `crm_status`. Channels outside
-   `execution.auto_approve` require approval. When `require_external_authority` is
-   enabled, approval is required even for auto-approved channels; include the
-   configured `authority` and its non-secret `authority_ref`. Follow the returned
-   action state and exact `payload_hash`.
-3. GrokBot shows the recipient, channel and exact message directly to the human in
-   chat and waits for confirmation.
-4. Once the human approves or rejects, GrokBot calls `crm_actions` (`op: "approve"`)
-   with `payload_hash`, `decision` and a mandatory `note` recording the human's
-   response.
-5. GrokBot calls `crm_actions` (`op: "dispatch"`), sends once on `send_authorized: true`,
-   and records `outcome` (`delivered` with `receipt_ref`, `failed`, or `unknown`).
-
-Organizations that require a separate process/agent to grant approvals can set
-`"execution": {"require_separate_approver": true}` in `config.json` and provision an
-`approver` role principal.
+- **Approval mode** (`mode: "approval"`, default). GrokBot plans the message with
+  `crm_actions` (`op: "plan"`). If it enters `awaiting_approval`, GrokBot does not
+  approve it: the owner approves the exact text in the owner console
+  (`crm serve`, http://127.0.0.1:7331) with the owner approval key. GrokBot may tell
+  the owner in chat that a message is waiting, showing the recipient and exact text,
+  but must never ask for the key. After approval, GrokBot calls `op: "dispatch"`, sends
+  once on `send_authorized: true` and records `outcome` (`delivered` with
+  `receipt_ref`, `failed`, or `unknown`).
+- **Autonomous mode** (`mode: "autonomous"`). Planned actions are `ready` at once;
+  GrokBot dispatches within the contact rules. Channels in `always_ask` still wait for
+  the owner as above.
+- **Legacy chat approval** (`allow_chat_approval: true`). GrokBot shows the human the
+  exact message in chat and records their answer with `op: "approve"`, `payload_hash`,
+  `decision` and a mandatory `note`. The CRM cannot prove a person said yes in this
+  flow; `require_separate_approver: true` additionally needs an `approver` principal.
 
 ## Discover the installed capabilities
 
-Call `crm_status` and inspect MCP `tools/list` after connecting. With all modules
-enabled, this release provides 20 tools, including `crm_contacts`, `crm_learning`, `crm_revenue` and
-`crm_marketing`.
-Disabled modules reduce the advertised surface. Load the [skill kit](skills/README.md)
+Call `crm_status` and inspect MCP `tools/list` after connecting. A fresh
+workspace advertises 17 tools; the `learning`, `revenue` and `marketing` modules (and
+their tools `crm_learning`, `crm_revenue`, `crm_marketing`) are off until the owner
+turns them on in `config.json` `modules`. Disabled modules reduce the advertised surface. Load the [skill kit](skills/README.md)
 and use the [generated reference](docs/REFERENCE.md) for current operation schemas.
 External approval authorities are revalidated at dispatch; a prior approval cannot
 bypass a revoked authority.

@@ -78,11 +78,20 @@ func runSetup(args []string) error {
 	backupRecipient := f.String("backup-recipient", "", "Owner age public key (age1...)")
 	backupInterval := f.Int("backup-interval-hours", 24, "Automatic backup interval in hours")
 	noWorker := f.Bool("no-worker", false, "Provision without starting the background worker")
+	mode := f.String("mode", "approval", "approval (a person approves each outbound message in the owner console) or autonomous (agents send on their own within outbound rules)")
+	language := f.String("language", "en", "Language of the owner console and recovery guidance: en or pt-BR")
+	consolePort := f.Int("console-port", 7331, "Loopback port printed for the owner console (crm serve)")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if strings.TrimSpace(*workspace) == "" {
 		return errors.New("--workspace is required")
+	}
+	if *mode != "approval" && *mode != "autonomous" {
+		return errors.New("--mode must be approval or autonomous")
+	}
+	if *language != "en" && *language != "pt-BR" {
+		return errors.New("--language must be en or pt-BR")
 	}
 	root, err := filepath.Abs(*workspace)
 	if err != nil {
@@ -186,6 +195,26 @@ func runSetup(args []string) error {
 			return errors.New("at least one valid agent required in --agents")
 		}
 	}
+	// The owner's approval credential: a person uses it in the owner console or
+	// CLI. It never gets an MCP configuration, so agents are not wired to it.
+	ownerID := ""
+	hasApprover := false
+	for _, sp := range specs {
+		if sp.role == "approver" {
+			hasApprover = true
+			ownerID = sp.id
+		}
+	}
+	if !hasApprover {
+		ownerID = "owner"
+		if seen[ownerID] {
+			ownerID = "owner-approver"
+		}
+		if seen[ownerID] {
+			return errors.New("agent IDs owner and owner-approver are reserved for the owner approval credential")
+		}
+		specs = append(specs, agentSpec{id: ownerID, role: "approver"})
+	}
 	specs = append(specs, agentSpec{id: "worker", role: "worker"})
 
 	var absBackupDir string
@@ -237,6 +266,15 @@ func runSetup(args []string) error {
 		if err = json.Unmarshal(raw, &cfgMap); err != nil {
 			return err
 		}
+	}
+	execution, _ := cfgMap["execution"].(map[string]any)
+	if execution == nil {
+		execution = map[string]any{}
+	}
+	execution["mode"] = *mode
+	cfgMap["execution"] = execution
+	if *language != "en" {
+		cfgMap["language"] = *language
 	}
 	if *wakeURL != "" {
 		cfgMap["wake"] = map[string]any{"url": *wakeURL, "cooldown_seconds": *wakeCooldown}
@@ -462,8 +500,14 @@ func runSetup(args []string) error {
 		"worker_started":    workerStarted,
 		"readiness":         ready,
 		"agents":            agentsSummary,
-		"approval_mode":     "grokbot_human_in_the_loop",
-		"host_next_step":    "Register mcp.json (or per-agent <id>.mcp.json) in GrokBot and follow skills/grokbot/SKILL.md.",
+		"execution_mode":    *mode,
+		"owner_approval": map[string]any{
+			"token_file": filepath.Join(tokensDir, ownerID+".token"),
+			"console":    fmt.Sprintf("%s serve --workspace %s --port %d, then open http://127.0.0.1:%d", installedBin, root, *consolePort, *consolePort),
+			"owner_action": "This credential is for a person, not an agent. Open the owner console, paste it once, and approve or reject the exact text of each message. " +
+				"Keep it out of agent configurations; for a hard guarantee run agents in isolated mode so they cannot read this workspace.",
+		},
+		"host_next_step": "Register mcp.json (or per-agent <id>.mcp.json) in GrokBot and follow skills/grokbot/SKILL.md. Never give the owner approval token to an agent.",
 	}
 	reportBytes, _ := json.MarshalIndent(report, "", "  ")
 	if err = os.WriteFile(filepath.Join(root, "setup-report.json"), reportBytes, 0600); err != nil {

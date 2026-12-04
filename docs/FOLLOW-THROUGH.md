@@ -1,7 +1,7 @@
 # Follow-through and multi-agent operation
 
 Agentic CRM tracks commercial promises from verbatim source to verified receipt:
-**source → commitment → action (immediate or scheduled) → human approval → single dispatch → receipt**.
+**source → commitment → action (immediate or scheduled) → owner approval (in approval mode) → single dispatch → receipt**.
 The CRM contains **no connectors**: GrokBot ingests meetings/messages and sends
 outbound messages through its own tools while the CRM enforces provenance, approvals,
 single-attempt tokens and honest outcomes (`delivered`, `failed`, `unknown`).
@@ -11,31 +11,39 @@ single-attempt tokens and honest outcomes (`delivered`, `failed`, `unknown`).
 | Store verbatim meeting/message | Host agent | `crm_sources` (`op="record"`, `opportunity_id`, `entity_ids`) |
 | Extract quoted promises (`us`/`them`) | Host model | `crm_commitments` (`op="save"`, exact quotes required) |
 | Plan or schedule outbound message | Host agent | `crm_actions` (`op="plan"`, optional `scheduled_for` + `task`) |
-| Ask human & record approval | GrokBot agent in chat (or separate `approver`) | `crm_actions` (`op="approve"`, `payload_hash`, `note`) |
+| Approve the exact text (approval mode) | The owner, with the owner approval key, in the owner console or CLI | `crm_actions` (`op="approve"`, `payload_hash`, `decision`) |
 | Open single send attempt | Host agent | `crm_actions` (`op="dispatch"`) → `dispatch_token` |
 | Deliver via connector & report receipt | Host agent | `crm_actions` (`op="outcome"`, `receipt_ref` or `unknown`) |
 | Measure follow-through | Any reader | `crm_reports` (`kind="fulfillment"` or `"summary"`) |
 
-## Channels & Approval Policy
+## Channels & approval modes
 
 Supported channels: `email`, `whatsapp`, `sms`, `linkedin`, `x`, `telegram`, `slack`,
 `discord`, `call`, `meeting`, `other`.
 
+The owner chooses how much the agents may do alone, like the permission modes of a
+coding agent. Full guide: [APPROVAL-MODES](APPROVAL-MODES.md).
+
 ```json
 {
   "execution": {
+    "mode": "approval",
     "auto_approve": ["call"],
-    "approval_hours": 72,
-    "require_separate_approver": false
+    "approval_hours": 72
   }
 }
 ```
 
-- Set `"auto_approve": ["*"]` to skip approval gates on all channels.
-- By default (`require_separate_approver: false`), when an action enters
-  `awaiting_approval`, the GrokBot agent asks the human directly in chat and relays
-  their confirmation with a non-empty `note` bound to the exact `payload_hash`.
-- Set `"require_separate_approver": true` when an organization requires a separate
-  `approver` principal to grant approvals.
+- `"mode": "approval"` (default): every action waits in `awaiting_approval` except
+  channels in `auto_approve` (`"*"` for all). Only the owner's approval key (role
+  `approver`) can approve; an agent that tries gets `forbidden`.
+- `"mode": "autonomous"`: actions are `ready` at once and agents dispatch within the
+  outbound guards (contact hours, caps, opt-outs, human takeover), except channels in
+  `always_ask`, which still wait for the owner.
+- `"allow_chat_approval": true` is the weaker legacy flow: an agent shows the human
+  the exact text in chat and records their answer with a non-empty `note`. The CRM
+  cannot prove a person said yes, so keep it off unless you accept that.
+- `"require_separate_approver": true` additionally forbids the planning identity from
+  approving its own action when chat approval is on.
 - Replaying a `dispatch` key returns `send_authorized: false` for reconciliation
   only; `unknown` outcomes lock the action against blind resends until reconciled.
