@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add per-agent brain exclusions by folder, entity ID, and frontmatter value.
+- Add optional fail-closed read auditing and expose audit write failures in readiness.
 
 ## 0.1.0-alpha — 2026-12-03
 
