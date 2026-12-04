@@ -58,3 +58,11 @@ absolute token placeholder below with the path readable by that agent
 ```
 
 See [privacy and isolation](../docs/PRIVACY-AND-ISOLATION.md).
+
+## Shared complete capability profile
+
+All runtimes use the same `crm setup --profile agent-full` configuration, the same
+native/external second-brain contract and the same scope checks. Setup does not
+register the runtime automatically. See [complete profile](../docs/AGENT-FULL-PROFILE.md)
+for source availability, strict doctor, task authority and live acceptance. Runtime
+registration improvements remain separate in [the registration plan](../docs/MCP-REGISTRATION-PLAN.md).

@@ -24,6 +24,16 @@ want before running it: `--mode approval` (they approve each message) or
 `--language pt-BR` for a Portuguese owner console. To build from source instead:
 `go build -trimpath -o bin/crm ./cmd/crm && ./bin/crm setup ...`.
 
+### Complete capability profile
+
+The shared `--profile agent-full` enables all eight modules (20 MCP tools) for
+GrokBot, Claude, Codex, Hermes or any other MCP client. It preserves approval mode
+and scopes. Use a binary that advertises this flag in `setup --help`; until a release
+includes it, build the current source. Follow the
+[complete profile guide](docs/AGENT-FULL-PROFILE.md), then run
+`crm doctor --workspace "$CRM_WORKSPACE" --require-profile agent-full`.
+The default core profile still advertises 17 tools.
+
 ### Existing second brain (read-only)
 
 ```sh

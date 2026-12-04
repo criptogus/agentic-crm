@@ -68,6 +68,7 @@ type agentSpec struct {
 func runSetup(args []string) error {
 	f := flag.NewFlagSet("setup", flag.ContinueOnError)
 	workspace := f.String("workspace", "", "New private workspace directory (required)")
+	profile := f.String("profile", "core", "core (default modules) or agent-full (all modules; preserves approval policy)")
 	brainConfig := f.String("brain-config", "", "Existing approved Markdown brain config (read-only)")
 	nativeTasks := f.Bool("native-tasks", false, "Own tasks natively when connected brain has no task system")
 	workerInterval := f.String("worker-interval", "60s", "Background polling interval (1s..1h)")
@@ -83,6 +84,9 @@ func runSetup(args []string) error {
 	consolePort := f.Int("console-port", 7331, "Loopback port printed for the owner console (crm serve)")
 	if err := f.Parse(args); err != nil {
 		return err
+	}
+	if *profile != "core" && *profile != "agent-full" {
+		return errors.New("--profile must be core or agent-full")
 	}
 	if strings.TrimSpace(*workspace) == "" {
 		return errors.New("--workspace is required")
@@ -266,6 +270,16 @@ func runSetup(args []string) error {
 		if err = json.Unmarshal(raw, &cfgMap); err != nil {
 			return err
 		}
+	}
+	if *profile == "agent-full" {
+		modules, _ := cfgMap["modules"].(map[string]any)
+		if modules == nil {
+			modules = map[string]any{}
+		}
+		for _, name := range crm.KnownModules {
+			modules[name] = true
+		}
+		cfgMap["modules"] = modules
 	}
 	execution, _ := cfgMap["execution"].(map[string]any)
 	if execution == nil {
@@ -455,6 +469,16 @@ func runSetup(args []string) error {
 		return errors.New("provider readiness failed; review configuration")
 	}
 
+	var profileReadiness *crm.ProfileReadiness
+	if *profile == "agent-full" {
+		scan, scanErr := crm.ScanBrain(loadedCfg)
+		if scanErr != nil {
+			return scanErr
+		}
+		v := loadedCfg.FullProfileReadiness(scan)
+		profileReadiness = &v
+	}
+
 	workerStarted := false
 	if !*noWorker {
 		logFile, err := os.OpenFile(filepath.Join(root, "worker.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
@@ -491,6 +515,7 @@ func runSetup(args []string) error {
 	}
 
 	report := map[string]any{
+		"profile":           *profile,
 		"backup":            backupReport,
 		"repository":        "https://github.com/criptogus/agentic-crm",
 		"workspace":         root,
@@ -507,7 +532,10 @@ func runSetup(args []string) error {
 			"owner_action": "This credential is for a person, not an agent. Open the owner console, paste it once, and approve or reject the exact text of each message. " +
 				"Keep it out of agent configurations; for a hard guarantee run agents in isolated mode so they cannot read this workspace.",
 		},
-		"host_next_step": "Register mcp.json (or per-agent <id>.mcp.json) in GrokBot and follow skills/grokbot/SKILL.md. Never give the owner approval token to an agent.",
+		"host_next_step": "Register mcp.json (or per-agent <id>.mcp.json) in your MCP runtime (GrokBot, Claude, Codex, Hermes or another client). Follow adapters/README.md and docs/AGENT-FULL-PROFILE.md. Never give the owner approval token to an agent.",
+	}
+	if profileReadiness != nil {
+		report["profile_readiness"] = profileReadiness
 	}
 	reportBytes, _ := json.MarshalIndent(report, "", "  ")
 	if err = os.WriteFile(filepath.Join(root, "setup-report.json"), reportBytes, 0600); err != nil {

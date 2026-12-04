@@ -1,0 +1,62 @@
+# Roadmap: trustworthy commercial operations by AI agents
+
+Updated 2026-12-04. This is the delivery roadmap; [STATUS](STATUS.md) describes
+implemented capabilities and [PRD](PRD.md) retains the original requirements.
+Phases below are ordered by dependency, not promised calendar dates. The owner
+controls deployment, spending, data access and outbound authority.
+
+## Outcome and measurement
+
+North star: confirmed actionable commitments fulfilled on time, within policy,
+with evidence, divided by all confirmed actionable commitments due in the period.
+Report unknown outcomes, exclusions and sample size separately. Also measure
+conversion, human interventions per completed task, incident rate, latency, and
+model/provider cost per verified result. Never substitute tool-call counts for value.
+
+## Delivery sequence
+
+| Phase | Deliverable | Acceptance evidence | State |
+| --- | --- | --- | --- |
+| R1: Complete agent profile | Explicit all-module setup, existing-brain mapping, canonical task authority, strict readiness, generated MCP config and owner separation | Native and two external layouts through real CLI/MCP/HTTP; immutable external fixtures; missing/stale sources fail | First increment implemented; live host acceptance pending |
+| R2: Four-week operational pilot | Three journeys: lead to meeting; meeting to proposal/decision; closed-won to follow-up/NPS. Named owner, approved recipients and bounded budget | Weekly denominator-based report; record every intervention, failure, unknown outcome and actual cost | Planned; depends on R1 host acceptance |
+| R3: Agent evaluation harness | Versioned commercial scenarios, expected state/evidence and prohibited actions; model/prompt/skill versions; repeated trials | Compare at least two runtime/model configurations; deterministic state graders plus sampled human judgments; publish synthetic results and variance | Planned; start with R2 failure cases |
+| R4: Goal-driven proactive planning | Goals become bounded plans with dependencies, priorities, evidence, expiry and stop conditions; replan when source state changes | Stalled deal, conflicting commitments, revoked authority and budget exhaustion journeys; no action based on stale evidence | Planned; depends on R3 regression gates |
+| R5: Provider-confirmed execution | Host-side receipt/reconciliation adapters for one selected channel first; no mandatory connector in CRM core | Simulate provider timeout after success, duplicate webhook and revocation; distinguish agent-reported from provider-confirmed receipts | Planned; channel chosen from pilot demand |
+| R6: Portable second-brain contracts | Versioned adapter conformance: namespaced IDs, revisions, incremental cursors, rename/delete reconciliation, freshness and explicit writer authority | Same journey on native memory, two Markdown layouts and one independently implemented adapter; no implicit task duplication | Planned beyond existing Markdown mappings |
+| R7: Reliable commercial learning | Forecast calibration, uncertainty and minimum sample gates; controlled playbook experiments | Compare against a simple baseline on held-out outcomes; report calibration, conversion, cost and uncertainty; no causal claims from correlation | Planned; depends on sufficient pilot data |
+| R8: Unassisted installation and operation | Runtime registration, scoped credentials, supported-version matrix, backup/restore, recoverable upgrades and diagnosis | New operator completes install and a journey without maintainer help; upgrade/rollback and restored-workspace acceptance | Partial foundations exist; runtime work tracked in MCP registration plan |
+
+R3 evaluation is continuous, not a one-time benchmark. A production failure becomes
+a sanitized regression case. Security, privacy, idempotency and source authority are
+release gates for every phase. Host trials require explicit authorization for any
+real message; synthetic E2E never sends to a real provider.
+
+## R1 implementation checklist
+
+- [x] `crm setup --profile agent-full` enables all eight known modules explicitly.
+- [x] Preserve approval mode, role scopes, owner-key separation and external task authority.
+- [x] Reuse `--brain-config` for arbitrary approved mappings; provide a People/Companies template.
+- [x] `crm doctor --require-profile agent-full` rejects empty/diagnostic scans,
+  unstable path identities, duplicate identities, disabled modules and stale task sources.
+- [x] Report configuration readiness separately from runtime, backup and wake configuration.
+- [x] Extend the existing verification command with synthetic profile E2E.
+- [ ] Register generated MCP configuration in the actual chosen runtime and verify its identity.
+- [ ] Confirm an existing entity and canonical task through the live connection, read-only.
+- [ ] Verify host model use, supported wake integration and one approved sandbox connector flow.
+- [ ] Measure a backup restore and first pilot journey in the target environment.
+
+A module being enabled does not supply product data, a model, a connector, a backup
+key or an external task exporter. It does not authorize autonomous sending. Native
+empty memory is provisioned successfully but remains unready until its first entity.
+The profile does not rewrite an existing workspace or change an existing brain's IDs.
+
+## Next increments
+
+1. Complete R1 live acceptance using [Complete agent profile](AGENT-FULL-PROFILE.md).
+2. Turn the three R2 journeys into labeled R3 scenarios, retaining failures and costs.
+3. Add R4 planning and the first R5 reconciliation adapter only after their evaluation
+   cases and permission boundaries are defined.
+4. Expand adapters and calibrated learning from demonstrated pilot needs.
+
+Related: [MCP registration plan](MCP-REGISTRATION-PLAN.md),
+[communication protocol](COMMUNICATION.md), [task authority](TASKS-AND-SCHEDULER.md).

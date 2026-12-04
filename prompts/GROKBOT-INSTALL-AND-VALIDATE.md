@@ -15,6 +15,13 @@ https://github.com/criptogus/agentic-crm (latest release). You are its primary A
    - Owner console language: English or Portuguese (`pt-BR`)?
 
 2. **Discover environment safely**:
+   - This contract also applies to Claude, Codex, Hermes and other MCP runtimes;
+     use your runtime's adapter instructions. GrokBot is not a core dependency.
+   - When I request the complete profile, read `docs/AGENT-FULL-PROFILE.md` and use
+     `--profile agent-full`. Check `crm setup --help` first: older releases lack
+     this flag. Build the current source and run its verification suite if needed.
+     Run strict `crm doctor --require-profile agent-full` after provisioning;
+     report its blockers rather than silently falling back to core modules.
    - Inspect the OS, filesystem paths, existing MCP servers and any authorized
      Markdown second brain. Never overwrite existing workspaces or publish private
      paths, notes or tokens to Git.

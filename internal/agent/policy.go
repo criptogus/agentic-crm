@@ -141,7 +141,8 @@ func (s Service) scopes() map[string]string {
 	return nil
 }
 
-// AllScopes lists every supported scope for full-access owner-provisioned agents.
+// AllScopes lists operational scopes for owner-provisioned agents. Confidential
+// brain access remains a separate explicit grant.
 var AllScopes = []string{
 	"brain:read", "brain:write",
 	"opportunities:read", "opportunities:write", "opportunities:manage",
@@ -156,4 +157,6 @@ var AllScopes = []string{
 	"actions:read", "actions:plan", "actions:work", "actions:dispatch",
 	"approvals:grant",
 	"backups:read", "backups:write", "backups:run",
+	"contacts:read", "contacts:write", "learning:read", "learning:write",
+	"marketing:read", "marketing:write", "revenue:read", "revenue:write",
 }

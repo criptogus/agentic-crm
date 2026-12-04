@@ -1,0 +1,15 @@
+{
+  "mode": "markdown",
+  "root": "/REPLACE/WITH/EXISTING/VAULT",
+  "namespace": "existing-brain",
+  "mappings": [
+    {"folder": "People", "kind": "person", "name_field": "title", "id_field": "id", "identity_fields": ["external_id", "email", "phone", "linkedin"]},
+    {"folder": "Companies", "kind": "organization", "name_field": "title", "id_field": "id", "identity_fields": ["external_id", "website"]}
+  ],
+  "tasks": {
+    "mode": "json",
+    "path": "/REPLACE/WITH/CANONICAL/TASKS-SNAPSHOT.json",
+    "namespace": "existing-tasks",
+    "max_age_seconds": 60
+  }
+}

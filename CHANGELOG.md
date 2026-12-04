@@ -210,3 +210,14 @@
 - One HTTP data path: the legacy `/api/deals`, `/api/brain`, `/api/entities`,
   `/api/actions`, `/api/schema` and `/api/export` routes were removed; the console and
   every client use `POST /api/tools/NAME` (`crm export` remains for JSON export).
+
+## Unreleased — complete agent profile and delivery roadmap
+
+- Add runtime-independent `setup --profile agent-full` for GrokBot, Claude, Codex,
+  Hermes and other MCP clients, preserving approval and canonical task authority.
+- Add strict local profile readiness for modules, nonempty brain, stable identities
+  and fresh external tasks, separately from runtime/connector acceptance.
+- Fix missing contact, learning, marketing and revenue scopes in default operational
+  agent provisioning; confidential brain access remains an explicit separate grant.
+- Add a private-config template, phased outcome-based roadmap and real CLI/MCP/HTTP
+  profile regression suite. Core module defaults and existing workspaces remain unchanged.
