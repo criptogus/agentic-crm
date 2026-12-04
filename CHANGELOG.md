@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add optional fail-closed read auditing and expose audit write failures in readiness.
+
 ## 0.1.0-alpha — 2026-12-03
 
 - Native Markdown brain and configurable read-only external adapter.

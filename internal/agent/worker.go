@@ -123,6 +123,7 @@ func (s Service) Readiness() map[string]any {
 	_ = s.Store.DB.QueryRow("SELECT at FROM worker_status ORDER BY at DESC LIMIT 1").Scan(&workerAt)
 	return map[string]any{
 		"core_ready":                   s.Store.DB.Ping() == nil,
+		"read_audit":                   map[string]any{"required": s.Brain.Access.ReadAuditRequired, "failures_since_start": auditFailures.Load()},
 		"brain_available":              brainErr == nil,
 		"entity_count":                 len(scan.Entities),
 		"brain_diagnostic_count":       len(scan.Issues),

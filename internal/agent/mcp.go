@@ -93,7 +93,9 @@ func NewMCP(s Service) *mcp.Server {
 		for _, ent := range scan.Entities {
 			if ent.Kind == "playbook" {
 				docs = append(docs, ent)
-				s.audit("crm_get_entity", resourceID(ent.ID), Result{OK: true})
+				if s.audit("crm_get_entity", resourceID(ent.ID), Result{OK: true}) && s.Brain.Access.ReadAuditRequired {
+					return nil, errors.New(auditUnavailable().Error.Message)
+				}
 			}
 		}
 		return jsonResource("crm://playbooks", map[string]any{

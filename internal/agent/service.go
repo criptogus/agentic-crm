@@ -496,25 +496,35 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessage) Result {
 	s = s.withView()
 	result := s.call(ctx, name, raw)
-	s.audit(name, raw, result)
+	failed := s.audit(name, raw, result)
+	if result.OK && auditedReads[name] && (s.Store == nil || s.Store.DB == nil) {
+		failed = true // nowhere to record the read
+	}
+	if failed && result.OK && s.Brain.Access.ReadAuditRequired {
+		result = auditUnavailable()
+	}
 	return s.localize(result)
 }
 
 // Tools whose successful calls disclose records; every refusal is audited too.
 var auditedReads = map[string]bool{"crm_revenue": true, "crm_marketing": true, "crm_learning": true, "crm_contacts": true, "crm_search": true, "crm_get_entity": true, "crm_get_context": true, "crm_sources": true, "crm_commitments": true, "crm_insights": true, "crm_list_opportunities": true, "crm_reports": true, "crm_events": true, "crm_actions": true, "crm_tasks": true, "crm_signals": true}
 
-func (s Service) audit(name string, raw json.RawMessage, r Result) {
+func auditUnavailable() Result {
+	return Result{Error: &Failure{Code: "audit_unavailable", Message: "Read audit is unavailable", Retryable: true, Recovery: "Retry later or ask the owner to restore read auditing."}}
+}
+
+func (s Service) audit(name string, raw json.RawMessage, r Result) bool {
 	if s.Store == nil || s.Store.DB == nil {
-		return
+		return false
 	}
 	decision := "allow"
 	if !r.OK {
 		if r.Error == nil || (r.Error.Code != "forbidden" && r.Error.Code != "not_found" && r.Error.Code != "approval_required") {
-			return
+			return false
 		}
 		decision = r.Error.Code
 	} else if !auditedReads[name] {
-		return
+		return false
 	}
 	var args map[string]any
 	_ = json.Unmarshal(raw, &args)
@@ -551,11 +561,14 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) {
 		ordered = append(ordered, id)
 	}
 	sort.Strings(ordered)
+	failed := false
 	for _, id := range ordered {
 		if err := s.Store.AuditRead(s.Brain, s.actor(), name, id, decision, detail); err != nil {
 			auditFailures.Add(1)
+			failed = true
 		}
 	}
+	return failed
 }
 
 // Tools owned by optional modules (config.json modules).

@@ -13,6 +13,7 @@ type AccessPolicy struct {
 	BlockedLevels      []string `json:"blocked_levels,omitempty" jsonschema:"confidentiality values never shown to any agent; default restricted, secret"`
 	ConfidentialLevels []string `json:"confidential_levels,omitempty" jsonschema:"values shown only with brain:read_confidential; default confidential"`
 	HiddenStatuses     []string `json:"hidden_statuses,omitempty" jsonschema:"status values excluded from the brain; default archived, superseded"`
+	ReadAuditRequired  bool     `json:"read_audit_required,omitempty" jsonschema:"withhold audited reads when audit writes fail"`
 	ReadAuditDays      int      `json:"read_audit_days,omitempty" jsonschema:"retention of the read audit, default 180 days"`
 }
 
