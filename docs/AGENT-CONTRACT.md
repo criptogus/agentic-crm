@@ -20,7 +20,8 @@ disabled module returns `module_disabled`. Never infer a tool or permission that
 1. Call `crm_status` once per session (default `section=session`): identity,
    enabled tools, approval policy and communication rules. Fetch additional
    sections only for a concrete task. See [communication budgets](COMMUNICATION.md).
-2. Find work with `crm_signals` (open signals), `crm_list_opportunities` (filter by
+2. Complete due authorized incremental intake first, using the host source binding
+   and committed checkpoint. Report unavailable sources as blocked. Then find work with `crm_signals` (open signals), `crm_list_opportunities` (filter by
    owner, pipeline or category; `rank_priority=true` for priority order) or
    `crm_tasks`. To react to changes, call `crm_events` with a cursor and an optional
    wait of up to 30 seconds instead of polling in a tight loop.
@@ -74,3 +75,12 @@ complete agent run must not depend on a person manipulating a pipeline board.
 Related: [Tasks and scheduled actions](TASKS-AND-SCHEDULER.md),
 [Intelligence and analytics](INTELLIGENCE-AND-ANALYTICS.md) and
 [GROKBOT.md](../GROKBOT.md), the deployment entry point.
+
+## Agent operations activation
+
+Use the [operating contract](AGENT-OPERATIONS.md) for authorized incremental intake,
+role-specific decisions/actions, checkpoints, bounded host schedules and deployment
+acceptance. The optional `scripts/agent_ops.py` coordinates leases and dependencies
+without model calls. Its template is disabled by default; CRM setup and its worker
+do not activate source imports or host crons. Live activation remains pending until
+a real trigger and pilot journey are verified.

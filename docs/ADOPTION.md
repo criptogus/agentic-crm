@@ -110,3 +110,12 @@ stable owner-chosen name before moving an import source. Existing unnamespaced
 references are not silently adopted: review and migrate them explicitly. Duplicate
 source IDs and invalid existing note IDs fail closed. Empty imports fail; an empty
 source in shadow-report still identifies records missing from that source.
+
+## Agent operations activation
+
+Use the [operating contract](AGENT-OPERATIONS.md) for authorized incremental intake,
+role-specific decisions/actions, checkpoints, bounded host schedules and deployment
+acceptance. The optional `scripts/agent_ops.py` coordinates leases and dependencies
+without model calls. Its template is disabled by default; CRM setup and its worker
+do not activate source imports or host crons. Live activation remains pending until
+a real trigger and pilot journey are verified.

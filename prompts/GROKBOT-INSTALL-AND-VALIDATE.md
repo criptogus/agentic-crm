@@ -64,3 +64,21 @@ https://github.com/criptogus/agentic-crm (latest release). You are its primary A
    - Tell me how to open the owner console (`crm serve --workspace "$CRM_WORKSPACE"`,
      then http://127.0.0.1:7331) and where my owner approval key is, without
      printing the key itself.
+
+## Agent operations activation
+
+Follow the [operating contract](../docs/AGENT-OPERATIONS.md) for incremental intake, role-specific
+qualification, follow-up, pipeline review and owner reporting. Complete due authorized
+intake before declaring an empty CRM idle. Preserve checkpoints only after durable
+CRM writes; route actions to roles that hold the actual scopes. An unavailable source
+is a blocker, not an empty inbox.
+
+Load `skills/grokbot/SKILL.md` and `skills/crm-ingest/SKILL.md` into the host.
+Bind approved sources with a bounded initial history, assign actual agent IDs and
+register host triggers with job IDs, timezone and next execution. The optional
+`scripts/agent_ops.py` coordinates bounded leases and checkpoints without calling a
+model; its template is disabled by default. It does not register or run host crons.
+The CRM worker monitors existing CRM state and does not import external sources.
+Report runtime activation as pending until a real trigger and pilot journey pass
+the operating contract acceptance checks. Configuration/tool discovery alone is
+insufficient evidence of an operational agent.

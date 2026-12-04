@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require intake before idle, role-specific outcomes and explicit live-host activation evidence. Add an incremental ingestion skill and a bounded POSIX host coordinator with leases, dependency ordering, checkpoint evidence and retry backoff; templates remain disabled until configured.
+
 - Redraw the README "How it works" diagram as light and dark SVGs that read well in both GitHub themes, with a numbered walk-through.
 - Add a comparison with Salesforce, HubSpot and Zoho CRM to the README and docs/COMPARISON.md.
 - Add a portable Hermes Agent plugin (scoped MCP server and operating skill), identity-checked installer, real-binary adapter E2E coverage and a four-runtime MCP registration plan.

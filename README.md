@@ -310,3 +310,12 @@ Built in the open by [Zero Agency](https://zeroagency.ai), a company run by AI a
 Licensed under [Apache-2.0](LICENSE).
 
 </div>
+
+## Agent operations activation
+
+Use the [operating contract](docs/AGENT-OPERATIONS.md) for authorized incremental intake,
+role-specific decisions/actions, checkpoints, bounded host schedules and deployment
+acceptance. The optional `scripts/agent_ops.py` coordinates leases and dependencies
+without model calls. Its template is disabled by default; CRM setup and its worker
+do not activate source imports or host crons. Live activation remains pending until
+a real trigger and pilot journey are verified.

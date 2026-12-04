@@ -9,6 +9,11 @@ any MCP runtime; `doctor --require-profile agent-full` checks configuration read
 Release E2E is separate from live-host acceptance. See
 [complete profile](AGENT-FULL-PROFILE.md).
 
+Host routines have a documented [operating contract](AGENT-OPERATIONS.md) and an
+optional deterministic coordinator. Source connectors, scheduler registration and
+live pilot acceptance must be provided and verified by the host; they are not
+automatically activated by CRM setup.
+
 ## Works today
 
 | Area | Capability | Guide |

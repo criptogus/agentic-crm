@@ -111,3 +111,12 @@ Keep that evidence separate from host acceptance. Do not send real messages as E
 - Operational acceptance: authorized complete journey with reconciled outcomes.
 
 See [roadmap](ROADMAP.md) for the remaining gates.
+
+## Agent operations activation
+
+Use the [operating contract](AGENT-OPERATIONS.md) for authorized incremental intake,
+role-specific decisions/actions, checkpoints, bounded host schedules and deployment
+acceptance. The optional `scripts/agent_ops.py` coordinates leases and dependencies
+without model calls. Its template is disabled by default; CRM setup and its worker
+do not activate source imports or host crons. Live activation remains pending until
+a real trigger and pilot journey are verified.

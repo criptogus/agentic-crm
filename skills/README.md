@@ -7,6 +7,7 @@ connectors, permissions or automation by themselves.
 
 | Skill | Use when |
 |---|---|
+| [Incremental intake](crm-ingest/SKILL.md) | Reconcile new authorized source items before processing CRM queues; checkpoint committed batches |
 | [Qualify](crm-qualify/SKILL.md) | Assess fit, record unknowns and hand off qualified opportunities |
 | [Meeting follow-through](crm-meeting-follow-through/SKILL.md) | Extract promises and track actions through receipts |
 | [Pipeline review](crm-pipeline-review/SKILL.md) | Prioritize work, report metrics and improve plays |
