@@ -4,6 +4,7 @@
 
 - Redraw the README "How it works" diagram as light and dark SVGs that read well in both GitHub themes, with a numbered walk-through.
 - Add a comparison with Salesforce, HubSpot and Zoho CRM to the README and docs/COMPARISON.md.
+- Add a portable Hermes Agent plugin (scoped MCP server and operating skill), identity-checked installer, real-binary adapter E2E coverage and a four-runtime MCP registration plan.
 - Add per-agent brain exclusions by folder, entity ID, and frontmatter value.
 - Add optional fail-closed read auditing and expose audit write failures in readiness.
 - Derive stable external note identities from configured frontmatter fields without writing to the source; isolate duplicate identities and report identity sources in doctor.
