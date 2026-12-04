@@ -26,16 +26,21 @@ access to the CRM. Everything here is configured by the owner; agents cannot cha
 ```json
 {"id": "marketing", "role": "sdr", "token_sha256": "...",
  "brain": {"allow_folders": ["Companies"], "deny_tags": ["board", "family"],
+           "deny_folders": ["Companies/Private"], "deny_ids": ["native:example"],
+           "deny_values": {"relationship": ["family", "board"], "company": ["Acme Holdings"]},
            "fields": ["role", "company", "tier"]}}
 ```
 
 - `allow_folders`: brain-relative folders this agent may read (empty = all mapped).
+- `deny_folders`: excluded brain-relative folders and their descendants; takes precedence over `allow_folders`. Absolute paths and traversal are rejected for both lists.
+- `deny_ids`: exact entity IDs, as returned by `crm_search`, that are invisible.
+- `deny_values`: hide entities when a scalar or list frontmatter value matches a listed value, ignoring case, surrounding whitespace and quotes. Up to 20 fields and 50 values per field; field names contain 1–64 ASCII letters, digits, underscores or hyphens.
 - `deny_tags`: entities with any of these tags are invisible.
 - `fields`: metadata returned; add `"body"` to include note text. Name and type are
   always returned. Empty = the default safe set plus body.
 
 The projection is applied where the brain is read, so search, entity reads,
-`crm_get_context`, briefs, insights, the playbooks resource and link validation all
+`crm_get_context`, briefs, insights, events, the playbooks resource and link validation all
 obey it. No copy of the data is made. Hidden entities answer `not_found`.
 
 ## 3. Read audit

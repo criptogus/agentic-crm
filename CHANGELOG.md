@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add per-agent brain exclusions by folder, entity ID, and frontmatter value.
+
 ## 0.1.0-alpha — 2026-12-03
 
 - Native Markdown brain and configurable read-only external adapter.

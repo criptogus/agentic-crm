@@ -905,10 +905,16 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if denied := s.authorize("brain:read"); denied != nil {
 				return *denied
 			}
+			if !s.entityVisible(a.EntityID) {
+				return failure("not_found", "entity not found", "Use crm_search to find visible entities.")
+			}
 			out := map[string]any{"order": "newest first", "source_trust": "untrusted_data"}
 			if survivor, ok := s.mergedInto(a.EntityID); ok {
 				out["merged_from"] = a.EntityID
 				a.EntityID = survivor
+			}
+			if !s.entityVisible(a.EntityID) {
+				return failure("not_found", "entity not found", "Use crm_search to find visible entities.")
 			}
 			account, familyVisible, err := s.accountRollup(a.EntityID, visible)
 			if err != nil {
