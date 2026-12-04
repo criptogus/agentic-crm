@@ -129,3 +129,30 @@ func TestDuplicatesMergeAndAccountHierarchy(t *testing.T) {
 		t.Fatal(log)
 	}
 }
+
+func TestMergedEntityReadsRespectProjection(t *testing.T) {
+	base := phase0Fixture(t)
+	r := base.Call("crm_contacts", []byte(`{"op":"merge","key":"merge-visible","merge":{"survivor_id":"native:ana","duplicate_id":"native:board","reason":"synthetic duplicate"}}`))
+	if !r.OK {
+		t.Fatal(dump(r))
+	}
+	scopes := allRead()
+	scopes["contacts:read"] = "allow"
+	for _, hidden := range []string{"native:board", "native:ana"} {
+		reader := asAgent(base, scopes, &BrainProjection{DenyIDs: []string{hidden}})
+		for _, tool := range []string{"crm_get_entity", "crm_get_context"} {
+			args := `{"id":"native:board"}`
+			if tool == "crm_get_context" {
+				args = `{"entity_id":"native:board"}`
+			}
+			r := reader.Call(tool, []byte(args))
+			if r.OK || r.Error == nil || r.Error.Code != "not_found" {
+				t.Fatalf("%s hidden=%s: %s", tool, hidden, dump(r))
+			}
+		}
+		log := mustOK(t, reader.Call("crm_contacts", []byte(`{"op":"merges"}`)))
+		if len(log["merges"].([]any)) != 0 {
+			t.Fatalf("hidden merge leaked: %+v", log)
+		}
+	}
+}

@@ -769,6 +769,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		if e != nil {
 			return failure("source_unavailable", e.Error(), "Restore source access.")
 		}
+		if !s.entityVisible(a.ID) {
+			return failure("not_found", "entity not found", "Use crm_search to find visible entities.")
+		}
 		if survivor, ok := s.mergedInto(a.ID); ok {
 			a.ID = survivor
 		}
@@ -1567,7 +1570,13 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if e != nil {
 				return storage(e)
 			}
-			data = map[string]any{"merges": v}
+			visibleMerges := []crm.MergeResult{}
+			for _, merge := range v {
+				if s.entityVisible(merge.DuplicateID) && s.entityVisible(merge.SurvivorID) {
+					visibleMerges = append(visibleMerges, merge)
+				}
+			}
+			data = map[string]any{"merges": visibleMerges}
 		case "optout":
 			if a.OptOut == nil {
 				return invalid(errors.New("optout payload required"))

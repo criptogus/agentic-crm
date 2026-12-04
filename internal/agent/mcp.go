@@ -85,6 +85,9 @@ func NewMCP(s Service) *mcp.Server {
 			s.audit("crm_search", []byte(`{"kind":"playbook"}`), *denied)
 			return nil, errors.New(denied.Error.Message)
 		}
+		if s.Brain.Access.ReadAuditRequired && (s.Store == nil || s.Store.DB == nil) {
+			return nil, errors.New(auditUnavailable().Error.Message)
+		}
 		scan, err := crm.ScanBrain(s.Brain)
 		if err != nil {
 			return nil, err
