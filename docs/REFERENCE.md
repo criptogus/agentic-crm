@@ -2593,7 +2593,7 @@ Search authorized brain entities (person, organization, playbook). Returns bound
 
 ## crm_signals
 
-List proactive signals (op=list), acknowledge handled signals (op=ack), or trigger a bounded worker cycle (op=run_cycle).
+List proactive signals (op=list), acknowledge handled signals (op=ack), run the automation monitor once (op=monitor), or trigger a bounded worker cycle (op=run_cycle).
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -2603,7 +2603,7 @@ List proactive signals (op=list), acknowledge handled signals (op=ack), or trigg
 | `limit` | integer |  |
 | `monitor` | null object |  |
 | `offset` | integer |  |
-| `op` | string | list (default), ack or run_cycle |
+| `op` | string | list (default), ack, monitor or run_cycle |
 | `state` | string | open, acknowledged or resolved |
 
 <details>
@@ -2667,7 +2667,7 @@ List proactive signals (op=list), acknowledge handled signals (op=ack), or trigg
       "type": "integer"
     },
     "op": {
-      "description": "list (default), ack or run_cycle",
+      "description": "list (default), ack, monitor or run_cycle",
       "type": "string"
     },
     "state": {

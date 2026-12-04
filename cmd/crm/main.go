@@ -128,7 +128,7 @@ func run() error {
 			}
 		}
 		if cmd != "serve" && cmd != "mcp" && cmd != "call" && cmd != "work" && cmd != "doctor" {
-			return fmt.Errorf("policy mode supports only serve, mcp, call and work; use scoped tools")
+			return fmt.Errorf("policy mode supports only serve, mcp, call, work and doctor; use scoped tools")
 		}
 	}
 	if cmd == "init" {

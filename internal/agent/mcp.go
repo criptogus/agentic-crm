@@ -128,7 +128,7 @@ func registerTools(server *mcp.Server, call Caller, on func(string) bool) {
 		register[TasksInput](server, call, "crm_tasks", "List canonical tasks from native or external JSON snapshot provider (op=list), or create/update native tasks (op=save).")
 	}
 	if on(toolModule["crm_signals"]) {
-		register[SignalsInput](server, call, "crm_signals", "List proactive signals (op=list), acknowledge handled signals (op=ack), or trigger a bounded worker cycle (op=run_cycle).")
+		register[SignalsInput](server, call, "crm_signals", "List proactive signals (op=list), acknowledge handled signals (op=ack), run the automation monitor once (op=monitor), or trigger a bounded worker cycle (op=run_cycle).")
 	}
 	if on(toolModule["crm_insights"]) {
 		register[InsightsInput](server, call, "crm_insights", "List saved assessments (op=list), optionally reserve budget (op=reserve), or save an evidence-backed insight in 1 step (op=save; used_tokens optional).")

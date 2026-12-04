@@ -138,7 +138,7 @@ type TasksInput struct {
 }
 
 type SignalsInput struct {
-	Op      string            `json:"op,omitempty" jsonschema:"list (default), ack or run_cycle"`
+	Op      string            `json:"op,omitempty" jsonschema:"list (default), ack, monitor or run_cycle"`
 	Key     string            `json:"key,omitempty" jsonschema:"Idempotency key for op=ack"`
 	Limit   int               `json:"limit,omitempty"`
 	Offset  int               `json:"offset,omitempty"`
