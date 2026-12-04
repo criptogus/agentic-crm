@@ -79,6 +79,7 @@ func run() error {
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	dir := f.String("workspace", "data", "private CRM workspace")
 	cfg := f.String("config", "", "brain config; defaults to workspace/config.json")
+	requireProfile := f.String("require-profile", "", "doctor: require agent-full configuration readiness")
 	query := f.String("query", "", "search text")
 	tool := f.String("tool", "", "tool name for call; JSON arguments are read from stdin")
 	policyPath := f.String("policy", "", "owner-controlled policy file")
@@ -91,6 +92,9 @@ func run() error {
 	remote := f.String("remote", "", "mcp/call: forward tools to a crm serve URL (isolated mode; needs --token-file, never opens the workspace)")
 	if e := f.Parse(os.Args[2:]); e != nil {
 		return e
+	}
+	if *requireProfile != "" && (cmd != "doctor" || *requireProfile != "agent-full") {
+		return errors.New("--require-profile agent-full is supported only by doctor")
 	}
 	if *remote != "" {
 		return runRemote(cmd, *remote, *tokenFile, *tool)
@@ -178,9 +182,18 @@ func run() error {
 				}
 				report["policy"] = pol
 			}
+			profileReady := true
+			if *requireProfile == "agent-full" {
+				profile := c.FullProfileReadiness(v)
+				report["profile_readiness"] = profile
+				profileReady = profile.Ready
+			}
 			e = encode(report)
 			if e != nil {
 				return e
+			}
+			if !profileReady {
+				return errors.New("agent-full configuration is not ready; inspect profile_readiness.blockers")
 			}
 			if len(v.Entities) == 0 {
 				return fmt.Errorf("no entities found: create native entities or review mapping")

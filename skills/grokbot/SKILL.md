@@ -92,3 +92,12 @@ before proposing playbook changes. Contact-rule refusals mean schedule, not retr
 
 For site leads, analytics and ad data, journeys, quotes and the forecast, follow
 skills/marketing-revenue-operator/SKILL.md (guide: docs/REVENUE-AND-MARKETING.md).
+
+## Complete profile (shared across runtimes)
+
+For a requested full-capability installation, follow `docs/AGENT-FULL-PROFILE.md`.
+Use `setup --profile agent-full` only when the installed binary advertises the flag;
+otherwise build the current source or wait for a release that includes it. Verify
+with `doctor --require-profile agent-full`. Preserve existing brain namespace and
+canonical task authority. Other MCP runtimes use the same profile. Configuration
+readiness never proves that the runtime loaded the tools or a connector executed work.

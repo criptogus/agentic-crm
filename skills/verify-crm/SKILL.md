@@ -59,3 +59,11 @@ Privacy changes must run scripts/e2e_privacy.py through the batch verifier. Cove
 projected fields and hidden events for all-opportunity callers, per-record audit,
 owner export/confirmed erase of blocked archived notes, and remote CLI/MCP over
 authenticated HTTP. Keep OS isolation and live data-erasure claims separate.
+
+Complete-profile changes must run `scripts/e2e_agent_profile.py` through the batch
+verifier. Cover native empty/readiness transitions, alternative mappings, unchanged
+external files, canonical task freshness, stable/duplicate identities, optional-module
+permissions and generated MCP plus HTTP discovery. Keep the shared `agent-full`
+profile independent of GrokBot, Claude, Codex or Hermes registration. Run strict
+`crm doctor --require-profile agent-full` on the target configuration; never treat it
+as a live model/connector evaluation or an authorization to send.

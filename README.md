@@ -197,6 +197,18 @@ Setup already starts the worker; do not launch a second copy. If you used
 Already have a Markdown second brain, such as an Obsidian vault? Connect it read-only
 with `--brain-config` instead of copying your notes. See [ADOPTION](docs/ADOPTION.md).
 
+## Complete profile for any agent runtime
+
+Use `crm setup --profile agent-full` to enable all eight modules and all 20 MCP
+tools explicitly. It works with GrokBot, Claude, Codex, Hermes and other MCP clients;
+role scopes and approval policy still apply. Connect an existing second brain with
+`--brain-config`, or use native memory. Strict readiness is checked with
+`crm doctor --workspace DIR --require-profile agent-full`.
+
+This profile is available in source; check `crm setup --help` before using a released
+binary. See the [complete profile guide](docs/AGENT-FULL-PROFILE.md) and
+[delivery roadmap](docs/ROADMAP.md) for setup and live-runtime acceptance gates.
+
 ## Starting permissions
 
 | Need | Role preset | Can |
