@@ -26,10 +26,12 @@ type Member struct {
 	Person     string `json:"person,omitempty"`
 	Team       string `json:"team,omitempty"`
 	Visibility string `json:"visibility"`
+	// ReadConfidential is used for coverage reports only; never serialized.
+	ReadConfidential bool `json:"-"`
 }
 
 func (p *Principal) member() Member {
-	return Member{Agent: p.ID, Role: p.Role, Person: p.Person, Team: p.Team, Visibility: p.Visibility}
+	return Member{Agent: p.ID, Role: p.Role, Person: p.Person, Team: p.Team, Visibility: p.Visibility, ReadConfidential: p.Scopes["brain:read_confidential"] == "allow"}
 }
 
 func normalizeVisibility(p *Principal) error {

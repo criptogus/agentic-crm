@@ -210,3 +210,14 @@
 - One HTTP data path: the legacy `/api/deals`, `/api/brain`, `/api/entities`,
   `/api/actions`, `/api/schema` and `/api/export` routes were removed; the console and
   every client use `POST /api/tools/NAME` (`crm export` remains for JSON export).
+
+## 0.16.1-alpha
+
+- Coverage report: `crm doctor` and `crm_status section=coverage` show, per mapped
+  folder, how many notes exist, were loaded, are confidential, and why the rest were
+  left out; how many notes each agent can read; whether any agent can read confidential
+  notes; and whether opportunities were imported. Warnings say how to fix each gap.
+- `crm_status` (session) carries a `coverage_notice` while gaps remain, so every agent
+  tells the owner instead of assuming a full migration.
+- Install prompt asks where the previous CRM lives and what agents may see
+  (including confidential notes), imports deals, and reports coverage first.

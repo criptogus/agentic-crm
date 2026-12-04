@@ -3229,7 +3229,7 @@ Discover capabilities, caller identity/scopes, provider readiness, pipeline/fiel
 | Argument | Type | Description |
 | --- | --- | --- |
 | `output` | null object | Optional read output controls |
-| `section` | string | Optional filter: session (default), all, capabilities, whoami, readiness, schema, rules, roles or directory |
+| `section` | string | Optional filter: session (default), all, capabilities, whoami, readiness, coverage, schema, rules, roles or directory |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -3261,7 +3261,7 @@ Discover capabilities, caller identity/scopes, provider readiness, pipeline/fiel
       ]
     },
     "section": {
-      "description": "Optional filter: session (default), all, capabilities, whoami, readiness, schema, rules, roles or directory",
+      "description": "Optional filter: session (default), all, capabilities, whoami, readiness, coverage, schema, rules, roles or directory",
       "type": "string"
     }
   },

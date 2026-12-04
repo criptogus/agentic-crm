@@ -88,6 +88,16 @@ with crm_contacts before contacting anyone, tag every planned message, record ev
 response, let the CRM assign experiment variants, and read crm_learning op=weekly
 before proposing playbook changes. Contact-rule refusals mean schedule, not retry.
 
+## Coverage of the owner's previous data
+
+The CRM reads only what is mapped and imported. When `crm_status` returns a
+`coverage_notice`, or after any install or import, read `crm_status section=coverage`
+and tell the owner `tell_the_human` in their language, with each warning in plain
+words. Never claim the CRM has all of the owner's data while `complete` is false and the
+owner has not accepted the remaining gaps. Common fixes: add
+`brain:read_confidential` to agents the owner authorized, `crm import` for deals, set
+`type: person`/`type: company` on notes, `crm assign-ids` for duplicates.
+
 ## Marketing and revenue
 
 For site leads, analytics and ad data, journeys, quotes and the forecast, follow

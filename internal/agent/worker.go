@@ -127,6 +127,8 @@ func (s Service) Readiness() map[string]any {
 		"brain_available":              brainErr == nil,
 		"entity_count":                 len(scan.Entities),
 		"brain_diagnostic_count":       len(scan.Issues),
+		"coverage_complete":            s.Coverage().Complete,
+		"coverage_details":             "crm_status section=coverage",
 		"tasks_available":              s.Brain.ModuleOn("tasks") && taskErr == nil,
 		"task_count":                   taskCount,
 		"task_provider":                s.Brain.TaskMode(),
@@ -161,4 +163,47 @@ func moduleState(on bool) string {
 		return "active"
 	}
 	return "disabled"
+}
+
+// Coverage reports how much of the owner's data the CRM loaded and how much
+// this caller can read, with plain instructions to close the gaps.
+func (s Service) Coverage() crm.CoverageReport {
+	raw := s.Brain
+	raw.View = nil
+	scan, _ := crm.ScanBrain(raw)
+	var visible *int
+	readConf := s.Principal == nil || s.Principal.Scopes["brain:read_confidential"] == "allow"
+	if s.Principal != nil {
+		if view := s.entityView(); view != nil {
+			n := 0
+			for _, x := range scan.Entities {
+				if _, ok := view(x); ok {
+					n++
+				}
+			}
+			visible = &n
+		}
+	}
+	var agents []string
+	if s.Principal != nil {
+		agents = []string{}
+		for _, m := range s.Principal.directory {
+			if m.ReadConfidential {
+				agents = append(agents, m.Agent)
+			}
+		}
+		if readConf && !contains(agents, s.Principal.ID) {
+			agents = append(agents, s.Principal.ID)
+		}
+	}
+	return crm.BuildCoverage(s.Brain, scan, s.Store, visible, readConf, agents)
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }

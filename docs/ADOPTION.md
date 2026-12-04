@@ -4,6 +4,13 @@ Alpha 0.12 lets a company try the CRM without migrating anything: connect or imp
 what exists, run in shadow, measure divergence, then decide. Every command here is an
 owner command run as the OS owner; agents cannot run them.
 
+
+> **Nothing is migrated by itself.** The CRM reads a second brain in place, only from the
+> mapped folders, and hides confidential notes from agents without
+> `brain:read_confidential`. Deals and pipeline history arrive only through `crm import`.
+> Run `crm doctor` (section `coverage`) or `crm_status section=coverage` to see exactly
+> what was loaded, what each agent can read and why anything was left out.
+
 ## 1. Import with a suggested schema
 
 ```sh
