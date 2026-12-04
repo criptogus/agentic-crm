@@ -18,7 +18,7 @@ small so agents spend context on the work.
 ![Status](https://img.shields.io/badge/status-alpha%200.18-orange)
 [![Read budget](https://img.shields.io/badge/default%20read%20budget-16%20KiB-00796B)](docs/COMMUNICATION.md)
 
-[Product page](PRODUCT.md) · [Latest release](https://github.com/criptogus/agentic-crm/releases/latest) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Features](#what-your-agents-get) · [Token efficiency](#agent-communication-cost) · [Guides](#guides) · [Product overview (PDF)](https://zeroagency.ai/files/agentic-crm-overview.pdf) · [Project page](https://zeroagency.ai/products/agentic-crm)
+[Product page](PRODUCT.md) · [Latest release](https://github.com/criptogus/agentic-crm/releases/latest) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Compare](#how-it-compares) · [Features](#what-your-agents-get) · [Token efficiency](#agent-communication-cost) · [Guides](#guides) · [Product overview (PDF)](https://zeroagency.ai/files/agentic-crm-overview.pdf) · [Project page](https://zeroagency.ai/products/agentic-crm)
 
 </div>
 
@@ -87,50 +87,25 @@ Agentic CRM is built for agents from day one.
 
 ## How it works
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Owner
-    participant Agent as Agent team
-    participant CRM as Agentic CRM
-    participant Channel as Your connectors
-    participant Worker as Local worker
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.svg">
+  <img alt="How Agentic CRM works: 1 the worker wakes the agent when work is due, 2 the agent reads focused context, 3 plans the action with a retry key, 4 you approve the exact text when your approval mode asks, 5 the CRM checks policy and clears one dispatch, 6 the agent sends through its own connector, 7 the outcome and receipt are recorded. With nothing left to do, the agent stops until the next wake." src="docs/assets/how-it-works-light.svg" width="100%">
+</picture>
 
-    Note over Worker: Runs without a model
-    Worker-->>Agent: Wake when work needs attention
+1. **Wake.** A local worker with no model inside sees due actions and signals, and wakes
+   your agent. No tokens are spent while the pipeline is idle.
+2. **Read.** The agent asks for focused context: opportunity, contacts, recent messages and
+   open promises, within a 16 KiB default read budget.
+3. **Plan.** It plans the action under CRM policy, with a stable retry key.
+4. **Approve.** In approval mode you approve the exact text in the owner console. In
+   autonomous mode this step is skipped, except for the channels you still want to see.
+5. **Clear.** The CRM checks contact rules, opt-outs and approvals, and clears a single dispatch.
+6. **Send.** The agent sends through its own connector. The CRM has none inside.
+7. **Record.** The agent records *delivered*, *failed* or *unknown*, and the CRM returns a
+   complete receipt. With nothing left to do, the agent stops until the next wake.
 
-    rect rgb(239, 246, 255)
-        Agent->>CRM: Request focused context
-        CRM-->>Agent: Authorized data (16 KiB default read budget)
-    end
-
-    rect rgb(240, 253, 250)
-        Agent->>CRM: Plan action with a stable retry key
-        opt Owner approval required by policy
-            Owner->>CRM: Approve the exact message
-        end
-        Agent->>CRM: Request single dispatch
-        CRM-->>Agent: Dispatch clearance after policy checks
-    end
-
-    rect rgb(254, 243, 199)
-        Agent->>Channel: Send through its own connector
-        Channel-->>Agent: Delivery outcome or uncertainty
-        Agent->>CRM: Record delivered, failed or unknown
-        CRM-->>Agent: Complete write receipt
-    end
-
-    Note over Agent: No actionable work? Stop until the next wake.
-```
-
-**Read → decide → act → record → stop.** Agents request focused context, plan an
-intent under CRM policy, send through their own connectors after dispatch clearance,
-and record the outcome. The owner controls approval mode. The local worker can wake
-agents when attention is needed; agents stop when there is no actionable work.
-
-Solid arrows show requests and owner approval. Dashed arrows show responses
-and worker wake-ups. The CRM keeps state, evidence and rules; the runtime supplies the model
-and connectors. Read responses default to 16 KiB; write receipts remain complete.
+The CRM keeps state, evidence and rules; your agent runtime supplies the model and the
+connectors. The diagram source is [`scripts/diagrams/how_it_works.py`](scripts/diagrams/how_it_works.py).
 
 **Every promise follows the same path:**
 
@@ -141,6 +116,29 @@ meeting or message → commitment (exact quote) → planned action → your appr
 
 A retry never opens a second send. An *unknown* outcome blocks blind resends until it is
 reconciled. External approval authorities are checked again at send time.
+
+## How it compares
+
+Side by side with Salesforce, HubSpot and Zoho CRM, from public vendor information
+(December 2026; features vary by edition and plan).
+
+| | Agentic CRM | Salesforce | HubSpot | Zoho CRM |
+|---|---|---|---|---|
+| License and cost | Apache-2.0; no per-user fee, you pay only for your AI model | Per user/month + AI usage | Per user/seat + AI credits | Per user/month |
+| Where data lives | Your server: one binary + SQLite | Vendor cloud | Vendor cloud | Vendor cloud |
+| Built for AI agents | MCP-first, any model, roles per agent | Agentforce | Breeze | Zia |
+| Idempotent writes (no duplicates) | Yes | Partial | Partial | Partial |
+| Commitments backed by an exact quote | Yes | No | No | No |
+| Approval bound to the exact text | Yes (hash) | Generic approvals | Generic approvals | Generic approvals |
+| Single send with a receipt | Yes | No | No | No |
+| Audit of every read | Yes | Shield (add-on) | Enterprise | Partial |
+| Encrypted backup to your own folder | Yes | Add-on | Export | Export |
+| **Where they win today** | | | | |
+| Visual interface for people | Simple owner console | Yes | Yes | Yes |
+| Native connectors, mobile app, 24/7 support | No | Yes | Yes | Yes |
+| Maturity and app marketplace | Alpha | Yes | Yes | Yes |
+
+About 40 capabilities in five groups, with sources: [full comparison](docs/COMPARISON.md).
 
 ## Quickstart
 
@@ -240,6 +238,7 @@ tied to one industry.
 | Forecast, quotes, attribution, journeys | [REVENUE-AND-MARKETING](docs/REVENUE-AND-MARKETING.md) |
 | Encrypted backups | [BACKUPS](docs/BACKUPS.md) |
 | Every tool, op and scope (20 tools; 17 on by default) | [REFERENCE](docs/REFERENCE.md) (generated) |
+| Comparison with Salesforce, HubSpot and Zoho CRM | [COMPARISON](docs/COMPARISON.md) |
 | What exists today | [STATUS](docs/STATUS.md) · [CHANGELOG](CHANGELOG.md) |
 
 ## Honest limits
