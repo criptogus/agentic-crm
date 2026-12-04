@@ -67,3 +67,8 @@ permissions and generated MCP plus HTTP discovery. Keep the shared `agent-full`
 profile independent of GrokBot, Claude, Codex or Hermes registration. Run strict
 `crm doctor --require-profile agent-full` on the target configuration; never treat it
 as a live model/connector evaluation or an authorization to send.
+
+Release work must run the full source verifier before tagging, then
+`python3 scripts/verify_release.py --version VERSION` against the published artifacts.
+This reuses the E2E batch with `--binary` and never invokes Go. Distinguish source
+checks, packaged Linux CI, native-host installation and untested target execution.

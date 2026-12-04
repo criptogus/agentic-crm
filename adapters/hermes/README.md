@@ -7,15 +7,15 @@ It reuses the real CRM binary and adds no model, polling loop or duplicate tools
 The package follows the [official portable-plugin contract](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/developer-guide/plugins/index.md#portable-agent-plugins-v1-packages).
 An older Hermes without this support needs an upgrade or a manually configured
 native `mcp_servers` entry. This is a local package in this repository, not a Nous
-catalog listing and not included in the existing v0.18.0 binary archives.
+catalog listing. It is included in release archives starting with v0.19.0.
 
 ## Prepare an agent identity
 
 For a **new** CRM workspace, the published installer can provision Hermes' identity:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.18.0/scripts/install.sh \
-  | CRM_VERSION=v0.18.0 sh -s -- --workspace "$HOME/agentic-crm" --agents hermes:sales --mode approval
+curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.19.0/scripts/install.sh \
+  | CRM_VERSION=v0.19.0 sh -s -- --workspace "$HOME/agentic-crm" --agents hermes:sales --profile agent-full --mode approval
 ```
 
 For an existing workspace, select an already-issued agent with the appropriate
@@ -23,9 +23,10 @@ role using `--agent ID`. Do not rerun setup over an existing workspace or copy t
 owner's token. The helper checks the authenticated actor and rejects approver and
 worker roles, including renamed approver token files.
 
-## Install the plugin from source
+## Install the bundled plugin
 
-From a checkout of this repository:
+Extract the v0.19.0 release archive for your platform and run from its directory
+(or use a repository checkout). No compilation is required:
 
 ```sh
 python3 adapters/hermes/install.py --workspace "$HOME/agentic-crm" --agent hermes --dry-run

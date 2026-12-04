@@ -211,7 +211,7 @@
   `/api/actions`, `/api/schema` and `/api/export` routes were removed; the console and
   every client use `POST /api/tools/NAME` (`crm export` remains for JSON export).
 
-## Unreleased — complete agent profile and delivery roadmap
+## 0.19.0-alpha — 2026-12-04 — complete agent profile and delivery roadmap
 
 - Add runtime-independent `setup --profile agent-full` for GrokBot, Claude, Codex,
   Hermes and other MCP clients, preserving approval and canonical task authority.
@@ -221,3 +221,8 @@
   agent provisioning; confidential brain access remains an explicit separate grant.
 - Add a private-config template, phased outcome-based roadmap and real CLI/MCP/HTTP
   profile regression suite. Core module defaults and existing workspaces remain unchanged.
+
+- Publish five platform binaries with adapter guides, skills and templates; gate release
+  publication on full source verification and packaged Linux E2E.
+- Add `scripts/verify_release.py --version v0.19.0` for checksum-verified public
+  installation and the existing binary-only E2E suite, without invoking Go.

@@ -46,6 +46,16 @@ with tempfile.TemporaryDirectory(prefix='crm-install-') as tmp:
     assert 'crm_revenue' not in caps['tools'] and 'crm_marketing' not in caps['tools'], caps['tools']
     checks.append('fresh workspace reports the chosen mode and owner language; revenue and marketing are off by default')
 
+    full_ws = tmp / 'full-profile'
+    full = subprocess.run(['sh', str(repo / 'scripts/install.sh'), '--workspace', str(full_ws), '--profile', 'agent-full', '--mode', 'approval', '--no-worker'],
+                          env=env, capture_output=True, text=True, timeout=120)
+    assert full.returncode == 0, full.stderr
+    full_report = json.loads(full.stdout)
+    assert full_report['profile'] == 'agent-full' and full_report['execution_mode'] == 'approval'
+    assert len(full_report['profile_readiness']['modules']) == 8 and all(full_report['profile_readiness']['modules'].values())
+    assert not full_report['profile_readiness']['configuration_ready'], 'empty native memory must not claim readiness'
+    checks.append('installer forwards agent-full to the packaged binary and preserves approval mode')
+
     archive.write_bytes(archive.read_bytes() + b'tampered')
     bad = subprocess.run(['sh', str(repo / 'scripts/install.sh'), '--workspace', str(tmp / 'ws2')], env=dict(env, CRM_INSTALL_DIR=str(tmp / 'release2')),
                          capture_output=True, text=True, timeout=120)

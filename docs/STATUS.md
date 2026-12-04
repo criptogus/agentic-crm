@@ -1,12 +1,12 @@
-# Status — alpha 0.18
+# Status — alpha 0.19
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
 
 The [delivery roadmap](ROADMAP.md) tracks the next operational milestones.
-Source increment after 0.18: `setup --profile agent-full` enables all modules for
+Available in v0.19.0: `setup --profile agent-full` enables all modules for
 any MCP runtime; `doctor --require-profile agent-full` checks configuration readiness.
-This is not yet a released-binary or live-host acceptance claim. See
+Release E2E is separate from live-host acceptance. See
 [complete profile](AGENT-FULL-PROFILE.md).
 
 ## Works today

@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/main/scripts/install.sh \
 #     | sh -s -- --workspace "$HOME/agentic-crm" --mode approval --language pt-BR
 #
-# Every argument is passed to `crm setup`. Set CRM_VERSION=v0.18.0 to pin a
+# Every argument is passed to `crm setup`. Set CRM_VERSION=v0.19.0 to pin a
 # release, or CRM_INSTALL_ONLY=1 to download without running setup.
 set -eu
 
@@ -71,7 +71,7 @@ chmod 0755 "$dest/$version/crm"
 say "installed $dest/$version/crm (checksum verified)"
 
 if [ "${CRM_INSTALL_ONLY:-}" = "1" ] || [ "$#" -eq 0 ]; then
-  say "next: $dest/$version/crm setup --workspace DIR [--mode approval|autonomous] [--language en|pt-BR]"
+  say "next: $dest/$version/crm setup --workspace DIR [--profile core|agent-full] [--mode approval|autonomous] [--language en|pt-BR]"
   exit 0
 fi
 exec "$dest/$version/crm" setup "$@"

@@ -87,7 +87,7 @@ usage; do not promise that protocol byte savings equal billing savings.
 4. Add a shared installer flag only after the relevant adapter passes acceptance;
    failures must leave the working CRM installation usable and name the next step.
 5. Include adapter source/bundles in a future release and document the supported
-   client versions. The existing v0.18.0 binary archives do not contain this new plugin.
+   client versions. Release v0.19.0 archives include the plugin; v0.18.0 archives do not.
 
 Owner/operator decisions required at deployment time: selected runtime/profile,
 agent role, workspace, approval mode, and whether to enable a supported wake receiver.

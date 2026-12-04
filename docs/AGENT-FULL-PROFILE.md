@@ -11,15 +11,24 @@ profile setup; follow the [adapter guides](../adapters/README.md) or
 
 ## Availability
 
-Build from the commit containing this guide until a release includes `--profile`:
+Available in release **v0.19.0** and later. No Go compiler or git is needed:
 
 ```sh
-go build -trimpath -o bin/crm ./cmd/crm
-./bin/crm setup --help
+curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.19.0/scripts/install.sh \
+  | CRM_VERSION=v0.19.0 sh -s -- --workspace "$CRM_WORKSPACE" --profile agent-full --mode approval
 ```
 
-Do not pass new flags to an older release or claim an upgrade was installed because
-the source guide exists. The existing installer forwards setup flags unchanged.
+Linux and macOS: the installer selects the architecture and verifies SHA256SUMS.
+Windows: download the amd64 ZIP and SHA256SUMS from the release, compare the ZIP
+with `Get-FileHash -Algorithm SHA256`, extract it and run `crm.exe setup` with the
+same flags. Release archives also contain adapter instructions (including Hermes),
+skills, templates and guides. Runtime registration is still a separate step.
+
+For an existing brain, prepare the private mapping first and add `--brain-config`
+to this command. The native command above deliberately starts with empty memory.
+The installed executable is at `$HOME/.local/share/agentic-crm-release/v0.19.0/crm`
+(or the directory set by `CRM_INSTALL_DIR`); setup also copies it to the workspace's
+`bin/crm`. Use that executable for the commands below, replacing `./bin/crm`.
 
 ## Existing second brain
 
@@ -87,7 +96,9 @@ entity, then run strict doctor. Do not seed fake people into a real workspace to
 8. Configure backup location/public key, test restoration, then run the pilot's approved
    sandbox connector journey. Record model/client versions, costs, outcomes and blockers.
 
-Run `python3 scripts/verify.py` in a source checkout for synthetic CLI/MCP/HTTP tests.
+From an extracted release archive, run `python3 scripts/verify.py --binary ./crm`
+for synthetic CLI/MCP/HTTP tests without Go (Linux/macOS with Python).
+A source checkout can also run `python3 scripts/verify.py` for Go tests and builds.
 Keep that evidence separate from host acceptance. Do not send real messages as E2E fixtures.
 
 ## Ready means what?

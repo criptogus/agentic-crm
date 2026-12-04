@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-command verification. Temporary workspaces only; no real brain writes."""
 import argparse,json,subprocess,tempfile,time,pathlib,sys,os
-p=argparse.ArgumentParser();p.add_argument('--output',default='artifacts/verify.json');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--output',default='artifacts/verify.json');p.add_argument('--binary',help='Verify an existing release binary without compiling; Go tests and cross-build are excluded');a=p.parse_args()
 root=pathlib.Path(__file__).resolve().parents[1];results=[]
 def run(name,args,expected_failure=False):
  start=time.monotonic();r=subprocess.run(args,cwd=root,text=True,capture_output=True)
@@ -9,12 +9,15 @@ def run(name,args,expected_failure=False):
  results.append(dict(name=name,exit_code=code,seconds=round(time.monotonic()-start,3),output=(r.stdout+r.stderr)[-12000:]))
  print(f'{name}: {"PASS" if code==0 else "FAIL"}',flush=True)
  return r
-run('unit-and-contract-tests',['go','test','-race','-count=1','./...'])
-run('static-analysis',['go','vet','./...'])
+if not a.binary:
+ run('unit-and-contract-tests',['go','test','-race','-count=1','./...'])
+ run('static-analysis',['go','vet','./...'])
 with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
- binary=str(pathlib.Path(tmp)/'crm')
- build=run('build',['go','build','-o',binary,'./cmd/crm'])
- if build.returncode==0:
+ binary=str(pathlib.Path(a.binary).resolve()) if a.binary else str(pathlib.Path(tmp)/'crm')
+ build=None if a.binary else run('build',['go','build','-o',binary,'./cmd/crm'])
+ if a.binary and (not pathlib.Path(binary).is_file() or not os.access(binary,os.X_OK)):
+  p.error('--binary must name an existing executable')
+ if a.binary or build.returncode==0:
   run('complete-agent-profile-e2e',[sys.executable,'scripts/e2e_agent_profile.py',binary])
   run('second-brain-mapping',[binary,'doctor','--config','examples/second-brain/config.json'])
   run('alternate-mapping',[binary,'doctor','--config','examples/alternate/config.json'])
@@ -37,7 +40,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
   run('revenue-marketing-security-e2e',[sys.executable,'scripts/e2e_revenue_marketing.py',binary])
   run('installer-e2e',[sys.executable,'scripts/e2e_install.py',binary])
   run('accounts-duplicates-e2e',[sys.executable,'scripts/e2e_accounts.py',binary])
-  if sys.platform=='darwin':
+  if sys.platform=='darwin' and not a.binary:
    env=os.environ.copy();env.update(GOOS='linux',GOARCH='amd64',CGO_ENABLED='0')
    start=time.monotonic();r=subprocess.run(['go','build','-o',tmp+'/crm-linux','./cmd/crm'],cwd=root,env=env,capture_output=True,text=True)
    results.append(dict(name='linux-amd64-build',exit_code=r.returncode,seconds=round(time.monotonic()-start,3),output=r.stderr[-4000:]))
