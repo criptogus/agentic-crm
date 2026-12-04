@@ -3,7 +3,7 @@
   "root": "brain",
   "namespace": "native",
   "mappings": [
-    {"folder": "people", "kind": "person", "name_field": "title", "id_field": "id"},
+    {"folder": "people", "kind": "person", "name_field": "title", "id_field": "id", "identity_fields": ["external_id", "email"]},
     {"folder": "organizations", "kind": "organization", "name_field": "title", "id_field": "id"}
   ],
   "schema": {

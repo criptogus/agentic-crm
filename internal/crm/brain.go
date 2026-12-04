@@ -18,10 +18,11 @@ import (
 )
 
 type Mapping struct {
-	Folder    string `json:"folder"`
-	Kind      string `json:"kind"`
-	NameField string `json:"name_field"`
-	IDField   string `json:"id_field"`
+	Folder         string   `json:"folder"`
+	Kind           string   `json:"kind"`
+	NameField      string   `json:"name_field"`
+	IDField        string   `json:"id_field"`
+	IdentityFields []string `json:"identity_fields,omitempty"`
 }
 
 type Config struct {
@@ -62,10 +63,11 @@ type Entity struct {
 }
 
 type Scan struct {
-	Entities []Entity `json:"entities"`
-	Issues   []string `json:"issues"`
-	ReadOnly bool     `json:"read_only"`
-	Mode     string   `json:"mode"`
+	Entities        []Entity       `json:"entities"`
+	Issues          []string       `json:"issues"`
+	ReadOnly        bool           `json:"read_only"`
+	Mode            string         `json:"mode"`
+	IdentitySources map[string]int `json:"identity_sources"`
 }
 
 type SaveEntityInput struct {
@@ -276,9 +278,9 @@ func NativeConfig(root string) Config {
 		Root:      root,
 		Namespace: "native",
 		Mappings: []Mapping{
-			{"people", "person", "title", "id"},
-			{"organizations", "organization", "title", "id"},
-			{"playbooks", "playbook", "title", "id"},
+			{Folder: "people", Kind: "person", NameField: "title", IDField: "id"},
+			{Folder: "organizations", Kind: "organization", NameField: "title", IDField: "id"},
+			{Folder: "playbooks", Kind: "playbook", NameField: "title", IDField: "id"},
 		},
 	}
 }
@@ -293,7 +295,7 @@ func (c Config) effectiveMappings() []Mapping {
 		}
 	}
 	if st, err := os.Stat(filepath.Join(c.Root, "playbooks")); err == nil && st.IsDir() {
-		return append(append([]Mapping{}, c.Mappings...), Mapping{"playbooks", "playbook", "title", "id"})
+		return append(append([]Mapping{}, c.Mappings...), Mapping{Folder: "playbooks", Kind: "playbook", NameField: "title", IDField: "id"})
 	}
 	return c.Mappings
 }
@@ -362,16 +364,35 @@ func readCachedNote(root *os.Root, rootKey, relPath string, info fs.FileInfo) ca
 	return entry
 }
 
+// noteIdentity derives a stable entity ID: id_field, then the first non-empty
+// identity field (hashed, never the raw value), then the note path.
+func noteIdentity(c Config, m Mapping, meta map[string]any, path string) (string, string) {
+	id, _ := meta[m.IDField].(string)
+	if id != "" {
+		return c.Namespace + ":" + id, "id_field"
+	}
+	for _, field := range m.IdentityFields {
+		value, _ := meta[field].(string)
+		value = strings.ToLower(strings.TrimSpace(value))
+		if value != "" {
+			return c.Namespace + ":" + field + ":" + digest(value)[:24], "identity_fields"
+		}
+	}
+	return c.Namespace + ":path:" + path, "path"
+}
+
 // ScanBrain reads only explicit mappings. Symlinks are never followed.
 // Unchanged files reuse parsed metadata/revisions keyed by (mtime, size).
+// Notes sharing an ID are all excluded and reported, never merged.
 func ScanBrain(c Config) (Scan, error) {
-	out := Scan{Entities: []Entity{}, Issues: []string{}, ReadOnly: c.Mode != "native", Mode: c.Mode}
+	out := Scan{Entities: []Entity{}, Issues: []string{}, ReadOnly: c.Mode != "native", Mode: c.Mode, IdentitySources: map[string]int{"id_field": 0, "identity_fields": 0, "path": 0}}
 	root, e := os.OpenRoot(c.Root)
 	if e != nil {
 		return out, e
 	}
 	defer root.Close()
-	seen := map[string]bool{}
+	seen := map[string]int{}
+	duplicates := map[string]bool{}
 	for _, m := range c.effectiveMappings() {
 		if _, statErr := root.Stat(m.Folder); statErr != nil {
 			if c.Mode == "native" && m.Kind == "playbook" && errors.Is(statErr, fs.ErrNotExist) {
@@ -431,16 +452,17 @@ func ScanBrain(c Config) (Scan, error) {
 			if strings.TrimSpace(name) == "" {
 				return nil
 			}
-			id, _ := meta[m.IDField].(string)
-			if id == "" {
-				id = "path:" + p
-			}
-			id = c.Namespace + ":" + id
-			if seen[id] {
+			id, source := noteIdentity(c, m, meta, p)
+			out.IdentitySources[source]++
+			if index, ok := seen[id]; ok {
+				if !duplicates[id] {
+					out.Issues = append(out.Issues, out.Entities[index].Source+": duplicate source ID")
+					duplicates[id] = true
+				}
 				out.Issues = append(out.Issues, p+": duplicate source ID")
 				return nil
 			}
-			seen[id] = true
+			seen[id] = len(out.Entities)
 			out.Entities = append(out.Entities, Entity{id, m.Kind, name, p, parsed.revision, parsed.body, meta})
 			return nil
 		})
@@ -448,6 +470,13 @@ func ScanBrain(c Config) (Scan, error) {
 			return out, e
 		}
 	}
+	keptUnique := out.Entities[:0]
+	for _, entity := range out.Entities {
+		if !duplicates[entity.ID] {
+			keptUnique = append(keptUnique, entity)
+		}
+	}
+	out.Entities = keptUnique
 	sort.Slice(out.Entities, func(i, j int) bool { return out.Entities[i].Name < out.Entities[j].Name })
 	if c.View != nil {
 		kept := out.Entities[:0]

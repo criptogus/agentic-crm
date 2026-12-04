@@ -4,6 +4,7 @@
 
 - Add per-agent brain exclusions by folder, entity ID, and frontmatter value.
 - Add optional fail-closed read auditing and expose audit write failures in readiness.
+- Derive stable external note identities from configured frontmatter fields without writing to the source; isolate duplicate identities and report identity sources in doctor.
 
 ## 0.1.0-alpha — 2026-12-03
 

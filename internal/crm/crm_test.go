@@ -68,7 +68,7 @@ func TestAlternateSchemaMalformedAndCacheInvalidation(t *testing.T) {
 	os.WriteFile(filepath.Join(root, "Contacts/a.md"), []byte("---\nuid: stable\nfull_name: Ana\n---\nContext v1"), 0600)
 	os.WriteFile(filepath.Join(root, "Contacts/b.md"), []byte("---\nbroken: [\n---\n"), 0600)
 	os.Symlink("/etc/passwd", filepath.Join(root, "Contacts/leak.md"))
-	c := Config{Mode: "markdown", Root: root, Namespace: "alternate", Mappings: []Mapping{{"Contacts", "person", "full_name", "uid"}}}
+	c := Config{Mode: "markdown", Root: root, Namespace: "alternate", Mappings: []Mapping{{Folder: "Contacts", Kind: "person", NameField: "full_name", IDField: "uid"}}}
 	v, e := ScanBrain(c)
 	if e != nil || len(v.Entities) != 1 || len(v.Issues) != 1 || v.Entities[0].ID != "alternate:stable" {
 		t.Fatal(v, e)
@@ -143,7 +143,7 @@ func TestPrivateSourceRules(t *testing.T) {
 		os.WriteFile(filepath.Join(root, "People", status+".md"), []byte("---\ntitle: Private\nstatus: "+status+"\n---\n"), 0600)
 	}
 	os.WriteFile(filepath.Join(root, "People/secret.md"), []byte("---\ntitle: Secret\nconfidentiality: secret\n---\n"), 0600)
-	c := Config{Root: root, Mode: "markdown", Namespace: "test", Mappings: []Mapping{{"People", "person", "title", "id"}}}
+	c := Config{Root: root, Mode: "markdown", Namespace: "test", Mappings: []Mapping{{Folder: "People", Kind: "person", NameField: "title", IDField: "id"}}}
 	s, e := ScanBrain(c)
 	if e != nil || len(s.Entities) != 0 {
 		t.Fatal(s, e)
@@ -173,7 +173,7 @@ func TestCompanyReportsAreNotEntities(t *testing.T) {
 	os.Mkdir(filepath.Join(root, "Companies"), 0700)
 	os.WriteFile(filepath.Join(root, "Companies/company.md"), []byte("---\nid: acme\ntitle: Acme\ntype: company\n---\n"), 0600)
 	os.WriteFile(filepath.Join(root, "Companies/meeting.md"), []byte("---\ntitle: Quarterly meeting\ntype: meeting\n---\n"), 0600)
-	c := Config{Mode: "markdown", Root: root, Namespace: "test", Mappings: []Mapping{{"Companies", "organization", "title", "id"}}}
+	c := Config{Mode: "markdown", Root: root, Namespace: "test", Mappings: []Mapping{{Folder: "Companies", Kind: "organization", NameField: "title", IDField: "id"}}}
 	result, e := ScanBrain(c)
 	if e != nil || len(result.Entities) != 1 || result.Entities[0].Name != "Acme" {
 		t.Fatal(result, e)

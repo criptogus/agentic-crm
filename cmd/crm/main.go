@@ -150,7 +150,7 @@ func run() error {
 		if cmd == "doctor" {
 			report := map[string]any{"mode": c.Mode, "read_only": v.ReadOnly, "entities": len(v.Entities), "issues": v.Issues, "external_writes": false, "outbound_sending": false}
 			if ids, err := crm.AssignIDs(c, false, false); err == nil {
-				report["identity"] = map[string]any{"notes": ids.Notes, "without_id": ids.WithoutID, "duplicate_ids": ids.DuplicateIDs, "fix": "crm assign-ids --workspace DIR [--apply]"}
+				report["identity"] = map[string]any{"notes": ids.Notes, "without_id": ids.WithoutID, "duplicate_ids": ids.DuplicateIDs, "identity_sources": v.IdentitySources, "fix": "crm assign-ids --workspace DIR [--apply]"}
 			}
 			report["modules"] = map[string]bool{}
 			for _, m := range crm.KnownModules {
