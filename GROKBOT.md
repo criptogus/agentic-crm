@@ -79,13 +79,29 @@ Read `crm_status` (`section: "capabilities"`) `approval_policy`. Full guide:
 
 ## Discover the installed capabilities
 
-Call `crm_status` and inspect MCP `tools/list` after connecting. A fresh
+Call `crm_status` once after connecting; its default `section=session` returns
+identity, enabled tools, approval policy and communication rules. Request
+`section=capabilities` or `section=schema` only for a specific task. A fresh
 workspace advertises 17 tools; the `learning`, `revenue` and `marketing` modules (and
 their tools `crm_learning`, `crm_revenue`, `crm_marketing`) are off until the owner
-turns them on in `config.json` `modules`. Disabled modules reduce the advertised surface. Load the [skill kit](skills/README.md)
-and use the [generated reference](docs/REFERENCE.md) for current operation schemas.
+turns them on in `config.json` `modules`. Disabled modules reduce the advertised surface. Select the relevant skill from the
+[skill kit](skills/README.md); consult the [generated reference](docs/REFERENCE.md)
+only for the current operation schema.
 External approval authorities are revalidated at dispatch; a prior approval cannot
 bypass a revoked authority.
+
+## Keep token consumption purposeful
+
+Use IDs from the wake digest, filtered reads with `limit=5`, and `output.fields`
+for the data needed to choose the next action. Reads default to 16 KiB; when
+`response_too_large` is returned, narrow the request before increasing
+`output.max_bytes`. Never repeat the same oversized read. Read each work item's
+context once and keep successful write receipts. Stop when the queue is empty;
+resume on worker wakes or `crm_events` with a cursor and `timeout_seconds`.
+
+Do not load every skill, playbook and tool reference at startup. Load only the
+instructions for the current task. Report the outcome, blocker and next action.
+[Communication protocol, examples and measurement](docs/COMMUNICATION.md).
 
 ## Owner report
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Document token-efficient communication in the GitHub overview, GrokBot onboarding and transport examples, with a reproducible byte-size benchmark and migration guidance.
+
 - Default status to compact session discovery; preserve full discovery with `section=all`.
 - Enforce 16 KiB read response budgets with `output.fields` and explicit byte overrides; keep write receipts complete. Compact machine JSON and document the task-driven stop/wake protocol.
 

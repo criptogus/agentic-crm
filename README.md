@@ -8,14 +8,17 @@ Sales, SDR, lead generation and CRM manager agents share one self-hosted CRM.
 They work the pipeline through MCP. You choose: approve every message yourself, or let
 them act on their own. Every commitment
 is tracked from the exact words in the meeting to the receipt that proves it was done.
+Focused reads, bounded responses and event-driven wake-ups keep CRM communication
+small so agents spend context on the work.
 
 [![Verify](https://github.com/criptogus/agentic-crm/actions/workflows/verify.yml/badge.svg)](https://github.com/criptogus/agentic-crm/actions/workflows/verify.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-17%20core%20tools-111111)
 ![Status](https://img.shields.io/badge/status-alpha%200.17-orange)
+[![Read budget](https://img.shields.io/badge/default%20read%20budget-16%20KiB-00796B)](docs/COMMUNICATION.md)
 
-[Quickstart](#quickstart) · [How it works](#how-it-works) · [Features](#what-your-agents-get) · [Guides](#guides) · [Product overview (PDF)](https://zeroagency.ai/files/agentic-crm-overview.pdf) · [Project page](https://zeroagency.ai/products/agentic-crm)
+[Quickstart](#quickstart) · [How it works](#how-it-works) · [Features](#what-your-agents-get) · [Token efficiency](#agent-communication-cost) · [Guides](#guides) · [Product overview (PDF)](https://zeroagency.ai/files/agentic-crm-overview.pdf) · [Project page](https://zeroagency.ai/products/agentic-crm)
 
 </div>
 
@@ -52,6 +55,9 @@ Agentic CRM is built for agents from day one.
 
 ## What your agents get
 
+- **Communication that respects the token budget.** Compact session discovery,
+  selected fields, a 16 KiB default read budget and worker wakes instead of idle
+  LLM polling. [Protocol and measurements](docs/COMMUNICATION.md).
 - **Follow-through with proof.** Promises from meetings become commitments backed by
   exact quotes. Messages are sent once and close with a receipt or an honest *unknown*.
 - **Approval or autonomy, your call.** In approval mode you approve the exact text of
@@ -204,6 +210,7 @@ tied to one industry.
 | Topic | Guide |
 |---|---|
 | Approval or autonomous mode, owner console | [APPROVAL-MODES](docs/APPROVAL-MODES.md) |
+| Token efficiency, response budgets, minimal agent protocol | [COMMUNICATION](docs/COMMUNICATION.md) |
 | Follow-through, approvals, receipts | [FOLLOW-THROUGH](docs/FOLLOW-THROUGH.md) |
 | Pipelines, fields, real-time events, history | [SCHEMA-AND-REALTIME](docs/SCHEMA-AND-REALTIME.md) |
 | People, teams, visibility | [PEOPLE-AND-TEAMS](docs/PEOPLE-AND-TEAMS.md) |
@@ -230,10 +237,29 @@ Full list in [STATUS](docs/STATUS.md#boundaries).
 
 ## Agent communication cost
 
-`crm_status` starts with a compact session contract. Reads default to a 16 KiB
-output budget; use filters, `limit=5` and `output.fields` to request only the data
-needed for the next action. Agents stop when idle and resume on worker wakes.
-See [communication and budgets](docs/COMMUNICATION.md).
+The CRM should return what the next action needs. Agents start with a compact
+session contract, request focused context, write with a stable idempotency key,
+then stop when there is no work. Worker wakes or event cursors replace idle polling.
+
+| Control | Behavior |
+| --- | --- |
+| Compact discovery | `crm_status` defaults to `section=session`; fetch schema or capabilities only when needed |
+| Focused reads | Filter by ID, use `limit=5` and select data with `output.fields` |
+| Bounded output | Reads default to 16 KiB; oversized reads return `response_too_large` with recovery guidance |
+| Necessary evidence | Request an explicit `output.max_bytes` (512–262144) when the task needs more data |
+| Complete writes | Receipts, versions, approval hashes and dispatch results stay complete |
+
+```json
+{"query":"Acme","limit":5,"output":{"fields":["items.id","items.name"],"max_bytes":2048}}
+```
+
+In the synthetic CLI fixture, the status response fell from **7,855 to 1,200 UTF-8
+bytes (84.7% smaller)**. This measures that response, not the entire MCP session,
+model tokens or billing savings. Tool schemas, prompts and runtime behavior also
+contribute to cost. The CRM has no model inside; the host agent must honor the
+stop/wake protocol. [Measurement, limits and migration](docs/COMMUNICATION.md).
+
+Existing clients that need full discovery can send `{"section":"all"}`.
 
 ## Verify and contribute
 

@@ -55,7 +55,44 @@ budget for larger data. MCP tool results retain
 structured content and the SDK's text fallback for client compatibility; clients
 should consume one representation rather than inject both into model context.
 
+## Examples across transports
+
+Start with `crm_status` and `{}` once. For a focused search:
+
+```sh
+printf '%s\n' '{"query":"Acme","limit":5,"output":{"fields":["items.id","items.name"],"max_bytes":2048}}' \
+  | crm call --workspace "$CRM_WORKSPACE" --token-file "$CRM_AGENT_TOKEN_FILE" --tool crm_search
+```
+
+The same arguments go in the MCP tool call's `arguments`, or the JSON body of
+`POST /api/tools/crm_search` with the caller's bearer token. The token file belongs
+to the agent; never give the owner's approval credential to an agent.
+
+For one entity's metadata, use the ID returned by search:
+
+```json
+{"id":"native:example-id","output":{"fields":["entity.id","entity.name","entity.revision"]}}
+```
+
+If the current task needs verbatim evidence, omit `output.fields` and explicitly
+increase the budget as necessary. The existing entity content cap still applies;
+inspect `content_truncated`. Byte overrides do not remove source-specific caps.
+
 ## Measurement and limits
+
+Measured snapshot from `scripts/e2e_communication.py` on the implemented feature:
+
+| Status response in the synthetic fixture | UTF-8 bytes |
+| --- | ---: |
+| Previous full discovery (`section=all`) | 7,855 |
+| Default compact discovery (`section=session`) | 1,200 |
+| Reduction for this response | 84.7% |
+
+Rerun `python3 scripts/e2e_communication.py ./bin/crm` after building the binary.
+The script checks the default handshake, focused CLI and HTTP reads, explicit
+budget overrides, oversized-read errors and rejection of output controls before
+writes. The full verification suite also exercises the controls over stdio MCP.
+Fixture sizes can change with capabilities, roles and policy configuration.
 
 The synthetic fixture tests measure serialized UTF-8 bytes for full discovery,
 session discovery and selected reads; `scripts/e2e_communication.py` reports actual

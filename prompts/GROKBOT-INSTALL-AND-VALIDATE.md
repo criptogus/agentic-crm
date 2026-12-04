@@ -38,7 +38,12 @@ https://github.com/criptogus/agentic-crm (latest release). You are its primary A
    - Merge the generated `mcp.json` (or per-agent `tokens/<id>.mcp.json`) into your MCP
      configuration without removing existing tools. Never register or read
      `tokens/owner.token`: it is my approval key, not yours.
-   - Verify `crm_status` and `crm://playbooks` through your live MCP connection.
+   - Verify `crm_status` (default `section=session`) through your live MCP connection.
+     Fetch schema or the relevant playbooks only when needed for a concrete task.
+   - Follow `docs/COMMUNICATION.md`: filtered reads with `limit=5`, `output.fields`,
+     and the default 16 KiB response budget. On `response_too_large`, narrow the
+     request before increasing `output.max_bytes`; never retry unchanged.
+     Preserve write receipts and stop when no actionable work remains.
    - Configure an event-driven wake routine (or low-frequency check if loopback wake
      hooks are unavailable in your host) following `skills/grokbot/SKILL.md`; never
      run a 60-second idle LLM polling loop.
