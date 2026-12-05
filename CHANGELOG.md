@@ -11,6 +11,11 @@
 
 ## Unreleased
 
+- Add frozen LTV quality monitoring on later cohorts, drift/staleness/support alerts,
+  retrospective provenance and financial visibility guards.
+- Add a pinned GitHub/local Git financial evidence adapter with private readiness
+  reports, explicit declarations, authenticated imports and idempotent retries.
+
 - Add versioned financial evidence imports, automatic CAC control/census reconciliation and temporal holdout-calibrated contribution LTV with explicit abstention (schema 16).
 
 - Add immutable unit-economics snapshots: declared complete allocated acquisition costs and customer census, finite-horizon contribution LTV scenarios, policy-checked replay/read and explicit corrections (schema 15).

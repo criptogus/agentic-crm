@@ -130,7 +130,7 @@ func TestScopeMatrixNoScopesNoData(t *testing.T) {
 		"crm_actions": {"list", "plan", "approve", "dispatch", "outcome", "cancel", "claim", "activate", "retry"},
 		"crm_tasks":   {"list", "save"}, "crm_signals": {"list", "ack", "run_cycle"},
 		"crm_insights": {"list", "reserve", "save"}, "crm_backups": {"status", "run", "record_upload"},
-		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "commercial", "unit_economics", "cac_reconciliation", "ltv_forecast", "access_audit"},
+		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "commercial", "unit_economics", "cac_reconciliation", "ltv_forecast", "ltv_monitor", "access_audit"},
 		"crm_contacts": {"rules", "check_list", "optout", "takeover"},
 		"crm_learning": {"messages", "record_response", "experiment", "assign", "experiments", "decide", "icp", "fit", "win_score", "offers", "record_nps", "nps", "nps_due", "review", "benchmark", "coach", "weekly", "relationship"},
 	}

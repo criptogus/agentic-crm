@@ -2811,18 +2811,19 @@ Import immutable financial evidence with economics_evidence. Record an immutable
 
 ## crm_reports
 
-Automatically reconcile imported CAC controls (kind=cac_reconciliation) and forecast finite-horizon contribution with temporal calibration gates (kind=ltv_forecast). Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
+Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence_id and evaluation_evidence_id; reports drift and abstention without refitting. Automatically reconcile imported CAC controls (kind=cac_reconciliation) and forecast finite-horizon contribution with temporal calibration gates (kind=ltv_forecast). Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `audit` | object | For access_audit (requires audit:read): filter by actor, record_id, decision or since |
 | `customer` | string | commercial: optional visible entity ID for a customer-specific brief |
 | `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7 |
-| `evidence_id` | string | cac_reconciliation or ltv_forecast: immutable evidence import ID |
+| `evaluation_evidence_id` | string | ltv_monitor: later immutable LTV history import; evaluated without retraining |
+| `evidence_id` | string | cac_reconciliation, ltv_forecast or ltv_monitor: immutable evidence import ID |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
 | `include_ads` | boolean | commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view |
 | `initial_value_minor` | null integer | ltv_forecast: known initial purchase value for a new customer in the imported population |
-| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast or access_audit |
+| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit |
 | `output` | null object | Optional read output controls |
 | `snapshot_id` | string | unit_economics: required immutable economics snapshot ID |
 
@@ -2865,8 +2866,12 @@ Automatically reconcile imported CAC controls (kind=cac_reconciliation) and fore
       "description": "For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7",
       "type": "integer"
     },
+    "evaluation_evidence_id": {
+      "description": "ltv_monitor: later immutable LTV history import; evaluated without retraining",
+      "type": "string"
+    },
     "evidence_id": {
-      "description": "cac_reconciliation or ltv_forecast: immutable evidence import ID",
+      "description": "cac_reconciliation, ltv_forecast or ltv_monitor: immutable evidence import ID",
       "type": "string"
     },
     "group_by": {
@@ -2885,7 +2890,7 @@ Automatically reconcile imported CAC controls (kind=cac_reconciliation) and fore
       ]
     },
     "kind": {
-      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast or access_audit",
+      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit",
       "type": "string"
     },
     "output": {

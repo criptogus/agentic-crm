@@ -242,13 +242,14 @@ type LearningInput struct {
 }
 
 type ReportsInput struct {
-	EvidenceID   string `json:"evidence_id,omitempty" jsonschema:"cac_reconciliation or ltv_forecast: immutable evidence import ID"`
-	InitialValue *int64 `json:"initial_value_minor,omitempty" jsonschema:"ltv_forecast: known initial purchase value for a new customer in the imported population"`
-	SnapshotID   string `json:"snapshot_id,omitempty" jsonschema:"unit_economics: required immutable economics snapshot ID"`
-	Customer     string `json:"customer,omitempty" jsonschema:"commercial: optional visible entity ID for a customer-specific brief"`
-	IncludeAds   bool   `json:"include_ads,omitempty" jsonschema:"commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view"`
+	EvaluationEvidenceID string `json:"evaluation_evidence_id,omitempty" jsonschema:"ltv_monitor: later immutable LTV history import; evaluated without retraining"`
+	EvidenceID           string `json:"evidence_id,omitempty" jsonschema:"cac_reconciliation, ltv_forecast or ltv_monitor: immutable evidence import ID"`
+	InitialValue         *int64 `json:"initial_value_minor,omitempty" jsonschema:"ltv_forecast: known initial purchase value for a new customer in the imported population"`
+	SnapshotID           string `json:"snapshot_id,omitempty" jsonschema:"unit_economics: required immutable economics snapshot ID"`
+	Customer             string `json:"customer,omitempty" jsonschema:"commercial: optional visible entity ID for a customer-specific brief"`
+	IncludeAds           bool   `json:"include_ads,omitempty" jsonschema:"commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view"`
 	ResponseOptions
-	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast or access_audit"`
+	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"`
 	GroupBy string          `json:"group_by,omitempty" jsonschema:"For scoreboard: agent, person (default) or team"`
 	Days    int             `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7"`
 	Audit   crm.AuditFilter `json:"audit,omitempty" jsonschema:"For access_audit (requires audit:read): filter by actor, record_id, decision or since"`
@@ -581,7 +582,7 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) bool {
 	var args map[string]any
 	_ = json.Unmarshal(raw, &args)
 	record, detail := "", ""
-	for _, k := range []string{"id", "entity_id", "opportunity_id", "source_id", "action_id", "snapshot_id", "evidence_id"} {
+	for _, k := range []string{"id", "entity_id", "opportunity_id", "source_id", "action_id", "snapshot_id", "evidence_id", "evaluation_evidence_id"} {
 		if v, ok := args[k].(string); ok && v != "" {
 			record = v
 			break
@@ -1407,14 +1408,20 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		kind := firstNonEmpty(a.Kind, "summary")
 		filter := func(id string) bool { return allow == nil || allow(id) }
 		switch kind {
-		case "cac_reconciliation", "ltv_forecast":
+		case "cac_reconciliation", "ltv_forecast", "ltv_monitor":
 			if denied := s.economicsAccess(); denied != nil {
 				return *denied
 			}
 			if a.EvidenceID == "" {
 				return invalid(errors.New("evidence_id required"))
 			}
-			if kind == "cac_reconciliation" {
+			if kind == "ltv_monitor" {
+				v, e := s.Store.MonitorLTV(a.EvidenceID, a.EvaluationEvidenceID, now())
+				if e != nil {
+					return storage(e)
+				}
+				data = v
+			} else if kind == "cac_reconciliation" {
 				v, e := s.Store.ReconcileCAC(a.EvidenceID, a.SnapshotID, now())
 				if e != nil {
 					return storage(e)
@@ -1573,7 +1580,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = map[string]any{"entries": v, "retention_days": s.Brain.Access.AuditDays(), "note": "Who read which record and every refusal; no content or queries are stored."}
 		default:
-			return invalid(errors.New("kind must be summary, analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast or access_audit"))
+			return invalid(errors.New("kind must be summary, analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"))
 		}
 
 	case "crm_events":

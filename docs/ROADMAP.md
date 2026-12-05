@@ -85,10 +85,24 @@ Merged in PR #26: itemized acquisition allocations across all expense categories
 
 ## Automatic reconciliation and calibrated LTV increment
 
-Implemented on the development branch: immutable imported financial evidence,
+Merged in PR #27: immutable imported financial evidence,
 exact expense/control and daily acquisition census reconciliation, snapshot
 comparison, and finite-horizon contribution forecasts with frozen temporal
 training/calibration/test splits, baseline/error/coverage gates and abstention.
 See [RECONCILIATION-AND-LTV-FORECAST.md](RECONCILIATION-AND-LTV-FORECAST.md).
 Provider confirmation and live-population calibration remain separate acceptance
 steps; synthetic E2E does not establish production model quality.
+
+## Real-data integration and LTV quality increment
+
+Implemented: explicit pinned GitHub/local Git financial source adapter, private
+Markdown readiness audit, validated structured evidence imports, retry-stable keys,
+and frozen-model monitoring on later compatible cohorts. Drift, sample size,
+feature support, observation/model staleness and retrospective provenance are
+reported through CLI/MCP/HTTP. See [source and monitoring contract](REAL-DATA-AND-LTV-MONITORING.md).
+
+Real-population readiness is a host acceptance gate: operational opportunities and
+quotes do not supply full acquisition costs, first-ever census or contribution.
+Do not mark R7 complete until authoritative outcomes exist and live evaluation is
+recorded. This increment does not complete I1–I4, provider-confirmed execution,
+portable non-Markdown adapters or the four-week operational pilot.

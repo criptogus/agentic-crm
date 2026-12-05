@@ -162,6 +162,73 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         failed=ok(call('crm_reports',{'kind':'ltv_forecast','evidence_id':changed['id'],'initial_value_minor':550}))
         assert failed['status']=='calibration_failed' and failed['value_minor'] is None,failed
         denied(cli('north','crm_reports',{'kind':'ltv_forecast','evidence_id':dataset['id'],'initial_value_minor':550}),'forbidden')
+        baseline=json.loads(json.dumps(import_history));baseline['revision']='monitor-base'
+        for field in ('observed_through','train_before','calibrate_before'):
+            baseline['ltv'][field]=(datetime.date.fromisoformat(history[field])-datetime.timedelta(days=60)).isoformat()
+        for cell in baseline['ltv']['cells']:
+            cell['acquired_on']=(datetime.date.fromisoformat(cell['acquired_on'])-datetime.timedelta(days=60)).isoformat()
+        base=ok(call('crm_marketing',{'op':'economics_evidence','key':'monitor-base-'+label,'evidence':baseline}))['value']
+        later=json.loads(json.dumps(baseline));later['revision']='monitor-later';later['ltv']['observed_through']=date(0)
+        later['ltv']['customer_total']=92
+        later['ltv']['cells'] += [{'acquired_on':date(-40),'initial_value_minor':550,'contribution_minor':1610,'customers':20},
+                                 {'acquired_on':date(-5),'initial_value_minor':550,'contribution_minor':None,'customers':2}]
+        new=ok(call('crm_marketing',{'op':'economics_evidence','key':'monitor-later-'+label,'evidence':later}))['value']
+        monitor_args={'kind':'ltv_monitor','evidence_id':base['id'],'evaluation_evidence_id':new['id']}
+        monitored=ok(call('crm_reports',monitor_args))
+        assert monitored['status']=='within_gates' and monitored['mae_minor']==10 and monitored['evaluated_customers']==20,monitored
+        assert monitored['evaluation_mode']=='retrospective' and monitored['overlap_excluded_customers']==70 and monitored['censored_customers']==2,monitored
+        denied(cli('north','crm_reports',monitor_args),'forbidden')
+        later['revision']='monitor-drift';later['ltv']['cells'][30]['contribution_minor']=5000
+        new=ok(call('crm_marketing',{'op':'economics_evidence','key':'monitor-drift-'+label,'evidence':later}))['value']
+        monitor_args['evaluation_evidence_id']=new['id']
+        monitored=ok(call('crm_reports',monitor_args))
+        assert monitored['alerts']==['quality_degraded'] and monitored['mae_minor']==3400 and monitored['coverage']==0,monitored
+        if label=='CLI':
+            source=pathlib.Path(tmp)/'financial-source';source.mkdir()
+            subprocess.run(['git','init',str(source)],check=True,capture_output=True)
+            (source/'close.json').write_text(json.dumps({'cac':imported['cac']}))
+            (source/'note.md').write_text('---\nstage: proposal\n---\nA quote is not a payment.')
+            subprocess.run(['git','-C',str(source),'add','.'],check=True,capture_output=True)
+            subprocess.run(['git','-C',str(source),'-c','user.name=Synthetic','-c','user.email=test@example.invalid','commit','-m','Synthetic financial export'],check=True,capture_output=True)
+            revision=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
+            manifest={'schema_version':1,'repository':'synthetic/brain','revision':revision,'documents':[{'path':'close.json','mode':'evidence_json'}]}
+            manifest_path=pathlib.Path(tmp)/'source-manifest.json';manifest_path.write_text(json.dumps(manifest))
+            token_path=pathlib.Path(tmp)/'finance-token';token_path.write_text(tokens['manager']);token_path.chmod(0o600)
+            adapter=str(pathlib.Path(__file__).with_name('economics_source.py'))
+            command=[sys.executable,adapter,'--manifest',str(manifest_path),'--local-root',str(source)]
+            output=pathlib.Path(tmp)/'import-result.json'
+            run=subprocess.run(command+['--output',str(output),'--apply','--binary',binary,'--workspace',str(ws),'--token-file',str(token_path)],capture_output=True,text=True)
+            assert run.returncode==0,(run.stdout,run.stderr)
+            imported_result=json.loads(output.read_text());assert imported_result['status']=='imported' and len(imported_result['receipts'])==1
+            assert output.stat().st_mode & 0o777 == 0o600
+            assert ok(call('crm_reports',{'kind':'cac_reconciliation','evidence_id':imported_result['receipts'][0]['id']}))['status']=='import_reconciled'
+            run=subprocess.run(command+['--output',str(output)],capture_output=True,text=True);assert run.returncode==1
+            retry=pathlib.Path(tmp)/'import-retry.json'
+            run=subprocess.run(command+['--output',str(retry),'--apply','--binary',binary,'--workspace',str(ws),'--token-file',str(token_path)],capture_output=True,text=True)
+            assert run.returncode==0 and json.loads(retry.read_text())['receipts']==imported_result['receipts']
+            manifest['documents']=[{'path':'note.md','mode':'audit_markdown','required_fields':['acquired_on','contribution_minor']}]
+            manifest_path.write_text(json.dumps(manifest))
+            audit=pathlib.Path(tmp)/'audit.json'
+            run=subprocess.run(command+['--output',str(audit)],capture_output=True,text=True)
+            assert run.returncode==2 and json.loads(audit.read_text())['gap_count']==1
+            from economics_source import pointer
+            assert pointer({'a/b': [{'~key': 7}]}, '/a~1b/0/~0key')==7
+            for invalid_pointer in ('/-1','/01','/+1','/~2','/0/~'):
+                try:
+                    pointer([{'~':1}], invalid_pointer)
+                except (ValueError, KeyError):
+                    pass
+                else:
+                    raise AssertionError('Invalid JSON pointer accepted: '+invalid_pointer)
+            manifest['revision']=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD^{tree}'],text=True).strip()
+            manifest_path.write_text(json.dumps(manifest))
+            run=subprocess.run(command+['--output',str(pathlib.Path(tmp)/'tree-invalid.json')],capture_output=True,text=True)
+            assert run.returncode==1
+            manifest['revision']='main';manifest_path.write_text(json.dumps(manifest))
+            run=subprocess.run(command+['--output',str(pathlib.Path(tmp)/'invalid.json')],capture_output=True,text=True)
+            assert run.returncode==1
+            checks.append('Pinned financial source: real Git objects, authenticated import, retry, private output, data gaps and mutable-ref rejection')
+        checks.append(label+': frozen LTV monitoring, drift, censoring, overlap exclusion and retrospective provenance')
         checks.append(label+': automatic CAC reconciliation, immutable source revisions, temporal LTV calibration and drift abstention')
 
 
@@ -170,6 +237,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     def journey(label, call):
         denied(call("crm_reports",{"kind":"cac_reconciliation","evidence_id":evidence_ids[0]}),"forbidden")
         denied(call("crm_reports",{"kind":"ltv_forecast","evidence_id":evidence_ids[1],"initial_value_minor":550}),"forbidden")
+        denied(call("crm_reports",{"kind":"ltv_monitor","evidence_id":evidence_ids[1],"evaluation_evidence_id":"hidden"}),"forbidden")
         denied(call("crm_reports",{"kind":"unit_economics","snapshot_id":economics_ids[0]}),"forbidden")
         denied(call("crm_marketing",{"op":"economics_snapshot","key":"denied-econ-"+label,"economics":economics_input}),"forbidden")
         def invoke(tool, args):
@@ -419,5 +487,5 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 26, checks
+assert len(checks) == 30, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))
