@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='crm-published-release-') as tmp:
         sys.stderr.write(installed.stderr)
         sys.exit(1)
     binary = pathlib.Path(tmp)/a.version/'crm'
-    result = subprocess.run([sys.executable,str(repo/'scripts/verify.py'),'--binary',str(binary),'--output',str(out)],cwd=repo)
+    result = subprocess.run([sys.executable,str(repo/'scripts/verify.py'),'--binary',str(binary),'--output',str(out)],cwd=repo,env=dict(os.environ,CRM_EXPECTED_RELEASE_VERSION=a.version))
     report = json.loads(out.read_text())
     report.update(version=a.version,installed=True,checksum_verified=True,compiled=False,
                   source='https://github.com/criptogus/agentic-crm/releases/tag/'+a.version)

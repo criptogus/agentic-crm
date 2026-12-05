@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.21.1 — runtime version and evaluation records
+
+- Fix local and remote MCP server version reporting; release builds inject the exact tag and packaged/public-install E2E enforce it. Development builds report their build provenance.
+- Add an offline scorer for repeated, pinned host trial records with state/policy checks, missing/unknown outcomes, reported usage/costs and review samples. Synthetic tests do not establish live model quality.
+
+
 ## v0.21.0 — relationship and commercial intelligence
 
 - Add owner-configured catalog recommendations with repeat intents, source-backed paid history and explicit fit/availability blocks.

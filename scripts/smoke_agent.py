@@ -82,7 +82,10 @@ def request(i, method, params):
     raise AssertionError('MCP response timeout')
 
 try:
-    request(1, 'initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'agent-smoke', 'version': '1'}})
+    initialized = request(1, 'initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'agent-smoke', 'version': '1'}})
+    assert initialized['serverInfo']['name']=='agentic-crm' and initialized['serverInfo']['version']!='0.18.0-alpha', initialized
+    expected_version=os.environ.get('CRM_EXPECTED_RELEASE_VERSION')
+    if expected_version: assert initialized['serverInfo']['version']==expected_version, initialized
     send({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
     tools = request(2, 'tools/list', {})['tools']
     assert len(tools) == 17

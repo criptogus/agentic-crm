@@ -80,3 +80,10 @@ retention, unavailable storage and payload exclusion. Use `scripts/export_usage.
 for private operational evidence; exit 2 means empty/truncated, not full success.
 Never infer call counts from per-record audits or receipts, or usage from scheduled
 routines alone. Keep production reports and identifiers out of Git.
+
+For host model comparisons, use `scripts/evaluate_agents.py` with explicitly pinned
+scenarios and local trial/capture artifacts; follow `docs/AGENT-EVALUATION.md`.
+Retain missing/failed/unknown runs, model/runtime/prompt/skill versions, reported
+costs and sampled human reviews. Exit 2 is incomplete or synthetic, never live
+acceptance. This helper executes no model and grants no spending/outbound authority.
+Run the existing batch E2E, including `e2e_agent_evaluation.py`, after scorer changes.
