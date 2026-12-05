@@ -75,3 +75,20 @@ The CRM has no connectors. You read the outside world with your own tools and re
    the test fold. Reconcile source problems and acquire new outcomes instead.
 5. Run `python3 scripts/verify.py` after changes; synthetic transport acceptance
    proves execution and gates, not live customer forecast quality.
+
+## Real source imports and LTV quality
+
+Use [pinned source integration](../../docs/REAL-DATA-AND-LTV-MONITORING.md).
+Keep the manifest and output private. Run `scripts/economics_source.py` against
+explicit files and an immutable revision before requesting financial conclusions.
+Treat exit 2 as data gaps; an opportunity or quote is not realized contribution.
+Use `--apply` only for declared structured evidence and an authorized financial
+principal. A prepared batch is not a validated import. Preserve partial receipts
+and resume identical keys instead of duplicating a failed batch.
+
+For a frozen qualified baseline and a later compatible evidence import, request
+`crm_reports kind=ltv_monitor`. Keep the baseline evidence ID unchanged across
+checks. Report sample sizes, coverage, baseline error, censoring, support shift,
+staleness and evaluation mode. On alerts, abstain from confident recommendations;
+do not refit on the evaluation cohort or claim retrospective imports prove live
+performance. Use host routines only within their existing authorization.

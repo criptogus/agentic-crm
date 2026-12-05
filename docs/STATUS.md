@@ -97,3 +97,11 @@ training/calibration/test splits, baseline/error/coverage gates and abstention.
 See [RECONCILIATION-AND-LTV-FORECAST.md](RECONCILIATION-AND-LTV-FORECAST.md).
 Provider confirmation and live-population calibration remain separate acceptance
 steps; synthetic E2E does not establish production model quality.
+
+## Financial source and model quality foundations
+
+Development increment: [pinned financial source adapter and frozen LTV monitoring](REAL-DATA-AND-LTV-MONITORING.md).
+Imports use explicit private manifests, immutable Git commits and normal CRM
+financial permissions. Monitoring excludes overlapping cohorts and does not
+retrain on evaluation labels. Real-source data gaps remain unknown; retrospective
+calibration does not establish production performance.

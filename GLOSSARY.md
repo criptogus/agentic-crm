@@ -71,3 +71,8 @@ by an observation cutoff; unresolved opportunities remain visible in the denomin
   evaluated on later mature outcomes; publication requires explicit quality gates.
 - **Censored customer**: a customer whose full outcome horizon has not elapsed;
   missing future contribution is unknown, not zero or a failed conversion.
+
+- **Frozen LTV monitor**: evaluation of an unchanged baseline model and interval on
+  later acquisition cohorts, with drift, support, sample and freshness checks.
+- **Retrospective evaluation**: outcome evaluation for cohorts acquired before
+  model registration; not evidence that production predictions were served.

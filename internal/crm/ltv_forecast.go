@@ -111,24 +111,38 @@ type LTVForecast struct {
 	Note                      string   `json:"note"`
 }
 
+type ltvModel struct {
+	MeanX, MeanY, Slope, Radius float64
+	Min, Max                    int64
+}
+
+func (m ltvModel) predict(x int64) float64 { return m.MeanY + m.Slope*(float64(x)-m.MeanX) }
+
 func (s *Store) ForecastLTV(id string, initialValue int64, now time.Time) (LTVForecast, error) {
-	r := LTVForecast{InitialValue: initialValue, EvidenceID: id, Algorithm: "temporal_linear_contribution_v1", Status: "insufficient_data", TargetCoverage: .9, Note: "Finite-horizon net contribution for a new customer in the imported population, conditional on acquisition-time initial value. Empirical temporal holdout calibration, not a guarantee under future distribution shift. No refit on calibration/test, no discount or terminal extrapolation, no causal or purchase-probability claim."}
 	if initialValue < 0 || initialValue > 1000000000000 {
-		return r, fmt.Errorf("%w: initial_value_minor must be 0..1e12", ErrEconomicsInput)
+		return LTVForecast{}, fmt.Errorf("%w: initial_value_minor must be 0..1e12", ErrEconomicsInput)
 	}
 	evidence, e := s.economicsEvidence(id)
 	if e != nil {
-		return r, e
+		return LTVForecast{}, e
 	}
 	if evidence.Input.LTV == nil {
-		return r, fmt.Errorf("%w: LTV evidence required", ErrEconomicsInput)
+		return LTVForecast{}, fmt.Errorf("%w: LTV evidence required", ErrEconomicsInput)
+	}
+	r, _, e := assessLTV(evidence, &initialValue, now)
+	return r, e
+}
+func assessLTV(evidence EconomicsEvidence, initialValue *int64, now time.Time) (LTVForecast, *ltvModel, error) {
+	r := LTVForecast{EvidenceID: evidence.ID, Algorithm: "temporal_linear_contribution_v1", Status: "insufficient_data", TargetCoverage: .9, Note: "Finite-horizon net contribution for a new customer in the imported population, conditional on acquisition-time initial value. Empirical temporal holdout calibration, not a guarantee under future distribution shift. No refit on calibration/test, no discount or terminal extrapolation, no causal or purchase-probability claim."}
+	if initialValue != nil {
+		r.InitialValue = *initialValue
 	}
 	in := *evidence.Input.LTV
-	if e = validateLTVHistory(in, now); e != nil {
-		return r, e
+	if e := validateLTVHistory(in, now); e != nil {
+		return r, nil, e
 	}
 	r.PopulationRef = in.PopulationRef
-	r.ModelID = "ltv:" + digest(id+"/"+r.Algorithm)
+	r.ModelID = "ltv:" + digest(evidence.ID+"/"+r.Algorithm)
 	r.Currency, r.HorizonDays, r.ObservedThrough, r.TrainBefore, r.CalibrateBefore = in.Currency, in.HorizonDays, in.ObservedThrough, in.TrainBefore, in.CalibrateBefore
 	trainCut, _ := time.Parse("2006-01-02", in.TrainBefore)
 	calCut, _ := time.Parse("2006-01-02", in.CalibrateBefore)
@@ -155,10 +169,10 @@ func (s *Store) ForecastLTV(id string, initialValue int64, now time.Time) (LTVFo
 	}
 	if now.UTC().Truncate(24*time.Hour).Sub(asof) > 90*24*time.Hour {
 		r.Status = "stale_evidence"
-		return r, nil
+		return r, nil, nil
 	}
 	if r.TrainCustomers < 30 || r.CalibrationCustomers < 20 || r.TestCustomers < 20 {
-		return r, nil
+		return r, nil, nil
 	}
 	// Canonical ordering makes floating point reductions independent of import order.
 	order := func(cells []LTVCell) {
@@ -233,13 +247,13 @@ func (s *Store) ForecastLTV(id string, initialValue int64, now time.Time) (LTVFo
 	baseline /= n
 	relativeBias := math.Abs(bias) / math.Max(n, absY)
 	coverage := float64(covered) / n
-	z := 1.96
-	lower := (coverage + z*z/(2*n) - z*math.Sqrt(coverage*(1-coverage)/n+z*z/(4*n*n))) / (1 + z*z/n)
+	lower := wilsonLower95(coverage, n)
 	r.MAE, r.BaselineMAE, r.TestCoverage, r.CoverageLower95, r.RelativeBias = &mae, &baseline, &coverage, &lower, &relativeBias
 	if mae > baseline+1e-7 || coverage < .9 || lower < .7 || relativeBias > .1 {
 		r.Status = "calibration_failed"
-		return r, nil
+		return r, nil, nil
 	}
+	model := &ltvModel{MeanX: mx, MeanY: my, Slope: slope, Radius: q, Min: 0, Max: 1000000000000}
 	// Refuse extrapolation beyond the support observed in any of the three folds.
 	for _, fold := range [][]LTVCell{train, cal, test} {
 		lo, hi := int64(1000000000000), int64(0)
@@ -251,18 +265,32 @@ func (s *Store) ForecastLTV(id string, initialValue int64, now time.Time) (LTVFo
 				hi = *c.InitialValue
 			}
 		}
-		if initialValue < lo || initialValue > hi {
+		if lo > model.Min {
+			model.Min = lo
+		}
+		if hi < model.Max {
+			model.Max = hi
+		}
+		if initialValue != nil && (*initialValue < lo || *initialValue > hi) {
 			r.Status = "outside_feature_support"
-			return r, nil
+			return r, nil, nil
 		}
 	}
-	value := predict(initialValue)
+	if model.Min > model.Max {
+		r.Status = "outside_feature_support"
+		return r, nil, nil
+	}
+	if initialValue == nil {
+		r.Status = "calibrated_holdout"
+		return r, model, nil
+	}
+	value := predict(*initialValue)
 	low, high := value-q, value+q
 	if math.IsNaN(value) || math.IsInf(value, 0) || math.Abs(low) > 1e15 || math.Abs(high) > 1e15 {
 		r.Status = "numeric_range_exceeded"
-		return r, nil
+		return r, nil, nil
 	}
 	r.Status = "calibrated_holdout"
 	r.Value, r.Lower, r.Upper = &value, &low, &high
-	return r, nil
+	return r, model, nil
 }
