@@ -184,9 +184,10 @@ type ContactsInput struct {
 }
 
 type RevenueInput struct {
-	Customer string `json:"customer,omitempty" jsonschema:"product_history: required customer entity ID"`
+	Event    *crm.CommercialEventInput `json:"event,omitempty" jsonschema:"record_event: immutable commercial fact with source evidence"`
+	Customer string                    `json:"customer,omitempty" jsonschema:"product_history: required customer entity ID"`
 	ResponseOptions
-	Op            string                  `json:"op,omitempty" jsonschema:"forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history"`
+	Op            string                  `json:"op,omitempty" jsonschema:"forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history, record_event, commercial_history"`
 	Key           string                  `json:"key,omitempty"`
 	Months        int                     `json:"months,omitempty" jsonschema:"forecast/snapshot: current month plus the next ones (default 3, max 12)"`
 	Owner         string                  `json:"owner,omitempty" jsonschema:"forecast: one owner (me = yourself)"`
@@ -339,6 +340,7 @@ var CommandScopes = map[string][]string{
 	"capture_lead":              {"marketing:write", "opportunities:write"},
 	"record_touches":            {"marketing:write"},
 	"record_spend":              {"marketing:write"},
+	"record_commercial_event":   {"revenue:write", "revenue:read", "sources:read", "brain:read", "opportunities:read"},
 	"record_economics_evidence": {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
 	"record_economics":          {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
 	"save_segment":              {"marketing:write"},
@@ -362,7 +364,7 @@ var CommandNames = []string{
 	"record_backup_upload",
 	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps",
 	"capture_lead", "record_touches", "record_spend", "record_economics", "record_economics_evidence", "save_segment", "save_journey", "enroll_journey", "advance_journey",
-	"save_quote", "decide_quote", "update_quote", "snapshot_forecast",
+	"save_quote", "decide_quote", "update_quote", "snapshot_forecast", "record_commercial_event",
 	"merge_entities",
 }
 
@@ -440,6 +442,8 @@ func safeMetadata(meta map[string]any) map[string]any {
 
 func mapStorageError(e error) *Failure {
 	switch {
+	case errors.Is(e, crm.ErrCommercialEvent):
+		return &Failure{Code: "invalid_input", Message: e.Error(), Recovery: "Verify event evidence, customer/product identity, explicit transaction price and remaining reversal quantity/amount. Read commercial_history before correcting a fact."}
 	case errors.Is(e, crm.ErrEconomicsInput):
 		return &Failure{Code: "invalid_input", Message: e.Error(), Recovery: "Reconcile costs and census, and provide explicit documented LTV assumptions."}
 	case errors.Is(e, crm.ErrContactRule):
@@ -1782,6 +1786,26 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			return e == nil && (allow == nil || allow(q.OpportunityID))
 		}
 		switch firstNonEmpty(a.Op, "forecast") {
+		case "record_event":
+			if a.Event == nil {
+				return invalid(errors.New("event required"))
+			}
+			return cmd("record_commercial_event", crm.Command{CommercialEvent: a.Event})
+		case "commercial_history":
+			if denied := s.authorizeAll("revenue:read", "sources:read", "brain:read", "opportunities:read"); denied != nil {
+				return *denied
+			}
+			if a.Customer == "" {
+				return invalid(errors.New("customer required"))
+			}
+			if !s.entityVisible(a.Customer) {
+				return hidden
+			}
+			v, e := s.Store.CommercialHistory(a.Customer, allow, s.canSeeSource, s.entityVisible)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
 		case "catalog", "product_history":
 			if denied := s.authorize("revenue:read"); denied != nil {
 				return *denied
@@ -1868,7 +1892,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = map[string]any{"quotes": v}
 		default:
-			return invalid(errors.New("op must be forecast, accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog or product_history"))
+			return invalid(errors.New("op must be forecast, accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history, record_event or commercial_history"))
 		}
 
 	case "crm_marketing":

@@ -106,3 +106,14 @@ quotes do not supply full acquisition costs, first-ever census or contribution.
 Do not mark R7 complete until authoritative outcomes exist and live evaluation is
 recorded. This increment does not complete I1–I4, provider-confirmed execution,
 portable non-Markdown adapters or the four-week operational pilot.
+
+## Immutable product journey increment
+
+Implemented on the development branch: [commercial events](COMMERCIAL-EVENTS.md)
+for requests, contracts, payments, delivery and bounded cancellation/refund facts,
+with source proofs, stable external IDs, correction chains and price/catalog
+snapshots. Legacy quotes and won opportunities are not silently backfilled.
+Generic goods, subscriptions, projects and education journeys run through all
+three transports. Product eligibility, fulfillment-specific entitlements,
+relationship observations and calibrated next-purchase ranking remain separate
+I1–I4 work; a commercial event is not a complete financial census.

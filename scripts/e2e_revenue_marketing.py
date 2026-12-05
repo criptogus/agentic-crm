@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     config.setdefault('execution', {})['auto_approve'] = ['*']
     config['modules'] = {'learning': True, 'revenue': True, 'marketing': True}
     config['execution']['require_separate_approver'] = True
-    config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD', 'recurring': True, 'interval': 'month', 'family': 'software', 'format': 'subscription', 'attributes': {'deployment': 'cloud'}}, {'id': 'diagnostic', 'name': 'Diagnostic service'}, {'id': 'implementation', 'name': 'Implementation project'}, {'id': 'equipment', 'name': 'Equipment'}]
+    config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD', 'recurring': True, 'interval': 'month', 'family': 'software', 'format': 'subscription', 'attributes': {'deployment': 'cloud'}}, {'id': 'diagnostic', 'name': 'Diagnostic service'}, {'id': 'implementation', 'name': 'Implementation project'}, {'id': 'equipment', 'name': 'Equipment'}, {'id':'course','name':'Synthetic education service'}]
     config_path.write_text(json.dumps(config))
     tokens = {name: 'synthetic-growth-' + name for name in ('north', 'south', 'manager')}
     policy = {'principals': [{'id': name, 'role': 'crm_manager' if name == 'manager' else 'sales', 'person': name,
@@ -353,6 +353,39 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         denied(invoke('crm_reports',{'kind':'commercial','days':731}),'invalid_input')
         compact=ok(invoke('crm_reports',{'kind':'commercial','customer':entity_id,'output':{'fields':['cohort_size','opportunity_cohort_conversion']}}))
         assert set(compact)=={'cohort_size','opportunity_cohort_conversion'},compact
+        fact={'opportunity_id':opp['id'],'expected_version':priced['version'],'customer':entity_id,'product':'seat',
+              'kind':'paid','quantity':2,'unit_price_minor':8000,'currency':'USD','occurred_at':stamp,
+              'source_ref':'synthetic-orders','external_ref':'payment-'+label,
+              'evidence':[{'kind':'source','id':src['id'],'revision':src['revision'],'quote':'Synthetic message.'}]}
+        event=ok(invoke('crm_revenue',{'op':'record_event','key':'paid-event','event':fact}))['value']
+        assert event['input']['unit_price_minor']==8000 and event['product_snapshot']['price_minor']==10000,event
+        replay=ok(invoke('crm_revenue',{'op':'record_event','key':'paid-event','event':fact}))
+        assert replay['replayed'] and replay['value']['id']==event['id']
+        dedup=ok(invoke('crm_revenue',{'op':'record_event','key':'paid-new-key','event':fact}))['value']
+        assert dedup['id']==event['id']
+        denied(cli('south','crm_revenue',{'op':'record_event','key':'steal-'+label,'event':fact}),'not_found')
+        correction=dict(fact,external_ref='corrected-'+label,supersedes=event['id'],unit_price_minor=7500)
+        corrected=ok(invoke('crm_revenue',{'op':'record_event','key':'correct-event','event':correction}))['value']
+        refund=dict(fact,external_ref='refund-'+label,kind='refunded',related_event_id=corrected['id'],quantity=1,unit_price_minor=7500)
+        ok(invoke('crm_revenue',{'op':'record_event','key':'refund-event','event':refund}))
+        denied(invoke('crm_revenue',{'op':'record_event','key':'excess-refund','event':dict(refund,external_ref='excess-'+label,quantity=2)}),'invalid_input')
+        ledger=ok(invoke('crm_revenue',{'op':'commercial_history','customer':entity_id}))
+        assert len(ledger['events'])==3 and any(e.get('superseded_by')==corrected['id'] for e in ledger['events']),ledger
+        assert ok(cli('south','crm_revenue',{'op':'commercial_history','customer':entity_id}))['events']==[]
+        private_fact=dict(fact,external_ref='private-fact-'+label,evidence=[{'kind':'source','id':secret_src['id'],'revision':secret_src['revision'],'quote':'PRIVATE'}])
+        denied(invoke('crm_revenue',{'op':'record_event','key':'private-fact','event':private_fact}),'not_found')
+        denied(invoke('crm_revenue',{'op':'record_event','key':'paid-event','event':fact}),'conflict')
+        for product in ('seat','equipment','implementation','course'):
+            prefix=label+'-'+product
+            contract_fact=dict(fact,product=product,kind='contracted',unit_price_minor=100,external_ref=prefix+'-contract')
+            contract=ok(invoke('crm_revenue',{'op':'record_event','key':prefix+'-contract','event':contract_fact}))['value']
+            for kind in ('requested','delivered','paid'):
+                ok(invoke('crm_revenue',{'op':'record_event','key':prefix+'-'+kind,'event':dict(contract_fact,kind=kind,external_ref=prefix+'-'+kind)}))
+            cancelled=dict(contract_fact,kind='cancelled',external_ref=prefix+'-cancel',related_event_id=contract['id'],quantity=1)
+            ok(invoke('crm_revenue',{'op':'record_event','key':prefix+'-cancel','event':cancelled}))
+            denied(invoke('crm_revenue',{'op':'record_event','key':prefix+'-over-cancel','event':dict(cancelled,external_ref=prefix+'-over-cancel',quantity=2)}),'invalid_input')
+        checks.append(label+': goods, software, projects and education request/contract/pay/deliver/cancel journeys')
+        checks.append(label+': immutable commercial history, source deduplication, corrections, bounded refunds and privacy')
         checks.append(label + ': commercial customer cohort, null metrics, scoped ads and compact reads')
         checks.append(label + ': priced MRR, approval separation/hash, versions and receipt-bound status')
 
@@ -487,5 +520,5 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 30, checks
+assert len(checks) == 36, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

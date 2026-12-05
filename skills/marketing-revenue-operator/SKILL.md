@@ -92,3 +92,14 @@ checks. Report sample sizes, coverage, baseline error, censoring, support shift,
 staleness and evaluation mode. On alerts, abstain from confident recommendations;
 do not refit on the evaluation cohort or claim retrospective imports prove live
 performance. Use host routines only within their existing authorization.
+
+## Preserve commercial history
+
+Use `crm_revenue op=record_event` for evidenced requests, contracts, payments,
+deliveries and reversals. Follow [commercial events](../../docs/COMMERCIAL-EVENTS.md).
+Pass the explicit transaction price and source identity; never infer paid/delivered
+from a won opportunity. Preserve buyer versus beneficiary/audience context. Use
+`supersedes` for a correction and `related_event_id` for a bounded refund/cancellation.
+Read `commercial_history` before a repeat offer. Distinguish an active correction
+from superseded history; do not add multiple event kinds as revenue. A missing or
+hidden source requires reconciliation, not a new record invented to bypass it.

@@ -11,6 +11,10 @@
 
 ## Unreleased
 
+- Add immutable source-backed commercial facts, transaction/catalog snapshots,
+  purchaser/beneficiary context, corrections and bounded refunds/cancellations
+  through CLI/MCP/HTTP, with historical-contact replay checks and subject erasure (schema 17).
+
 - Add frozen LTV quality monitoring on later cohorts, drift/staleness/support alerts,
   retrospective provenance and financial visibility guards.
 - Add a pinned GitHub/local Git financial evidence adapter with private readiness
