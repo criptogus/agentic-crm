@@ -126,3 +126,13 @@ verification of host interpretations. Source/entity visibility and erasure apply
 recommendations with explicit missing inputs and blocks. Repeat intents support
 renewal, replenishment and expansion across product/service categories. No outreach
 or calibrated probability is implied. See [contract](CATALOG-RECOMMENDATIONS.md).
+
+## v0.21.1: agent evaluation records
+
+The [offline evaluator](AGENT-EVALUATION.md) scores explicit repeated host trial
+artifacts without model/provider execution. It separates synthetic runs, unknown
+outcomes, incomplete costs and reported human judgments from completed record
+checks. Real live-model comparison remains pending.
+
+MCP local and isolated proxy servers now report the build version instead of a
+stale alpha constant. Tagged packages are checked against the release version.

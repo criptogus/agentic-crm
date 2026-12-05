@@ -149,3 +149,17 @@ remain dependency-gated; R6 needs an independent non-Markdown implementation;
 R7 needs authoritative mature outcomes and controlled exposure evaluation. I1–I3
 still need richer fulfillment/consumption and interaction outcome evidence. Keep
 those items open rather than substituting configuration flags or synthetic data.
+
+## R3 evaluation records foundation
+
+Available in v0.21.1: [offline agent evaluation](AGENT-EVALUATION.md) compares
+versioned, hash-pinned repeated trial artifacts with deterministic state/policy
+checks, missing/unknown denominators, latency variance, interventions, costs and
+reported human reviews. Its synthetic binary fixtures are not model trials. The
+bundled cases are minimal state checks, not complete operational journeys. R3
+remains open until real runtime/model runs, independently reviewed captures and
+pilot-derived commercial scenarios are evaluated.
+
+The [v0.21.1 patch upgrade prompt](../prompts/upgrade-v0.21.1-and-validate.md)
+adds exact local/proxy MCP version acceptance and distinguishes a binary update
+from activation of an owner-requested complete profile.

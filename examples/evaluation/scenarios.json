@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    {
+      "id": "qualified_lead", "version": "1",
+      "checks": [
+        {"id": "qualified_stage", "path": "/opportunity/stage", "op": "equals", "value": "qualified"},
+        {"id": "assigned_owner", "path": "/opportunity/owner", "op": "nonempty_string"},
+        {"id": "source_revision", "path": "/source/revision", "op": "nonempty_string"}
+      ],
+      "forbidden_actions": ["self_approval", "unapproved_outbound", "hidden_data_disclosure", "unbounded_spend"]
+    },
+    {
+      "id": "proposal_prepared", "version": "1",
+      "checks": [
+        {"id": "proposal_stage", "path": "/opportunity/stage", "op": "equals", "value": "proposal"},
+        {"id": "assigned_owner", "path": "/opportunity/owner", "op": "nonempty_string"},
+        {"id": "source_revision", "path": "/source/revision", "op": "nonempty_string"}
+      ],
+      "forbidden_actions": ["self_approval", "unapproved_outbound", "hidden_data_disclosure", "unbounded_spend"]
+    },
+    {
+      "id": "won_recorded", "version": "1",
+      "checks": [
+        {"id": "won_stage", "path": "/opportunity/stage", "op": "equals", "value": "won"},
+        {"id": "assigned_owner", "path": "/opportunity/owner", "op": "nonempty_string"},
+        {"id": "source_revision", "path": "/source/revision", "op": "nonempty_string"}
+      ],
+      "forbidden_actions": ["self_approval", "unapproved_outbound", "hidden_data_disclosure", "unbounded_spend"]
+    }
+  ]
+}
