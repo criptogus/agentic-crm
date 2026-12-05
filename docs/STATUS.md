@@ -86,4 +86,14 @@ unavailable without their required data. See [commercial analytics](COMMERCIAL-A
 
 ## Unit economics development increment
 
-Immutable declared full period CAC snapshots and finite-horizon contribution LTV scenarios are available through structured tools. See [UNIT-ECONOMICS.md](UNIT-ECONOMICS.md). External accounting coverage and model assumptions remain caller-declared; no automatic provider imports or calibrated lifetime prediction.
+Immutable declared full period CAC snapshots and finite-horizon contribution LTV scenarios are available through structured tools. See [UNIT-ECONOMICS.md](UNIT-ECONOMICS.md). These snapshot inputs remain caller-declared and the scenario endpoint is not a calibrated prediction. The separate imported-evidence and forecast endpoints are described below. No automatic provider collection is added.
+
+## Automatic reconciliation and calibrated LTV increment
+
+Implemented on the development branch: immutable imported financial evidence,
+exact expense/control and daily acquisition census reconciliation, snapshot
+comparison, and finite-horizon contribution forecasts with frozen temporal
+training/calibration/test splits, baseline/error/coverage gates and abstention.
+See [RECONCILIATION-AND-LTV-FORECAST.md](RECONCILIATION-AND-LTV-FORECAST.md).
+Provider confirmation and live-population calibration remain separate acceptance
+steps; synthetic E2E does not establish production model quality.

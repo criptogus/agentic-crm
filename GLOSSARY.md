@@ -62,3 +62,12 @@ by an observation cutoff; unresolved opportunities remain visible in the denomin
   revenue, margin and constant retention assumptions; not a calibrated prediction.
 - **Acquisition allocation**: the declared share of an expense used to acquire new
   customers, excluding retention/expansion spending from this period CAC numerator.
+
+- **Import-reconciled CAC**: acquisition cost calculated from imported expense rows
+  and a daily acquisition census exactly matched to independent export controls.
+  Reconciliation does not independently authenticate the external provider.
+- **Holdout-calibrated contribution forecast**: finite-horizon prediction fitted on
+  earlier fully observed cohorts, interval-calibrated on a separate cohort and
+  evaluated on later mature outcomes; publication requires explicit quality gates.
+- **Censored customer**: a customer whose full outcome horizon has not elapsed;
+  missing future contribution is unknown, not zero or a failed conversion.

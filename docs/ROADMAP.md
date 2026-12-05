@@ -75,10 +75,20 @@ Related: [MCP registration plan](MCP-REGISTRATION-PLAN.md),
 Merged in PR #25: [commercial analytics](COMMERCIAL-ANALYTICS.md)
 for visible customer economics, explicit cohort conversion, stage diagnostics and
 optional workspace ad spend. Declared acquisition cost snapshots and margin/retention
-scenarios are implemented below. Automated census reconciliation,
-provider-level ad performance and calibrated lifetime forecasts remain separate
-next increments. No module is enabled on an installed workspace by these changes.
+scenarios are implemented below. Import-control reconciliation and gated LTV
+forecasts are the next implemented increment described below. Provider-level ad
+performance and provider-confirmed census retrieval remain planned. No module is enabled on an installed workspace by these changes.
 
 ## CAC and LTV increment
 
-Implemented: itemized acquisition allocations across all expense categories, explicit completeness/census reconciliation references, immutable corrections, full period CAC, finite-horizon LTV assumptions and LTV/CAC through CLI/MCP/HTTP. Next: reconcile census automatically with authoritative commercial events; record payments/refunds and actual margin; estimate cohort retention and uncertainty. See [UNIT-ECONOMICS.md](UNIT-ECONOMICS.md).
+Merged in PR #26: itemized acquisition allocations across all expense categories, explicit completeness/census reconciliation references, immutable corrections, full period CAC, finite-horizon LTV assumptions and LTV/CAC through CLI/MCP/HTTP. Next: reconcile census automatically with authoritative commercial events; record payments/refunds and actual margin; estimate cohort retention and uncertainty. See [UNIT-ECONOMICS.md](UNIT-ECONOMICS.md).
+
+## Automatic reconciliation and calibrated LTV increment
+
+Implemented on the development branch: immutable imported financial evidence,
+exact expense/control and daily acquisition census reconciliation, snapshot
+comparison, and finite-horizon contribution forecasts with frozen temporal
+training/calibration/test splits, baseline/error/coverage gates and abstention.
+See [RECONCILIATION-AND-LTV-FORECAST.md](RECONCILIATION-AND-LTV-FORECAST.md).
+Provider confirmation and live-population calibration remain separate acceptance
+steps; synthetic E2E does not establish production model quality.

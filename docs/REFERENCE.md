@@ -1639,7 +1639,7 @@ List visible opportunities (filter by owner=me|none|<agent>, pipeline, category)
 
 ## crm_marketing
 
-Record an immutable complete cost/census and LTV assumption snapshot (economics_snapshot). Marketing without connectors: capture site leads with consent and attribution (capture), record touches you read from Google Analytics, Amplitude, ad platforms and email (touches) and ad spend (spend), see where each lead came from (path) and which channel, campaign or ad brings revenue (attribution), score engagement and MQLs (engagement), saved segments (segment, segments, segment_run) and journeys with due steps (journey, journeys, enroll, due, advance).
+Import immutable financial evidence with economics_evidence. Record an immutable complete cost/census and LTV assumption snapshot (economics_snapshot). Marketing without connectors: capture site leads with consent and attribution (capture), record touches you read from Google Analytics, Amplitude, ad platforms and email (touches) and ad spend (spend), see where each lead came from (path) and which channel, campaign or ad brings revenue (attribution), score engagement and MQLs (engagement), saved segments (segment, segments, segment_run) and journeys with due steps (journey, journeys, enroll, due, advance).
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -1648,6 +1648,7 @@ Record an immutable complete cost/census and LTV assumption snapshot (economics_
 | `days` | integer | attribution: look-back days (default 180) |
 | `economics` | null object | economics_snapshot: complete declared cost/census snapshot and optional finite-horizon LTV assumptions |
 | `enroll` | null object |  |
+| `evidence` | null object | economics_evidence: immutable imported CAC close or aggregate LTV history with independent source controls |
 | `filter` | null object | segment_run: inline filter instead of segment_id |
 | `group_by` | string | attribution: channel (default), source, campaign, ad or landing_page |
 | `journey` | null object |  |
@@ -1655,7 +1656,7 @@ Record an immutable complete cost/census and LTV assumption snapshot (economics_
 | `limit` | integer |  |
 | `model` | string | attribution: first (default), last or linear |
 | `only_mql` | boolean |  |
-| `op` | string | engagement (default), economics_snapshot, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance |
+| `op` | string | engagement (default), economics_evidence, economics_snapshot, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance |
 | `opportunity_id` | string | path: every touch that led to this opportunity |
 | `output` | null object | Optional read output controls |
 | `segment` | null object |  |
@@ -2090,6 +2091,243 @@ Record an immutable complete cost/census and LTV assumption snapshot (economics_
         "object"
       ]
     },
+    "evidence": {
+      "additionalProperties": false,
+      "description": "economics_evidence: immutable imported CAC close or aggregate LTV history with independent source controls",
+      "properties": {
+        "cac": {
+          "additionalProperties": false,
+          "properties": {
+            "category_totals_minor": {
+              "additionalProperties": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "description": "Independent gross expense controls for all seven categories, including zeros",
+              "type": "object"
+            },
+            "census": {
+              "description": "Exactly one row per UTC day in the closed period, including zero days; distinct first-ever customers only",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "customers": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "day": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "day",
+                  "customers"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "census_total": {
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
+            "complete": {
+              "type": "boolean"
+            },
+            "costs": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "acquisition_bps": {
+                    "description": "Required acquisition allocation, 0..10000; remainder is excluded",
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "amount_minor": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "evidence_ref": {
+                    "description": "Opaque ledger evidence reference, not source text or a credential",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "category",
+                  "amount_minor",
+                  "acquisition_bps",
+                  "evidence_ref"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "currency": {
+              "type": "string"
+            },
+            "first_ever_only": {
+              "type": "boolean"
+            },
+            "period_end": {
+              "type": "string"
+            },
+            "period_start": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "period_start",
+            "period_end",
+            "currency",
+            "complete",
+            "first_ever_only",
+            "costs",
+            "category_totals_minor",
+            "census_total",
+            "census"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "ltv": {
+          "additionalProperties": false,
+          "properties": {
+            "calibrate_before": {
+              "type": "string"
+            },
+            "cells": {
+              "description": "1..1000 aggregate cells, no identities; include zero/negative outcomes and censored customers",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "acquired_on": {
+                    "type": "string"
+                  },
+                  "contribution_minor": {
+                    "description": "Net contribution through exactly horizon_days, including refunds/delivery costs; null until mature",
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "customers": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "initial_value_minor": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  }
+                },
+                "required": [
+                  "acquired_on",
+                  "initial_value_minor",
+                  "contribution_minor",
+                  "customers"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "complete": {
+              "type": "boolean"
+            },
+            "currency": {
+              "type": "string"
+            },
+            "customer_total": {
+              "description": "Independent exporter count including immature customers",
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
+            "disjoint_customers": {
+              "type": "boolean"
+            },
+            "feature_known_at_acquisition": {
+              "type": "boolean"
+            },
+            "horizon_days": {
+              "type": "integer"
+            },
+            "observed_through": {
+              "description": "Exclusive UTC observation cutoff, no later than today",
+              "type": "string"
+            },
+            "population_ref": {
+              "type": "string"
+            },
+            "train_before": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "currency",
+            "population_ref",
+            "horizon_days",
+            "observed_through",
+            "train_before",
+            "calibrate_before",
+            "complete",
+            "disjoint_customers",
+            "feature_known_at_acquisition",
+            "customer_total",
+            "cells"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "revision": {
+          "type": "string"
+        },
+        "source_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_ref",
+        "revision"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "filter": {
       "additionalProperties": false,
       "description": "segment_run: inline filter instead of segment_id",
@@ -2274,7 +2512,7 @@ Record an immutable complete cost/census and LTV assumption snapshot (economics_
       "type": "boolean"
     },
     "op": {
-      "description": "engagement (default), economics_snapshot, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance",
+      "description": "engagement (default), economics_evidence, economics_snapshot, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance",
       "type": "string"
     },
     "opportunity_id": {
@@ -2573,16 +2811,18 @@ Record an immutable complete cost/census and LTV assumption snapshot (economics_
 
 ## crm_reports
 
-Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
+Automatically reconcile imported CAC controls (kind=cac_reconciliation) and forecast finite-horizon contribution with temporal calibration gates (kind=ltv_forecast). Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `audit` | object | For access_audit (requires audit:read): filter by actor, record_id, decision or since |
 | `customer` | string | commercial: optional visible entity ID for a customer-specific brief |
 | `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7 |
+| `evidence_id` | string | cac_reconciliation or ltv_forecast: immutable evidence import ID |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
 | `include_ads` | boolean | commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view |
-| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics or access_audit |
+| `initial_value_minor` | null integer | ltv_forecast: known initial purchase value for a new customer in the imported population |
+| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast or access_audit |
 | `output` | null object | Optional read output controls |
 | `snapshot_id` | string | unit_economics: required immutable economics snapshot ID |
 
@@ -2625,6 +2865,10 @@ Read immutable declared full CAC and LTV scenario snapshots with kind=unit_econo
       "description": "For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7",
       "type": "integer"
     },
+    "evidence_id": {
+      "description": "cac_reconciliation or ltv_forecast: immutable evidence import ID",
+      "type": "string"
+    },
     "group_by": {
       "description": "For scoreboard: agent, person (default) or team",
       "type": "string"
@@ -2633,8 +2877,15 @@ Read immutable declared full CAC and LTV scenario snapshots with kind=unit_econo
       "description": "commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view",
       "type": "boolean"
     },
+    "initial_value_minor": {
+      "description": "ltv_forecast: known initial purchase value for a new customer in the imported population",
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
     "kind": {
-      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics or access_audit",
+      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast or access_audit",
       "type": "string"
     },
     "output": {
@@ -3592,6 +3843,7 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `record_touches` | marketing:write |
 | `record_spend` | marketing:write |
 | `record_economics` | marketing:write, revenue:write, analytics:read, marketing:read, revenue:read, brain:read, brain:read_confidential, opportunities:read |
+| `record_economics_evidence` | marketing:write, revenue:write, analytics:read, marketing:read, revenue:read, brain:read, brain:read_confidential, opportunities:read |
 | `save_segment` | marketing:write |
 | `save_journey` | marketing:write |
 | `enroll_journey` | marketing:write, contacts:read |

@@ -123,5 +123,7 @@ includes it in encrypted database backups.
 The commercial brief retains its conservative CAC/LTV nulls because its rolling
 window and mutable opportunity population are different from a reconciled close.
 Use the explicit snapshot endpoint for these metrics; do not silently blend them.
-Next: authoritative census reconciliation, immutable payments/refunds and margin
-facts, cohort retention estimates with uncertainty, and validated attribution.
+Next: provider-confirmed census retrieval, immutable payments/refunds and margin
+facts, broader cohort models, and validated attribution.
+
+For automatic reconciliation to imported source controls and empirically calibrated forecasts, see [RECONCILIATION-AND-LTV-FORECAST.md](RECONCILIATION-AND-LTV-FORECAST.md). The original declared snapshot and scenario contracts remain unchanged.
