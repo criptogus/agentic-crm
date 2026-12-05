@@ -1233,7 +1233,7 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 
 ## crm_learning
 
-Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
+Learn what converts: evidence-linked interaction counts without inferred preferences (relationship), message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -1242,13 +1242,14 @@ Learn what converts: message performance by tag and timing (messages), record re
 | `customer` | string | offers: entity ID (or opportunity:<id>) to get offers for one customer |
 | `days` | integer | messages: look-back days (default 90) |
 | `decide` | null object |  |
+| `entity_id` | string | relationship: required visible entity ID |
 | `experiment` | null object |  |
 | `experiment_id` | string |  |
 | `group_by` | string | nps: product, owner or month |
 | `key` | string |  |
 | `min_support` | integer | offers: minimum customers who bought both products (default 5) |
 | `nps` | null object |  |
-| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly |
+| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship |
 | `opportunity_id` | string |  |
 | `output` | null object | Optional read output controls |
 | `response` | null object |  |
@@ -1318,6 +1319,10 @@ Learn what converts: message performance by tag and timing (messages), record re
         "null",
         "object"
       ]
+    },
+    "entity_id": {
+      "description": "relationship: required visible entity ID",
+      "type": "string"
     },
     "experiment": {
       "additionalProperties": false,
@@ -1415,7 +1420,7 @@ Learn what converts: message performance by tag and timing (messages), record re
       ]
     },
     "op": {
-      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly",
+      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship",
       "type": "string"
     },
     "opportunity_id": {
@@ -2412,14 +2417,16 @@ Marketing without connectors: capture site leads with consent and attribution (c
 
 ## crm_reports
 
-Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
+Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `audit` | object | For access_audit (requires audit:read): filter by actor, record_id, decision or since |
+| `customer` | string | commercial: optional visible entity ID for a customer-specific brief |
 | `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7 |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
-| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit |
+| `include_ads` | boolean | commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view |
+| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit |
 | `output` | null object | Optional read output controls |
 
 <details>
@@ -2453,6 +2460,10 @@ Read commercial and operational reports: owner (plain-language report for the wo
       },
       "type": "object"
     },
+    "customer": {
+      "description": "commercial: optional visible entity ID for a customer-specific brief",
+      "type": "string"
+    },
     "days": {
       "description": "For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7",
       "type": "integer"
@@ -2461,8 +2472,12 @@ Read commercial and operational reports: owner (plain-language report for the wo
       "description": "For scoreboard: agent, person (default) or team",
       "type": "string"
     },
+    "include_ads": {
+      "description": "commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view",
+      "type": "boolean"
+    },
     "kind": {
-      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit",
+      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit",
       "type": "string"
     },
     "output": {
@@ -2496,14 +2511,15 @@ Read commercial and operational reports: owner (plain-language report for the wo
 
 ## crm_revenue
 
-Revenue: weighted forecast by month with commit/best-case categories, quotas, attainment, coverage and risks (forecast), weekly snapshots and forecast accuracy (snapshot, accuracy), and versioned quotes from opportunity line items with discount approval and customer acceptance receipts (quote, decide_quote, quote_status, quotes).
+Revenue: generic product catalog and visible customer product history (catalog, product_history), weighted forecast by month with commit/best-case categories, quotas, attainment, coverage and risks (forecast), weekly snapshots and forecast accuracy (snapshot, accuracy), and versioned quotes from opportunity line items with discount approval and customer acceptance receipts (quote, decide_quote, quote_status, quotes).
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `customer` | string | product_history: required customer entity ID |
 | `decision` | null object |  |
 | `key` | string |  |
 | `months` | integer | forecast/snapshot: current month plus the next ones (default 3, max 12) |
-| `op` | string | forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes |
+| `op` | string | forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history |
 | `opportunity_id` | string | quotes: only this opportunity |
 | `output` | null object | Optional read output controls |
 | `owner` | string | forecast: one owner (me = yourself) |
@@ -2517,6 +2533,10 @@ Revenue: weighted forecast by month with commit/best-case categories, quotas, at
 {
   "additionalProperties": false,
   "properties": {
+    "customer": {
+      "description": "product_history: required customer entity ID",
+      "type": "string"
+    },
     "decision": {
       "additionalProperties": false,
       "properties": {
@@ -2554,7 +2574,7 @@ Revenue: weighted forecast by month with commit/best-case categories, quotas, at
       "type": "integer"
     },
     "op": {
-      "description": "forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes",
+      "description": "forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history",
       "type": "string"
     },
     "opportunity_id": {

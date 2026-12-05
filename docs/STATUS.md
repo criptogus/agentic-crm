@@ -70,3 +70,16 @@ allowlisted outcome/operation counts, mean/max processing latency, worker cycles
 and observed tool adoption. No payloads are recorded. Private collection is
 available through `scripts/export_usage.py`; see [usage observability](USAGE-OBSERVABILITY.md).
 This requires a new binary and does not backfill v0.19.0 activity.
+
+## Development: relationship and product intelligence foundations
+
+The next increment adds generic catalog metadata and reads, caller-visible customer
+product history, an evidence-linked relationship source summary, and explicit
+association-based recommendation scores with null purchase probabilities. It does
+not infer personality, prove delivery from a won deal, or offer calibrated predictions.
+See [design and implemented boundaries](RELATIONSHIP-AND-PRODUCT-INTELLIGENCE.md).
+
+The next development increment also adds `crm_reports kind=commercial`, with
+customer economics, cohort/stage conversion, process review suggestions and
+permission-gated recorded ad spend. Complete CAC and predicted LTV remain explicitly
+unavailable without their required data. See [commercial analytics](COMMERCIAL-ANALYTICS.md).

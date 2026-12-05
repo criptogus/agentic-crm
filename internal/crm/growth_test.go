@@ -59,7 +59,7 @@ func TestProductsOffersAndNPS(t *testing.T) {
 		got[o.Customer] = o
 	}
 	o, ok := got["native:c8"]
-	if !ok || o.Product != "workshop" || o.Score != 70 || !o.Ready {
+	if !ok || o.Product != "workshop" || o.Score != 70 || !o.Ready || o.PurchaseProbability != nil || o.SupportingCustomers != 7 || o.EligibleCustomers != 10 || o.ScoreBasis == "" {
 		t.Fatalf("customer with keynote only should get workshop, ready: %+v", o)
 	}
 	if _, ok := got["native:c1"]; ok {

@@ -52,7 +52,7 @@ func communicationRead(name string, args map[string]json.RawMessage) bool {
 	case "crm_contacts":
 		return op == "" || op == "rules" || op == "duplicates" || op == "merges" || op == "check_list"
 	case "crm_revenue":
-		return op == "" || op == "forecast" || op == "accuracy" || op == "quote_status" || op == "quotes"
+		return op == "" || op == "forecast" || op == "accuracy" || op == "quote_status" || op == "quotes" || op == "catalog" || op == "product_history"
 	case "crm_marketing":
 		switch op {
 		case "", "engagement", "attribution", "path", "segments", "segment_run", "journeys", "due":
@@ -60,7 +60,7 @@ func communicationRead(name string, args map[string]json.RawMessage) bool {
 		}
 	case "crm_learning":
 		switch op {
-		case "", "messages", "experiments", "icp", "fit", "win_score", "offers", "nps", "nps_due", "benchmark", "coach", "weekly":
+		case "", "messages", "experiments", "icp", "fit", "win_score", "offers", "nps", "nps_due", "benchmark", "coach", "weekly", "relationship":
 			return true
 		}
 	case "crm_backups":
