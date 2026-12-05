@@ -124,7 +124,7 @@ func TestScopeMatrixNoScopesNoData(t *testing.T) {
 	base := phase0Fixture(t)
 	nobody := asAgent(base, map[string]string{}, nil)
 	ops := map[string][]string{
-		"crm_revenue":   {"catalog", "product_history"},
+		"crm_revenue":   {"catalog", "product_history", "record_event", "commercial_history"},
 		"crm_marketing": {"economics_snapshot", "economics_evidence"},
 		"crm_sources":   {"list", "record"}, "crm_commitments": {"list", "save", "resolve"},
 		"crm_actions": {"list", "plan", "approve", "dispatch", "outcome", "cancel", "claim", "activate", "retry"},
@@ -419,5 +419,15 @@ func TestProjectionValidation(t *testing.T) {
 	}
 	if err := validateProjection(&BrainProjection{DenyValues: fields}); err == nil {
 		t.Error("accepted too many fields")
+	}
+}
+
+func TestCommercialHistoryAuditsHistoricalBuyingContacts(t *testing.T) {
+	ids := map[string]bool{}
+	auditRecordIDs(crm.CommercialHistory{Customer: "customer", Events: []crm.CommercialEvent{{ID: "event", BuyingContacts: []string{"buyer"}, Input: crm.CommercialEventInput{OpportunityID: "deal", Beneficiary: "branch", Evidence: []crm.Evidence{{ID: "proof"}}}}}}, ids)
+	for _, id := range []string{"customer", "event", "buyer", "deal", "branch", "proof"} {
+		if !ids[id] {
+			t.Fatal("missing read-audit identity", id)
+		}
 	}
 }

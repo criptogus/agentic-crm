@@ -105,3 +105,10 @@ Imports use explicit private manifests, immutable Git commits and normal CRM
 financial permissions. Monitoring excludes overlapping cohorts and does not
 retrain on evaluation labels. Real-source data gaps remain unknown; retrospective
 calibration does not establish production performance.
+
+## Commercial history foundation
+
+Development increment: [immutable commercial events](COMMERCIAL-EVENTS.md) with
+source-backed payment/delivery facts, correction/reversal limits, catalog snapshots,
+historical-contact privacy, read auditing and subject erasure. Provider verification,
+entitlement accounting and complete acquisition/contribution exports remain separate.

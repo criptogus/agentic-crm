@@ -2928,15 +2928,16 @@ Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence
 
 ## crm_revenue
 
-Revenue: generic product catalog and visible customer product history (catalog, product_history), weighted forecast by month with commit/best-case categories, quotas, attainment, coverage and risks (forecast), weekly snapshots and forecast accuracy (snapshot, accuracy), and versioned quotes from opportunity line items with discount approval and customer acceptance receipts (quote, decide_quote, quote_status, quotes).
+Record immutable source-backed commercial facts (op=record_event) and read scoped offering/price history (op=commercial_history). Revenue: generic product catalog and visible customer product history (catalog, product_history), weighted forecast by month with commit/best-case categories, quotas, attainment, coverage and risks (forecast), weekly snapshots and forecast accuracy (snapshot, accuracy), and versioned quotes from opportunity line items with discount approval and customer acceptance receipts (quote, decide_quote, quote_status, quotes).
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `customer` | string | product_history: required customer entity ID |
 | `decision` | null object |  |
+| `event` | null object | record_event: immutable commercial fact with source evidence |
 | `key` | string |  |
 | `months` | integer | forecast/snapshot: current month plus the next ones (default 3, max 12) |
-| `op` | string | forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history |
+| `op` | string | forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history, record_event, commercial_history |
 | `opportunity_id` | string | quotes: only this opportunity |
 | `output` | null object | Optional read output controls |
 | `owner` | string | forecast: one owner (me = yourself) |
@@ -2983,6 +2984,117 @@ Revenue: generic product catalog and visible customer product history (catalog, 
         "object"
       ]
     },
+    "event": {
+      "additionalProperties": false,
+      "description": "record_event: immutable commercial fact with source evidence",
+      "properties": {
+        "audience_ref": {
+          "description": "Optional opaque audience/cohort reference, no personal details",
+          "type": "string"
+        },
+        "beneficiary": {
+          "description": "Optional entity receiving the offering, distinct from purchaser",
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "customer": {
+          "type": "string"
+        },
+        "evidence": {
+          "description": "1..4 exact source quotes, current revisions, linked to this opportunity or customer",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision",
+              "quote"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "expected_version": {
+          "type": "integer"
+        },
+        "external_ref": {
+          "description": "Unique event reference in source_ref; retries cannot change its payload",
+          "type": "string"
+        },
+        "kind": {
+          "description": "requested, contracted, paid, delivered, cancelled or refunded; agent-reported fact with evidence, not provider confirmation",
+          "type": "string"
+        },
+        "occurred_at": {
+          "type": "string"
+        },
+        "opportunity_id": {
+          "type": "string"
+        },
+        "product": {
+          "type": "string"
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "related_event_id": {
+          "description": "Required for cancellation/refund; references contracted/paid event respectively",
+          "type": "string"
+        },
+        "source_ref": {
+          "description": "Stable opaque namespace of the commercial source of record",
+          "type": "string"
+        },
+        "supersedes": {
+          "description": "Optional correction of an un-reversed original event of the same kind; history remains immutable",
+          "type": "string"
+        },
+        "unit_price_minor": {
+          "description": "Explicit transaction price, including zero; never inferred from today's catalog",
+          "type": [
+            "null",
+            "integer"
+          ]
+        }
+      },
+      "required": [
+        "opportunity_id",
+        "expected_version",
+        "customer",
+        "product",
+        "kind",
+        "quantity",
+        "unit_price_minor",
+        "currency",
+        "occurred_at",
+        "source_ref",
+        "external_ref",
+        "evidence"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "key": {
       "type": "string"
     },
@@ -2991,7 +3103,7 @@ Revenue: generic product catalog and visible customer product history (catalog, 
       "type": "integer"
     },
     "op": {
-      "description": "forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history",
+      "description": "forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history, record_event, commercial_history",
       "type": "string"
     },
     "opportunity_id": {
@@ -3857,4 +3969,5 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `decide_quote` | approvals:grant, revenue:read |
 | `update_quote` | revenue:write |
 | `snapshot_forecast` | revenue:write, analytics:read |
+| `record_commercial_event` | revenue:write, revenue:read, sources:read, brain:read, opportunities:read |
 | `merge_entities` | opportunities:manage, brain:read |
