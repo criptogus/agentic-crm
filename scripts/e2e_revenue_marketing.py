@@ -16,6 +16,7 @@ import urllib.request
 
 binary = str(pathlib.Path(sys.argv[1]).resolve())
 checks = []
+fit_customer_ids=[]
 with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     ws = pathlib.Path(tmp) / 'workspace'
     subprocess.run([binary, 'init', '--workspace', str(ws)], check=True, capture_output=True)
@@ -25,6 +26,14 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     config['modules'] = {'learning': True, 'revenue': True, 'marketing': True}
     config['execution']['require_separate_approver'] = True
     config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD', 'recurring': True, 'interval': 'month', 'family': 'software', 'format': 'subscription', 'attributes': {'deployment': 'cloud'}}, {'id': 'diagnostic', 'name': 'Diagnostic service'}, {'id': 'implementation', 'name': 'Implementation project'}, {'id': 'equipment', 'name': 'Equipment'}, {'id':'course','name':'Synthetic education service'}]
+    for product in config['products']:
+        if product['id'] in ('seat','equipment','implementation','course'):
+            product['available']=True
+            product['recommendation_rules']=[{'id':'repeat','from_product':product['id'],'intent':'renewal' if product['id']=='seat' else 'replenishment' if product['id']=='equipment' else 'expansion','priority':60}]
+    config['products'].append({'id':'advanced','name':'Synthetic advanced offering','recommendation_rules':[{'id':'fit','from_product':'seat','intent':'upgrade','priority':90,'minimum_attributes':{'employees':100}}]})
+    config['profile_fields']=['profile_installed_model','profile_operating_sites','profile_objective']
+    config['products'].append({'id':'consumable','name':'Synthetic compatible supplies','available':True,'recommendation_rules':[{'id':'compatible','from_product':'equipment','intent':'replenishment','priority':80,'required_attributes':{'profile_installed_model':'model-a'},'minimum_attributes':{'profile_operating_sites':2}}]})
+    next(p for p in config['products'] if p['id']=='implementation')['recommendation_rules'].append({'id':'follow_diagnostic','from_product':'diagnostic','intent':'complement','priority':75,'required_attributes':{'profile_objective':'implementation'}})
     config_path.write_text(json.dumps(config))
     tokens = {name: 'synthetic-growth-' + name for name in ('north', 'south', 'manager')}
     policy = {'principals': [{'id': name, 'role': 'crm_manager' if name == 'manager' else 'sales', 'person': name,
@@ -37,6 +46,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         p = subprocess.run([binary, 'call', '--workspace', str(ws), '--tool', tool],
             input=json.dumps(args), text=True, capture_output=True, timeout=20,
             env=dict(os.environ, CRM_AGENT_TOKEN=tokens[actor]))
+        assert p.stdout.strip(), (p.returncode,p.stderr)
         result = json.loads(p.stdout)
         assert (p.returncode == 0) == result['ok'], (result, p.stderr)
         return result
@@ -418,6 +428,17 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
             cancelled=dict(contract_fact,kind='cancelled',external_ref=prefix+'-cancel',related_event_id=contract['id'],quantity=1)
             ok(invoke('crm_revenue',{'op':'record_event','key':prefix+'-cancel','event':cancelled}))
             denied(invoke('crm_revenue',{'op':'record_event','key':prefix+'-over-cancel','event':dict(cancelled,external_ref=prefix+'-over-cancel',quantity=2)}),'invalid_input')
+        recommendations=ok(invoke('crm_learning',{'op':'recommendations','customer':entity_id}))
+        rows=recommendations['recommendations']
+        assert len(rows)==6 and all(r['purchase_probability'] is None for r in rows),recommendations
+        assert all(not r['review_ready'] and 'open_opportunity' in r['blocks'] for r in rows),recommendations
+        advanced=next(r for r in rows if r['product_id']=='advanced')
+        assert not advanced['review_ready'] and 'product_availability' in advanced['missing_inputs'] and 'customer.employees' in advanced['missing_inputs'],advanced
+        assert ok(cli('south','crm_learning',{'op':'recommendations','customer':entity_id}))['recommendations']==[]
+        denied(invoke('crm_learning',{'op':'recommendations','customer':'missing-customer'}),'not_found')
+        compact_recs=ok(invoke('crm_learning',{'op':'recommendations','customer':entity_id,'output':{'fields':['customer','history_truncated']}}))
+        assert set(compact_recs)=={'customer','history_truncated'},compact_recs
+        checks.append(label+': rule-based goods, software, projects and education recommendations, missing fit and source privacy')
         checks.append(label+': goods, software, projects and education request/contract/pay/deliver/cancel journeys')
         checks.append(label+': immutable commercial history, source deduplication, corrections, bounded refunds and privacy')
         checks.append(label + ': commercial customer cohort, null metrics, scoped ads and compact reads')
@@ -446,6 +467,21 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         denied(replay_hidden, 'not_found')
         assert captured['id'] not in json.dumps(replay_hidden) and captured['title'] not in json.dumps(replay_hidden), replay_hidden
         checks.append(label + ': capture replay rechecks visibility after manager handoff')
+        fit_customer=ok(invoke('crm_save_entity',{'key':'fit-customer','entity':{'kind':'organization','name':'Synthetic fit '+label,'metadata':{'profile_installed_model':'model-a','profile_operating_sites':'2','profile_objective':'implementation'}}}))['value']
+        fit_customer_ids.append(fit_customer['id'])
+        fit_deal=ok(invoke('crm_save_opportunity',{'key':'fit-deal','opportunity':{'title':'Synthetic completed purchase','entity_id':fit_customer['id'],'stage':'won','currency':'USD'}}))['value']
+        fit_source=ok(invoke('crm_sources',{'op':'record','key':'fit-proof','source':{'kind':'note','external_ref':'fit-proof-'+label,'opportunity_id':fit_deal['id'],'entity_ids':[fit_customer['id']],'occurred_at':stamp,'text':'Synthetic equipment and diagnostic were paid.','visibility':'shared'}}))['value']
+        for seed_product in ('equipment','diagnostic'):
+            ok(invoke('crm_revenue',{'op':'record_event','key':'fit-paid-'+seed_product,'event':{'opportunity_id':fit_deal['id'],'expected_version':fit_deal['version'],'customer':fit_customer['id'],'product':seed_product,'kind':'paid','quantity':1,'unit_price_minor':100,'currency':'USD','occurred_at':stamp,'source_ref':'synthetic-fit','external_ref':label+'-'+seed_product,'evidence':[{'kind':'source','id':fit_source['id'],'revision':fit_source['revision'],'quote':'Synthetic equipment and diagnostic were paid.'}]}}))
+        fit_rows=ok(invoke('crm_learning',{'op':'recommendations','customer':fit_customer['id']}))['recommendations']
+        assert {r['product_id'] for r in fit_rows if r['review_ready']}=={'equipment','consumable','implementation'},fit_rows
+        updated_fit=ok(invoke('crm_save_entity',{'key':'fit-mismatch','entity':{'id':fit_customer['id'],'expected_revision':fit_customer['revision'],'kind':'organization','name':'Synthetic fit '+label,'metadata':{'profile_installed_model':'model-b','profile_operating_sites':'2','profile_objective':'implementation'}}}))['value']
+        mismatch=ok(invoke('crm_learning',{'op':'recommendations','customer':fit_customer['id']}))
+        assert mismatch['customer_revision']==updated_fit['revision']
+        supplies=next(r for r in mismatch['recommendations'] if r['product_id']=='consumable')
+        assert not supplies['review_ready'] and 'attribute_mismatch:profile_installed_model' in supplies['blocks'],supplies
+        checks.append(label+': positive compatible replenishment and diagnostic-to-project rules; changed customer fit blocks')
+
 
     journey('CLI', lambda tool, args: cli('north', tool, args))
     def mcp_call(tool,args):
@@ -550,9 +586,16 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     denied(cli('manager','crm_reports',{'kind':'ltv_forecast','evidence_id':evidence_ids[1],'initial_value_minor':550}),'forbidden')
     projected=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
     assert projected['ads_status']=='unavailable_partial_visibility' and projected['ads']==[],projected
-    assert sum(e['customers'] for e in projected['economics'])==4,projected
+    assert sum(e['customers'] for e in projected['economics'])==4+len(fit_customer_ids),projected
+    manager['brain']={'fields':['id','title']}
+    (ws/'policy.json').write_text(json.dumps(policy))
+    projected_rules=ok(cli('manager','crm_learning',{'op':'recommendations','customer':fit_customer_ids[-1]}))
+    projected_supplies=next(r for r in projected_rules['recommendations'] if r['product_id']=='consumable')
+    assert not projected_supplies['review_ready'] and set(projected_supplies['missing_inputs'])=={'customer.profile_installed_model','customer.profile_operating_sites'},projected_rules
+    assert not any('attribute_mismatch' in b for b in projected_supplies['blocks']),projected_supplies
+    checks.append('CLI: projected-out customer attributes remain unknown in fit rules')
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 42, checks
+assert len(checks) == 49, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

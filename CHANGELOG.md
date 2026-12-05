@@ -1,15 +1,9 @@
 # Changelog
 
-## v0.20.0 — usage observability
+## v0.21.0 — relationship and commercial intelligence
 
-- Add private hourly usage aggregates for actual tool calls and direct worker cycles,
-  including final response failures and mean/max server processing latency.
-- Add on-demand caller-only adoption evidence and audit-scoped workspace reports
-  with report-local agent aliases, retention, explicit coverage limits and truncation.
-- Add a private one-command exporter and real CLI/HTTP/MCP/worker regression tests.
-
-
-## Unreleased
+- Add owner-configured catalog recommendations with repeat intents, source-backed paid history and explicit fit/availability blocks.
+- Add owner-approved native profile fields with existing revision, projection and write-authority checks.
 
 - Add source-backed relationship observations, explicit channel preferences,
   conflicts, expiry, immutable corrections and retractions with privacy/erasure (schema 18).
@@ -57,6 +51,16 @@
 - Add per-agent brain exclusions by folder, entity ID, and frontmatter value.
 - Add optional fail-closed read auditing and expose audit write failures in readiness.
 - Derive stable external note identities from configured frontmatter fields without writing to the source; isolate duplicate identities and report identity sources in doctor.
+
+## v0.20.0 — usage observability
+
+- Add private hourly usage aggregates for actual tool calls and direct worker cycles,
+  including final response failures and mean/max server processing latency.
+- Add on-demand caller-only adoption evidence and audit-scoped workspace reports
+  with report-local agent aliases, retention, explicit coverage limits and truncation.
+- Add a private one-command exporter and real CLI/HTTP/MCP/worker regression tests.
+
+
 
 ## 0.18.0-alpha — 2026-12-04
 

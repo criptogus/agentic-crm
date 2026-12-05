@@ -1,4 +1,4 @@
-# Status — alpha 0.20
+# Status — alpha 0.21
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -71,7 +71,7 @@ and observed tool adoption. No payloads are recorded. Private collection is
 available through `scripts/export_usage.py`; see [usage observability](USAGE-OBSERVABILITY.md).
 This requires a new binary and does not backfill v0.19.0 activity.
 
-## Development: relationship and product intelligence foundations
+## v0.21.0: relationship and product intelligence foundations
 
 The next increment adds generic catalog metadata and reads, caller-visible customer
 product history, an evidence-linked relationship source summary, and explicit
@@ -90,7 +90,7 @@ Immutable declared full period CAC snapshots and finite-horizon contribution LTV
 
 ## Automatic reconciliation and calibrated LTV increment
 
-Implemented on the development branch: immutable imported financial evidence,
+Available in v0.21.0: immutable imported financial evidence,
 exact expense/control and daily acquisition census reconciliation, snapshot
 comparison, and finite-horizon contribution forecasts with frozen temporal
 training/calibration/test splits, baseline/error/coverage gates and abstention.
@@ -100,7 +100,7 @@ steps; synthetic E2E does not establish production model quality.
 
 ## Financial source and model quality foundations
 
-Development increment: [pinned financial source adapter and frozen LTV monitoring](REAL-DATA-AND-LTV-MONITORING.md).
+Available in v0.21.0: [pinned financial source adapter and frozen LTV monitoring](REAL-DATA-AND-LTV-MONITORING.md).
 Imports use explicit private manifests, immutable Git commits and normal CRM
 financial permissions. Monitoring excludes overlapping cohorts and does not
 retrain on evaluation labels. Real-source data gaps remain unknown; retrospective
@@ -108,14 +108,21 @@ calibration does not establish production performance.
 
 ## Commercial history foundation
 
-Development increment: [immutable commercial events](COMMERCIAL-EVENTS.md) with
+Available in v0.21.0: [immutable commercial events](COMMERCIAL-EVENTS.md) with
 source-backed payment/delivery facts, correction/reversal limits, catalog snapshots,
 historical-contact privacy, read auditing and subject erasure. Provider verification,
 entitlement accounting and complete acquisition/contribution exports remain separate.
 
 ## Relationship profile foundation
 
-Development increment: [source-backed relationship observations](RELATIONSHIP-OBSERVATIONS.md)
+Available in v0.21.0: [source-backed relationship observations](RELATIONSHIP-OBSERVATIONS.md)
 with conflicts, expiry, declared preferences, host model provenance and corrections.
 No speculative personality inference, automatic contact permission or semantic
 verification of host interpretations. Source/entity visibility and erasure apply.
+
+## v0.21.0: catalog fit rules
+
+`crm_learning op=recommendations` returns owner-configured, evidence-linked
+recommendations with explicit missing inputs and blocks. Repeat intents support
+renewal, replenishment and expansion across product/service categories. No outreach
+or calibrated probability is implied. See [contract](CATALOG-RECOMMENDATIONS.md).

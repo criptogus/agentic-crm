@@ -26,21 +26,22 @@ type Mapping struct {
 }
 
 type Config struct {
-	Automation Limits          `json:"automation,omitempty"`
-	Execution  ExecutionPolicy `json:"execution,omitempty"`
-	Schema     *Schema         `json:"schema,omitempty"`
-	Webhooks   []Webhook       `json:"webhooks,omitempty"`
-	Wake       *WakePolicy     `json:"wake,omitempty"`
-	Backup     *BackupPolicy   `json:"backup,omitempty"`
-	Access     AccessPolicy    `json:"access,omitempty"`
-	Modules    map[string]bool `json:"modules,omitempty" jsonschema:"Optional modules: intelligence, outbound, tasks, backups, reports (on unless set false); learning, revenue, marketing (off unless set true)"`
-	Products   []Product       `json:"products,omitempty" jsonschema:"Product catalog used for opportunities, cross-sell and NPS"`
-	NPS        NPSPolicy       `json:"nps,omitempty"`
-	Revenue    RevenuePolicy   `json:"revenue,omitempty"`
-	Marketing  MarketingPolicy `json:"marketing,omitempty"`
-	Language   string          `json:"language,omitempty" jsonschema:"en (default) or pt-BR for agent-facing recovery guidance and the owner console"`
-	Contact    *ContactPolicy  `json:"contact,omitempty"`
-	Learning   LearningPolicy  `json:"learning,omitempty"`
+	ProfileFields []string        `json:"profile_fields,omitempty" jsonschema:"Owner-approved native metadata keys, prefixed profile_; at most 30; values are bounded strings"`
+	Automation    Limits          `json:"automation,omitempty"`
+	Execution     ExecutionPolicy `json:"execution,omitempty"`
+	Schema        *Schema         `json:"schema,omitempty"`
+	Webhooks      []Webhook       `json:"webhooks,omitempty"`
+	Wake          *WakePolicy     `json:"wake,omitempty"`
+	Backup        *BackupPolicy   `json:"backup,omitempty"`
+	Access        AccessPolicy    `json:"access,omitempty"`
+	Modules       map[string]bool `json:"modules,omitempty" jsonschema:"Optional modules: intelligence, outbound, tasks, backups, reports (on unless set false); learning, revenue, marketing (off unless set true)"`
+	Products      []Product       `json:"products,omitempty" jsonschema:"Product catalog used for opportunities, cross-sell and NPS"`
+	NPS           NPSPolicy       `json:"nps,omitempty"`
+	Revenue       RevenuePolicy   `json:"revenue,omitempty"`
+	Marketing     MarketingPolicy `json:"marketing,omitempty"`
+	Language      string          `json:"language,omitempty" jsonschema:"en (default) or pt-BR for agent-facing recovery guidance and the owner console"`
+	Contact       *ContactPolicy  `json:"contact,omitempty"`
+	Learning      LearningPolicy  `json:"learning,omitempty"`
 	// View is set per caller by the agent layer: it hides or projects entities.
 	View        func(Entity) (Entity, bool) `json:"-"`
 	dir         string
@@ -95,7 +96,7 @@ type SaveEntityInput struct {
 	Kind             string            `json:"kind" jsonschema:"person, organization or playbook"`
 	Name             string            `json:"name"`
 	Body             string            `json:"body,omitempty" jsonschema:"Optional Markdown body text, max 200000 bytes"`
-	Metadata         map[string]string `json:"metadata,omitempty" jsonschema:"Optional frontmatter string fields (email, phone, role, company, website, status, owner_approved_at, parent_id for an organization's parent organization)"`
+	Metadata         map[string]string `json:"metadata,omitempty" jsonschema:"Optional frontmatter string fields; owner-configured profile_fields are also allowed (email, phone, role, company, website, status, owner_approved_at, parent_id for an organization's parent organization)"`
 }
 
 type cachedNote struct {
@@ -270,6 +271,9 @@ func LoadConfig(path string) (Config, error) {
 		return c, e
 	}
 	if e = validateExecution(c.Execution); e != nil {
+		return c, e
+	}
+	if e = validateProfileFields(c.ProfileFields); e != nil {
 		return c, e
 	}
 	if e = validateProducts(c.Products); e != nil {
@@ -572,7 +576,7 @@ func SaveEntity(c Config, in SaveEntityInput) (Entity, error) {
 		return Entity{}, errors.New("invalid kind; expected person, organization or playbook")
 	}
 	for k, v := range in.Metadata {
-		if !allowedEntityMeta[k] || len(v) > 500 {
+		if !allowedEntityMeta[k] && !c.profileFieldAllowed(k) || len(v) > 500 {
 			return Entity{}, fmt.Errorf("unsupported or oversized metadata field %q", k)
 		}
 		if k == "status" && v != "active" && v != "draft" && v != "archived" {

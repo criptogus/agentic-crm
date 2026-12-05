@@ -109,21 +109,43 @@ portable non-Markdown adapters or the four-week operational pilot.
 
 ## Immutable product journey increment
 
-Implemented on the development branch: [commercial events](COMMERCIAL-EVENTS.md)
+Implemented for v0.21.0: [commercial events](COMMERCIAL-EVENTS.md)
 for requests, contracts, payments, delivery and bounded cancellation/refund facts,
 with source proofs, stable external IDs, correction chains and price/catalog
 snapshots. Legacy quotes and won opportunities are not silently backfilled.
 Generic goods, subscriptions, projects and education journeys run through all
 three transports. Product eligibility, fulfillment-specific entitlements,
-relationship observations and calibrated next-purchase ranking remain separate
+fulfillment-specific entitlements and calibrated next-purchase ranking remain separate
 I1–I4 work; a commercial event is not a complete financial census.
 
 ## Relationship observation increment
 
-Implemented on the development branch: [relationship observations](RELATIONSHIP-OBSERVATIONS.md)
+Implemented for v0.21.0: [relationship observations](RELATIONSHIP-OBSERVATIONS.md)
 with explicit declared/observed/inferred basis, exact source proof, model provenance,
 expiry, contradictions and immutable corrections/retractions. A declared preference
 can guide preparation; source frequency cannot. Supported observations survive
 explicit identity merges without rewriting original payloads. Semantic interpretation
 remains the host's responsibility. Response direction, reliable response-rate/latency
 measurement and calibrated next-offer predictions remain separate work.
+
+## Catalog fit recommendation increment
+
+Implemented for v0.21.0: owner-configured eligibility rules for
+complement, upgrade, renewal, replenishment and expansion over source-backed paid
+facts. Visible refunds, missing profile/availability, timing, capacity, detractors
+and open opportunities are handled explicitly. See [catalog recommendations](CATALOG-RECOMMENDATIONS.md).
+Scores express owner rule priority, not calibrated purchase probability. Fulfillment
+entitlements, consumption, controlled exposures and temporal next-purchase model
+validation remain pending; this is the deterministic I3 foundation.
+
+
+## Deployment and remaining acceptance
+
+Use the [v0.21.0 upgrade acceptance prompt](../prompts/upgrade-v0.21.0-and-validate.md)
+for the next host rollout. Code tests, release checks and a live runtime trial are
+separate evidence. This rollout does not close every phase above: R2 requires real
+elapsed pilot time; R3 needs two actual model/runtime trial configurations; R4/R5
+remain dependency-gated; R6 needs an independent non-Markdown implementation;
+R7 needs authoritative mature outcomes and controlled exposure evaluation. I1–I3
+still need richer fulfillment/consumption and interaction outcome evidence. Keep
+those items open rather than substituting configuration flags or synthetic data.

@@ -42,3 +42,10 @@ statements; ask or abstain when unresolved. Append corrections/retractions with
 `supersedes`; never overwrite history or copy private 1:1 details into a public
 profile. An observation does not authorize contact. Report expiry, truncation,
 unknowns and the source evidence for the proposed approach.
+
+For an existing customer, use `crm_learning op=recommendations customer=<id>` to
+check owner-configured catalog fit. Read missing inputs, blocks and event evidence
+before drafting. Rule priority is not purchase probability; readiness is review-only.
+Use current contact/action policy before any outreach and never promise capacity
+from a recommendation alone. Preserve external brain authority when supplying
+missing profile facts.

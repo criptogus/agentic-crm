@@ -1,6 +1,6 @@
 # Relationship and product intelligence
 
-Status: first foundation increment implemented on the development branch, 2026-12-05.
+Status: data, relationship observation and deterministic fit foundations implemented, 2026-12-05.
 Not shipped in v0.20.0. The full roadmap below remains incremental.
 Primary consumers are AI agents using structured tools; an optional person card
 may render the same scoped result. No separate human-first workflow is required.
@@ -11,12 +11,12 @@ may render the same scoped result. No separate human-first workflow is required.
   string `attributes` on existing products. Catalog configuration remains owner-managed.
 - `crm_revenue op=product_history customer=<entity-id>` returns visible current
   opportunity products and quote-version snapshots, including quote state, quantity,
-  price and currency. It labels the basis explicitly; it is not yet an immutable
-  contract/delivery event ledger. Maximum 200 rows with a truncation flag.
+  price and currency. It labels the basis explicitly; use the separate immutable `commercial_history`
+  for recorded commercial events. Maximum 200 rows with a truncation flag.
 - `crm_learning op=relationship entity_id=<id> days=90` returns visible source counts
   by channel and up to 100 source/revision/time references. It requires learning,
-  brain and source read permissions, filters before aggregation, and returns
-  `preferred_channel=null`. Source frequency is not a preference or response rate.
+  brain and source read permissions, filters before aggregation, and source-backed relationship observations. Only an active unambiguous declared
+  preference sets `preferred_channel`; frequency is not a preference or response rate.
 - `crm_learning op=offers` now declares its heuristic score basis, supporting and
   eligible customer counts and `purchase_probability=null`. Hidden opportunities
   and projected-out customer entities cannot contribute to its association cohorts
@@ -29,11 +29,14 @@ inside `scripts/e2e_revenue_marketing.py` through all three transports. Addition
 unit cases cover revoked source visibility, time windows, evidence truncation,
 catalog validation and historical quote prices after catalog changes.
 
-Remaining: typed inferred observations with review/corrections; immutable commercial
-and fulfillment events; configurable eligibility/fit ranking; renewal/replenishment
-intents; calibrated predictions and outcome evaluation. The current offer miner
-still excludes recurring products and products already owned; these behaviors are
-not claimed as implemented by catalog metadata alone.
+Implemented subsequent increments: [commercial event ledger](COMMERCIAL-EVENTS.md),
+[source-backed observations](RELATIONSHIP-OBSERVATIONS.md) and
+[owner-configured catalog recommendations](CATALOG-RECOMMENDATIONS.md).
+The legacy offer miner still excludes recurring/already-owned products; the new
+recommendations operation supports explicit repeat intents. Remaining work includes
+interaction direction/replies, fulfillment-specific entitlements/consumption,
+chronological predictive cohorts and controlled exposure/outcome evaluation. None
+of these foundations alone establishes calibrated next-purchase probability.
 
 ## Outcome
 
