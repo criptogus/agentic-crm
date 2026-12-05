@@ -112,3 +112,10 @@ Development increment: [immutable commercial events](COMMERCIAL-EVENTS.md) with
 source-backed payment/delivery facts, correction/reversal limits, catalog snapshots,
 historical-contact privacy, read auditing and subject erasure. Provider verification,
 entitlement accounting and complete acquisition/contribution exports remain separate.
+
+## Relationship profile foundation
+
+Development increment: [source-backed relationship observations](RELATIONSHIP-OBSERVATIONS.md)
+with conflicts, expiry, declared preferences, host model provenance and corrections.
+No speculative personality inference, automatic contact permission or semantic
+verification of host interpretations. Source/entity visibility and erasure apply.

@@ -76,7 +76,7 @@ func validateCommercialAccess(tx *sql.Tx, c Config, in CommercialEventInput, acc
 	if err != nil {
 		return err
 	}
-	if err = ValidateLink(c, Deal{EntityID: event.Input.Customer, ContactIDs: event.BuyingContacts}); err != nil {
+	if err = validateHistoricalLinks(tx, c, Deal{EntityID: event.Input.Customer, ContactIDs: event.BuyingContacts}); err != nil {
 		return ErrNotVisible
 	}
 	var successors int
@@ -99,11 +99,11 @@ func validateCommercialChain(tx *sql.Tx, c Config, in CommercialEventInput, acce
 	if access != nil && access.canSeeOwner != nil && !access.canSeeOwner(d.Owner) {
 		return ErrNotVisible
 	}
-	if err = ValidateLink(c, Deal{EntityID: in.Customer}); err != nil {
+	if err = validateHistoricalLinks(tx, c, Deal{EntityID: in.Customer}); err != nil {
 		return err
 	}
 	if in.Beneficiary != "" {
-		if err = ValidateLink(c, Deal{EntityID: in.Beneficiary}); err != nil {
+		if err = validateHistoricalLinks(tx, c, Deal{EntityID: in.Beneficiary}); err != nil {
 			return err
 		}
 	}
@@ -133,12 +133,12 @@ func validateCommercialChain(tx *sql.Tx, c Config, in CommercialEventInput, acce
 		if err = ValidateLink(c, Deal{ContactIDs: src.EntityIDs}); err != nil {
 			return err
 		}
-		if requireCurrent && !commercialSourceCurrent(tx, src) || ev.Kind != "source" || ev.Revision != src.Revision || strings.TrimSpace(ev.Quote) == "" || len(ev.Quote) > 2000 || !strings.Contains(src.Text, ev.Quote) {
+		if requireCurrent && !sourceRevisionCurrent(tx, src) || ev.Kind != "source" || ev.Revision != src.Revision || strings.TrimSpace(ev.Quote) == "" || len(ev.Quote) > 2000 || !strings.Contains(src.Text, ev.Quote) {
 			return ErrEvidence
 		}
 		linked := src.OpportunityID == in.OpportunityID
 		for _, id := range src.EntityIDs {
-			if id == in.Customer {
+			if id == canonicalEntity(tx, in.Customer) {
 				linked = true
 			}
 		}
@@ -154,7 +154,7 @@ func validateCommercialChain(tx *sql.Tx, c Config, in CommercialEventInput, acce
 		if err != nil {
 			return ErrNotVisible
 		}
-		if err = ValidateLink(c, Deal{EntityID: prior.Input.Customer, ContactIDs: prior.BuyingContacts}); err != nil {
+		if err = validateHistoricalLinks(tx, c, Deal{EntityID: prior.Input.Customer, ContactIDs: prior.BuyingContacts}); err != nil {
 			return ErrNotVisible
 		}
 		if err = validateCommercialChain(tx, c, prior.Input, access, depth+1, ref == in.RelatedEvent); err != nil {
@@ -210,7 +210,7 @@ func recordCommercialEvent(tx *sql.Tx, c Config, actor string, in CommercialEven
 	if d.Version != in.ExpectedVersion {
 		return out, ErrConflict
 	}
-	if d.EntityID != in.Customer || in.Currency != d.Currency {
+	if d.EntityID != canonicalEntity(tx, in.Customer) || in.Currency != d.Currency {
 		return bad("customer and currency must match the opportunity")
 	}
 	found := false
@@ -233,7 +233,7 @@ func recordCommercialEvent(tx *sql.Tx, c Config, actor string, in CommercialEven
 			return bad("superseded event missing")
 		}
 		v := prior.Input
-		if v.Kind != in.Kind || v.OpportunityID != in.OpportunityID || v.Customer != in.Customer || v.Product != in.Product || v.Currency != in.Currency || v.Beneficiary != in.Beneficiary || v.AudienceRef != in.AudienceRef {
+		if v.Kind != in.Kind || v.OpportunityID != in.OpportunityID || canonicalEntity(tx, v.Customer) != canonicalEntity(tx, in.Customer) || v.Product != in.Product || v.Currency != in.Currency || canonicalEntity(tx, v.Beneficiary) != canonicalEntity(tx, in.Beneficiary) || v.AudienceRef != in.AudienceRef {
 			return bad("correction must preserve kind, customer, product, currency and beneficiary identity")
 		}
 		var children int
@@ -262,7 +262,7 @@ func recordCommercialEvent(tx *sql.Tx, c Config, actor string, in CommercialEven
 			want = "paid"
 		}
 		v := prior.Input
-		if v.Kind != want || v.OpportunityID != in.OpportunityID || v.Customer != in.Customer || v.Product != in.Product || v.Currency != in.Currency || v.Beneficiary != in.Beneficiary || v.AudienceRef != in.AudienceRef || at.Before(priorTime(v.OccurredAt)) {
+		if v.Kind != want || v.OpportunityID != in.OpportunityID || canonicalEntity(tx, v.Customer) != canonicalEntity(tx, in.Customer) || v.Product != in.Product || v.Currency != in.Currency || canonicalEntity(tx, v.Beneficiary) != canonicalEntity(tx, in.Beneficiary) || v.AudienceRef != in.AudienceRef || at.Before(priorTime(v.OccurredAt)) {
 			return bad("reversal must match original event, purchaser, offering, beneficiary and audience and follow its time")
 		}
 		rows, err := tx.Query("SELECT payload FROM commercial_events WHERE related_id=?", prior.ID)
@@ -302,7 +302,7 @@ func recordCommercialEvent(tx *sql.Tx, c Config, actor string, in CommercialEven
 	out.Input = in
 	out.Basis = "agent_reported; source_revision_and_exact_quote_checked; commercial_meaning_not_independently_verified"
 	payload, _ := json.Marshal(out)
-	_, err = tx.Exec("INSERT INTO commercial_events(id,source_ref,external_ref,customer,opportunity_id,related_id,supersedes,payload) VALUES(?,?,?,?,?,?,?,?)", out.ID, in.SourceRef, in.ExternalRef, in.Customer, in.OpportunityID, in.RelatedEvent, in.Supersedes, payload)
+	_, err = tx.Exec("INSERT INTO commercial_events(id,source_ref,external_ref,customer,opportunity_id,related_id,supersedes,payload) VALUES(?,?,?,?,?,?,?,?)", out.ID, in.SourceRef, in.ExternalRef, canonicalEntity(tx, in.Customer), in.OpportunityID, in.RelatedEvent, in.Supersedes, payload)
 	return out, err
 }
 
@@ -343,26 +343,26 @@ func (s *Store) CommercialHistory(customer string, allow func(string) bool, sour
 		if allow != nil && !allow(in.OpportunityID) {
 			continue
 		}
-		if entityAllowed != nil && (!entityAllowed(in.Customer) || in.Beneficiary != "" && !entityAllowed(in.Beneficiary)) {
+		if entityAllowed != nil && (!entityAllowed(canonicalEntity(s.DB, in.Customer)) || in.Beneficiary != "" && !entityAllowed(canonicalEntity(s.DB, in.Beneficiary))) {
 			continue
 		}
 		good := true
 		if entityAllowed != nil {
 			for _, id := range event.BuyingContacts {
-				if !entityAllowed(id) {
+				if !entityAllowed(canonicalEntity(s.DB, id)) {
 					good = false
 				}
 			}
 		}
 		for _, ev := range in.Evidence {
 			src, e := s.Source(ev.ID)
-			if e != nil || superseded[event.ID] == "" && !commercialSourceCurrent(s.DB, src) || src.Revision != ev.Revision || !strings.Contains(src.Text, ev.Quote) || sourceAllowed != nil && !sourceAllowed(src) || src.OpportunityID != "" && allow != nil && !allow(src.OpportunityID) {
+			if e != nil || superseded[event.ID] == "" && !sourceRevisionCurrent(s.DB, src) || src.Revision != ev.Revision || !strings.Contains(src.Text, ev.Quote) || sourceAllowed != nil && !sourceAllowed(src) || src.OpportunityID != "" && allow != nil && !allow(src.OpportunityID) {
 				good = false
 				break
 			}
 			if entityAllowed != nil {
 				for _, id := range src.EntityIDs {
-					if !entityAllowed(id) {
+					if !entityAllowed(canonicalEntity(s.DB, id)) {
 						good = false
 					}
 				}
@@ -422,7 +422,7 @@ func priorTime(value string) time.Time { at, _ := time.Parse(time.RFC3339Nano, v
 // Local ingestion order defines the latest known revision; it does not authenticate
 // provider revision ordering. A newly imported revision conservatively invalidates
 // dependent facts until the host reconciles them.
-func commercialSourceCurrent(q snapshotQuery, src Source) bool {
+func sourceRevisionCurrent(q snapshotQuery, src Source) bool {
 	var newer int
 	err := q.QueryRow("SELECT COUNT(*) FROM sources WHERE external_ref=? AND rowid>(SELECT rowid FROM sources WHERE id=?)", src.ExternalRef, src.ID).Scan(&newer)
 	return err == nil && newer == 0

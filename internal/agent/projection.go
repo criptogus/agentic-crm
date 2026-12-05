@@ -241,6 +241,13 @@ func auditRecordIDs(value any, ids map[string]bool) {
 		add(v.Customer)
 	case crm.RelationshipReport:
 		add(v.EntityID)
+		for _, o := range v.Observations {
+			add(o.Input.SubjectID)
+			add(o.ID)
+			for _, ev := range o.Input.Evidence {
+				add(ev.ID)
+			}
+		}
 		for _, e := range v.Evidence {
 			add(e.SourceID)
 		}
@@ -249,6 +256,7 @@ func auditRecordIDs(value any, ids map[string]bool) {
 		for _, event := range v.Events {
 			add(event.ID)
 			add(event.Input.OpportunityID)
+			add(event.Input.Customer)
 			add(event.Input.Beneficiary)
 			for _, id := range event.BuyingContacts {
 				add(id)

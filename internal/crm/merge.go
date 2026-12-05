@@ -188,6 +188,16 @@ func mergeEntities(tx *sql.Tx, actor, kind string, in MergeInput, now time.Time)
 		n, _ := res.RowsAffected()
 		r.OtherRecordsRepointed += int(n)
 	}
+	// Repoint mutable query indexes only. Immutable observation/event payloads and
+	// content-addressed IDs retain their original identity provenance.
+	for _, table := range []struct{ name, column string }{{"relationship_observations", "subject_id"}, {"commercial_events", "customer"}} {
+		result, e := tx.Exec("UPDATE "+table.name+" SET "+table.column+"=? WHERE "+table.column+"=?", in.SurvivorID, in.DuplicateID)
+		if e != nil {
+			return r, e
+		}
+		count, _ := result.RowsAffected()
+		r.OtherRecordsRepointed += int(count)
+	}
 	// Earlier merges into the duplicate now point at the survivor.
 	if _, e = tx.Exec("UPDATE entity_merges SET survivor_id=? WHERE survivor_id=?", in.SurvivorID, in.DuplicateID); e != nil {
 		return r, e
@@ -516,6 +526,53 @@ func validateParent(c Config, selfID, kind, parentID string) error {
 				return errors.New("parent_id would create a cycle")
 			}
 		}
+	}
+	return nil
+}
+
+// canonicalEntity follows explicit owner-authorized merges. The merge transaction
+// flattens older aliases; historical payloads themselves are never rewritten.
+func canonicalEntity(q snapshotQuery, id string) string {
+	if id == "" {
+		return ""
+	}
+	var survivor string
+	err := q.QueryRow("SELECT survivor_id FROM entity_merges WHERE duplicate_id=?", id).Scan(&survivor)
+	if errors.Is(err, sql.ErrNoRows) {
+		return id
+	}
+	if err != nil {
+		return ""
+	}
+	return survivor
+}
+
+func validateHistoricalLinks(q snapshotQuery, c Config, d Deal) error {
+	resolve := func(id string) (string, error) {
+		if id == "" {
+			return "", nil
+		}
+		resolved := canonicalEntity(q, id)
+		if resolved == "" {
+			return "", ErrNotVisible
+		}
+		return resolved, nil
+	}
+	var err error
+	d.EntityID, err = resolve(d.EntityID)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(d.ContactIDs))
+	for i, id := range d.ContactIDs {
+		ids[i], err = resolve(id)
+		if err != nil {
+			return err
+		}
+	}
+	d.ContactIDs = ids
+	if err = ValidateLink(c, d); err != nil {
+		return ErrNotVisible
 	}
 	return nil
 }
