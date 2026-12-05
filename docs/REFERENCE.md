@@ -2417,14 +2417,16 @@ Marketing without connectors: capture site leads with consent and attribution (c
 
 ## crm_reports
 
-Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
+Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `audit` | object | For access_audit (requires audit:read): filter by actor, record_id, decision or since |
+| `customer` | string | commercial: optional visible entity ID for a customer-specific brief |
 | `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7 |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
-| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit |
+| `include_ads` | boolean | commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view |
+| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit |
 | `output` | null object | Optional read output controls |
 
 <details>
@@ -2458,6 +2460,10 @@ Read commercial and operational reports: owner (plain-language report for the wo
       },
       "type": "object"
     },
+    "customer": {
+      "description": "commercial: optional visible entity ID for a customer-specific brief",
+      "type": "string"
+    },
     "days": {
       "description": "For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7",
       "type": "integer"
@@ -2466,8 +2472,12 @@ Read commercial and operational reports: owner (plain-language report for the wo
       "description": "For scoreboard: agent, person (default) or team",
       "type": "string"
     },
+    "include_ads": {
+      "description": "commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view",
+      "type": "boolean"
+    },
     "kind": {
-      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit",
+      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit",
       "type": "string"
     },
     "output": {

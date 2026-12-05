@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Synthetic real-binary revenue and marketing authorization through CLI, stdio MCP and loopback HTTP."""
+import datetime
 import hashlib
 import json
 import os
@@ -27,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     config_path.write_text(json.dumps(config))
     tokens = {name: 'synthetic-growth-' + name for name in ('north', 'south', 'manager')}
     policy = {'principals': [{'id': name, 'role': 'crm_manager' if name == 'manager' else 'sales', 'person': name,
-        'team': name, 'visibility': 'all' if name == 'manager' else 'own', 'scopes': {'brain:write': 'allow'},
+        'team': name, 'visibility': 'all' if name == 'manager' else 'own', 'scopes': dict({'brain:write': 'allow'}, **({'brain:read_confidential':'allow'} if name=='manager' else {})),
         'token_sha256': hashlib.sha256(token.encode()).hexdigest()}
         for name, token in tokens.items()]}
     (ws / 'policy.json').write_text(json.dumps(policy))
@@ -70,6 +71,12 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         products=['diagnostic','implementation'] if i<2 else ['diagnostic'] if i==2 else ['equipment']
         ok(cli('north','crm_save_opportunity',{'key':'purchase-'+str(i),'opportunity':{'title':'Synthetic purchase','entity_id':customer,'stage':'won','currency':'USD','products':products}}))
     ok(cli('south','crm_save_opportunity',{'key':'hidden-cohort-open','opportunity':{'title':'Hidden coordination','entity_id':cohort[2],'stage':'lead','currency':'USD'}}))
+
+    yesterday=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=1)).date().isoformat()
+    ok(cli('manager','crm_marketing',{'op':'spend','key':'analytics-spend','spend':[{'day':yesterday,'platform':'meta','campaign':'synthetic-analytics','currency':'USD','amount_minor':1200}]}))
+    manager_report=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
+    assert manager_report['ads_status']=='available' and manager_report['ads'][0]['spend_minor']==1200,manager_report
+    assert manager_report['economics'][0]['cac']['value'] is None and manager_report['economics'][0]['ltv']['value'] is None
 
     def journey(label, call):
         def invoke(tool, args):
@@ -173,6 +180,19 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         offer=ranked[0]
         assert offer['purchase_probability'] is None and offer['score_basis']=='co_purchase_association_with_nps_adjustment',offer
         assert offer['supporting_customers']==2 and offer['eligible_customers']==3 and not offer.get('blocked'),offer
+        analytics=ok(invoke('crm_reports',{'kind':'commercial','customer':entity_id}))
+        assert analytics['cohort_size']==1 and analytics['cohort_open']==1 and analytics['cohort_won']==0,analytics
+        assert analytics['opportunity_cohort_conversion']['denominator']==1 and analytics['opportunity_cohort_conversion']['value']==0,analytics
+        assert analytics['ads']==[] and analytics['ads_status']=='unavailable_customer_cost_allocation',analytics
+        scoped=ok(invoke('crm_reports',{'kind':'commercial','include_ads':True}))
+        assert scoped['ads_status']=='unavailable_partial_visibility' and scoped['ads']==[],scoped
+        assert 'synthetic-analytics' not in json.dumps(scoped),scoped
+        empty=ok(cli('south','crm_reports',{'kind':'commercial','customer':entity_id}))
+        assert empty['cohort_size']==0 and empty['opportunity_cohort_conversion']['value'] is None,empty
+        denied(invoke('crm_reports',{'kind':'commercial','days':731}),'invalid_input')
+        compact=ok(invoke('crm_reports',{'kind':'commercial','customer':entity_id,'output':{'fields':['cohort_size','opportunity_cohort_conversion']}}))
+        assert set(compact)=={'cohort_size','opportunity_cohort_conversion'},compact
+        checks.append(label + ': commercial customer cohort, null metrics, scoped ads and compact reads')
         checks.append(label + ': priced MRR, approval separation/hash, versions and receipt-bound status')
 
         denied(invoke('crm_revenue', {'op': 'quotes', 'opportunity_id': hidden['id']}), 'not_found')
@@ -272,7 +292,21 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     assert all(not exported.get(kind) for kind in ('touches', 'consents', 'identities', 'journey_enrollments')), exported
     unrelated = subject('subject-export', email='mcp@example.test')['related_records']
     assert unrelated.get('touches') and unrelated.get('consents') and unrelated.get('journey_enrollments'), unrelated
+    config['modules']['marketing']=False
+    config_path.write_text(json.dumps(config))
+    disabled=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
+    assert disabled['ads_status']=='module_disabled' and disabled['ads']==[],disabled
+    config['modules']['marketing']=True
+    config_path.write_text(json.dumps(config))
+    manager=next(p for p in policy['principals'] if p['id']=='manager')
+    manager['brain']={'deny_ids':[cohort[0]]}
+    (ws/'policy.json').write_text(json.dumps(policy))
+    denied(cli('manager','crm_reports',{'kind':'commercial','customer':cohort[0]}),'not_found')
+    projected=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
+    assert projected['ads_status']=='unavailable_partial_visibility' and projected['ads']==[],projected
+    assert sum(e['customers'] for e in projected['economics'])==4,projected
+    checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 16, checks
+assert len(checks) == 20, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

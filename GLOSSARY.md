@@ -33,3 +33,24 @@ _Avoid_: Fit score, co-purchase confidence
 **Next-product recommendation**:
 A proposed offer ranked using **Product fit**, **Product journey** and readiness
 evidence. It grants no authority to contact the customer or make a commitment.
+
+**Recorded ad spend per new customer**:
+A partial-cost period ratio between recorded advertising spend and newly observed
+customers. It excludes other acquisition costs and does not establish channel causality.
+_Avoid_: Full CAC
+
+**Customer acquisition cost (CAC)**:
+Complete attributable sales and marketing acquisition costs divided by acquired
+customers for a consistently defined cohort and period.
+
+**Observed customer value**:
+Historical recorded revenue or contribution per customer, with the basis stated.
+It is distinct from a forecast of lifetime value.
+
+**Lifetime value (LTV)**:
+An estimate of a customer's future lifetime contribution under explicit margin,
+retention and time-horizon assumptions, with uncertainty.
+
+**Opportunity cohort conversion**:
+The share of a defined group of opportunities that has reached a stated outcome
+by an observation cutoff; unresolved opportunities remain visible in the denominator.

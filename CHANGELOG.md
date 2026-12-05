@@ -11,6 +11,11 @@
 
 ## Unreleased
 
+- Add scoped commercial analytics for customer revenue, repeat customers,
+  opportunity/stage conversion, recorded ad costs and explainable review suggestions.
+- Distinguish partial-cost acquisition ratios and observed customer value from
+  unavailable complete CAC and predictive LTV; preserve currency and access boundaries.
+
 - Add generic catalog metadata and scoped catalog/customer product history reads,
   preserving quote-version prices and distinguishing opportunity state from delivery.
 - Add an evidence-linked relationship summary with permission-filtered channel

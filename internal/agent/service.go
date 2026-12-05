@@ -240,8 +240,10 @@ type LearningInput struct {
 }
 
 type ReportsInput struct {
+	Customer   string `json:"customer,omitempty" jsonschema:"commercial: optional visible entity ID for a customer-specific brief"`
+	IncludeAds bool   `json:"include_ads,omitempty" jsonschema:"commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view"`
 	ResponseOptions
-	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history or access_audit"`
+	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit"`
 	GroupBy string          `json:"group_by,omitempty" jsonschema:"For scoreboard: agent, person (default) or team"`
 	Days    int             `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7"`
 	Audit   crm.AuditFilter `json:"audit,omitempty" jsonschema:"For access_audit (requires audit:read): filter by actor, record_id, decision or since"`
@@ -1391,6 +1393,59 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		kind := firstNonEmpty(a.Kind, "summary")
 		filter := func(id string) bool { return allow == nil || allow(id) }
 		switch kind {
+		case "commercial":
+			if denied := s.authorizeAll("analytics:read", "opportunities:read", "brain:read"); denied != nil {
+				return *denied
+			}
+			if a.Days < 0 || a.Days > 730 {
+				return invalid(errors.New("days 1..730, or 0 for default 90"))
+			}
+			if a.Customer != "" && !s.entityVisible(a.Customer) {
+				return failure("not_found", "customer not found", "Use a visible customer.")
+			}
+			ds, e := s.Store.Deals()
+			if e != nil {
+				return storage(e)
+			}
+			// Resolve the projected brain once instead of scanning all entities
+			// for every opportunity in this aggregate query.
+			entities := map[string]bool{}
+			if s.Brain.View != nil {
+				scan, err := crm.ScanBrain(s.Brain)
+				if err != nil {
+					return storage(err)
+				}
+				for _, entity := range scan.Entities {
+					entities[entity.ID] = true
+				}
+			}
+			ids := map[string]bool{}
+			for _, d := range ds {
+				if filter(d.ID) && (d.EntityID == "" || s.Brain.View == nil || entities[d.EntityID]) {
+					ids[d.ID] = true
+				}
+			}
+			adsStatus := "not_requested"
+			if a.IncludeAds {
+				if denied := s.authorize("marketing:read"); denied != nil {
+					return *denied
+				}
+				switch {
+				case !s.Brain.ModuleOn("marketing"):
+					adsStatus = "module_disabled"
+				case a.Customer != "":
+					adsStatus = "unavailable_customer_cost_allocation"
+				case allow != nil || len(ids) != len(ds) || (s.Principal != nil && (s.Principal.Brain != nil || s.Principal.Scopes["brain:read_confidential"] != "allow")):
+					adsStatus = "unavailable_partial_visibility"
+				default:
+					adsStatus = "available"
+				}
+			}
+			v, e := s.Store.CommercialReport(a.Customer, a.Days, now(), func(id string) bool { return ids[id] }, adsStatus)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
 		case "owner":
 			if denied := s.authorizeAll("opportunities:read", "actions:read", "commitments:read"); denied != nil {
 				return *denied
@@ -1469,7 +1524,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = map[string]any{"entries": v, "retention_days": s.Brain.Access.AuditDays(), "note": "Who read which record and every refusal; no content or queries are stored."}
 		default:
-			return invalid(errors.New("kind must be summary, analytics, fulfillment, scoreboard, pipeline_history or access_audit"))
+			return invalid(errors.New("kind must be summary, analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit"))
 		}
 
 	case "crm_events":

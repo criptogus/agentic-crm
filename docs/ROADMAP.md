@@ -69,3 +69,11 @@ relationship observations rather than promising unsupported purchase probabiliti
 
 Related: [MCP registration plan](MCP-REGISTRATION-PLAN.md),
 [communication protocol](COMMUNICATION.md), [task authority](TASKS-AND-SCHEDULER.md).
+
+## Commercial analytics increment
+
+Implemented on the development branch: [commercial analytics](COMMERCIAL-ANALYTICS.md)
+for visible customer economics, explicit cohort conversion, stage diagnostics and
+optional workspace ad spend. Full acquisition costs, margin/retention inputs,
+provider-level ad performance and calibrated lifetime forecasts remain separate
+next increments. No module is enabled on an installed workspace by these changes.

@@ -78,3 +78,8 @@ product history, an evidence-linked relationship source summary, and explicit
 association-based recommendation scores with null purchase probabilities. It does
 not infer personality, prove delivery from a won deal, or offer calibrated predictions.
 See [design and implemented boundaries](RELATIONSHIP-AND-PRODUCT-INTELLIGENCE.md).
+
+The next development increment also adds `crm_reports kind=commercial`, with
+customer economics, cohort/stage conversion, process review suggestions and
+permission-gated recorded ad spend. Complete CAC and predicted LTV remain explicitly
+unavailable without their required data. See [commercial analytics](COMMERCIAL-ANALYTICS.md).
