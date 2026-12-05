@@ -14,16 +14,19 @@ import (
 )
 
 type Product struct {
-	ID         string            `json:"id"`
-	Family     string            `json:"family,omitempty"`
-	Format     string            `json:"format,omitempty"`
-	Attributes map[string]string `json:"attributes,omitempty" jsonschema:"Industry-neutral catalog attributes; not customer data"`
-	Name       string            `json:"name"`
-	Category   string            `json:"category,omitempty"`
-	PriceMin   int64             `json:"price_minor,omitempty"`
-	Currency   string            `json:"currency,omitempty"`
-	Recurring  bool              `json:"recurring,omitempty" jsonschema:"Subscription-like products are offered again only through renewal"`
-	Interval   string            `json:"interval,omitempty" jsonschema:"For recurring products: month (default) or year; the price is per interval"`
+	Available           *bool                `json:"available,omitempty" jsonschema:"Owner-declared availability; unknown blocks rule-based review readiness"`
+	CapacityUnits       *int64               `json:"capacity_units,omitempty" jsonschema:"Optional available units; zero blocks recommendations; not a reservation"`
+	RecommendationRules []RecommendationRule `json:"recommendation_rules,omitempty"`
+	ID                  string               `json:"id"`
+	Family              string               `json:"family,omitempty"`
+	Format              string               `json:"format,omitempty"`
+	Attributes          map[string]string    `json:"attributes,omitempty" jsonschema:"Industry-neutral catalog attributes; not customer data"`
+	Name                string               `json:"name"`
+	Category            string               `json:"category,omitempty"`
+	PriceMin            int64                `json:"price_minor,omitempty"`
+	Currency            string               `json:"currency,omitempty"`
+	Recurring           bool                 `json:"recurring,omitempty" jsonschema:"Subscription-like products are offered again only through renewal"`
+	Interval            string               `json:"interval,omitempty" jsonschema:"For recurring products: month (default) or year; the price is per interval"`
 }
 
 func validateProducts(ps []Product) error {
@@ -51,7 +54,7 @@ func validateProducts(ps []Product) error {
 		}
 		seen[p.ID] = true
 	}
-	return nil
+	return validateRecommendationRules(ps)
 }
 
 func (c Config) product(id string) (Product, bool) {

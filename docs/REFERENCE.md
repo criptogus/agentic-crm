@@ -1233,13 +1233,13 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 
 ## crm_learning
 
-Record evidence-backed work-relevant relationship observations and corrections with op=record_observation; op=relationship shows active/expired/disputed/retracted claims, conflicts and explicit channel preferences. Learn what converts: evidence-linked interaction counts without inferred preferences (relationship), message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
+Record evidence-backed work-relevant relationship observations and corrections with op=record_observation; op=relationship shows active/expired/disputed/retracted claims, conflicts and explicit channel preferences. Learn what converts: evidence-linked interaction counts without inferred preferences (relationship), message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), owner-configured catalog fit rules over visible paid facts (recommendations, customer required), legacy co-purchase associations (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `assign` | null object |  |
 | `attributes` | object | fit: lead attributes (e.g. segment, size, region, role) |
-| `customer` | string | offers: entity ID (or opportunity:<id>) to get offers for one customer |
+| `customer` | string | recommendations: required visible entity ID; offers: optional entity ID (or opportunity:<id>) |
 | `days` | integer | messages: look-back days (default 90) |
 | `decide` | null object |  |
 | `entity_id` | string | relationship: required visible entity ID |
@@ -1250,7 +1250,7 @@ Record evidence-backed work-relevant relationship observations and corrections w
 | `min_support` | integer | offers: minimum customers who bought both products (default 5) |
 | `nps` | null object |  |
 | `observation` | null object | record_observation: source-backed work-relevant preference or observation; corrections are append-only |
-| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship, record_observation |
+| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, recommendations, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship, record_observation |
 | `opportunity_id` | string |  |
 | `output` | null object | Optional read output controls |
 | `response` | null object |  |
@@ -1292,7 +1292,7 @@ Record evidence-backed work-relevant relationship observations and corrections w
       "type": "object"
     },
     "customer": {
-      "description": "offers: entity ID (or opportunity:\u003cid\u003e) to get offers for one customer",
+      "description": "recommendations: required visible entity ID; offers: optional entity ID (or opportunity:\u003cid\u003e)",
       "type": "string"
     },
     "days": {
@@ -1510,7 +1510,7 @@ Record evidence-backed work-relevant relationship observations and corrections w
       ]
     },
     "op": {
-      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship, record_observation",
+      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, recommendations, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship, record_observation",
       "type": "string"
     },
     "opportunity_id": {
@@ -3323,7 +3323,7 @@ Create or update a native entity or playbook with idempotency key and expected_r
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Optional frontmatter string fields (email, phone, role, company, website, status, owner_approved_at, parent_id for an organization's parent organization)",
+          "description": "Optional frontmatter string fields; owner-configured profile_fields are also allowed (email, phone, role, company, website, status, owner_approved_at, parent_id for an organization's parent organization)",
           "type": "object"
         },
         "name": {

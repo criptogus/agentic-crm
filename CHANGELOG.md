@@ -11,6 +11,9 @@
 
 ## Unreleased
 
+- Add owner-configured catalog recommendations with repeat intents, source-backed paid history and explicit fit/availability blocks.
+- Add owner-approved native profile fields with existing revision, projection and write-authority checks.
+
 - Add source-backed relationship observations, explicit channel preferences,
   conflicts, expiry, immutable corrections and retractions with privacy/erasure (schema 18).
 - Preserve immutable relationship/commercial provenance across explicit entity

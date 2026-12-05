@@ -119,3 +119,10 @@ Development increment: [source-backed relationship observations](RELATIONSHIP-OB
 with conflicts, expiry, declared preferences, host model provenance and corrections.
 No speculative personality inference, automatic contact permission or semantic
 verification of host interpretations. Source/entity visibility and erasure apply.
+
+## Development: catalog fit rules
+
+`crm_learning op=recommendations` returns owner-configured, evidence-linked
+recommendations with explicit missing inputs and blocks. Repeat intents support
+renewal, replenishment and expansion across product/service categories. No outreach
+or calibrated probability is implied. See [contract](CATALOG-RECOMMENDATIONS.md).

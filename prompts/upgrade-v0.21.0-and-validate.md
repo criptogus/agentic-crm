@@ -1,0 +1,125 @@
+# Upgrade an existing Agentic CRM to v0.21.0 and validate
+
+You are the authorized operator of this existing CRM installation. Upgrade from
+the published release at https://github.com/criptogus/agentic-crm/releases/tag/v0.21.0
+without compiling. Preserve the working second-brain integration and existing
+business authority. This prompt works with GrokBot, Claude, Codex or Hermes; use
+your installed runtime's supported configuration interfaces.
+
+## Inspect and protect the existing installation
+
+1. Identify the actual binary, workspace, runtime identity, MCP registration,
+   worker supervision, approved source mappings and canonical task provider. Do
+   not infer these paths from another user's deployment or replace their model.
+2. Record current release/commit, effective scopes, enabled modules and approval
+   mode. Never expose tokens, approver keys, private customer data or local paths
+   in public reports. Do not widen permissions to make a test pass.
+3. Take and verify the existing encrypted backup using the deployment's backup
+   procedure. Restore it into an isolated private workspace and record the result.
+   Preserve config, policy, runtime registration, token files and source mappings.
+   Keep the old binary. Database migrations are not a reversible binary downgrade:
+   rollback requires the matching pre-upgrade database backup and configuration.
+4. Pause only the CRM worker/clients while replacing their binary reference and
+   migrating the database; preserve unrelated jobs and runtime configuration.
+
+## Download without compilation
+
+Download `scripts/install.sh` from the **v0.21.0 tag**, inspect it, then run it with
+`CRM_VERSION=v0.21.0 CRM_INSTALL_ONLY=1` and an explicit private install directory.
+This verifies the platform archive against the release's SHA256SUMS and installs
+only the binary. Do **not** run fresh `setup` over the existing workspace.
+
+For a shell host, with the operator's existing paths assigned explicitly:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.21.0/scripts/install.sh -o "$CRM_UPGRADE_DIR/install.sh"
+CRM_VERSION=v0.21.0 CRM_INSTALL_ONLY=1 CRM_INSTALL_DIR="$CRM_UPGRADE_DIR/binaries" sh "$CRM_UPGRADE_DIR/install.sh"
+```
+
+The operator must create `CRM_UPGRADE_DIR` in a private location first. Do not use
+a shared or public directory. On Windows use the matching ZIP from the release
+and compare its SHA-256 with SHA256SUMS before extraction.
+
+The installer copies the executable only. Download the matching release archive
+and SHA256SUMS to obtain the packaged scripts, docs, skills, examples and adapters;
+verify that archive's digest independently before extraction. Use the scripts from
+this exact release, not a moving `main` checkout. Record archive digest, tag and
+release commit. Update only this integration's binary path and restart its clients
+and supervised worker using the existing host mechanism.
+
+## Verify the package and live connection separately
+
+Run in an isolated temporary synthetic workspace using the packaged script:
+
+```sh
+python3 scripts/verify.py --binary /absolute/path/to/v0.21.0/crm --output /private/path/release-e2e.json
+```
+
+No Go compiler is needed. Fail the acceptance if any check fails or none ran.
+Preserve the aggregate report and its SHA-256. This validates the package, not the
+live second brain. Then verify through the actual runtime's MCP connection:
+
+- Initialize and discover the server; load the compact session.
+- Confirm the expected actor/scopes and unchanged approval policy.
+- Check `doctor --require-profile agent-full` against the actual workspace. If a
+  module was intentionally disabled, report it and preserve that choice; do not
+  silently enable additional workflows or permissions.
+- Read one known entity and one canonical task through their existing mappings;
+  confirm stable IDs, freshness and source authority. External files stay read-only.
+- Confirm the existing worker heartbeat, its restart behavior and observability
+  registration. Compare actual `crm_status section=usage` before/after authorized
+  reads and retain sanitized operation/outcome counts, including error counts.
+- Check filtered reads with `output.fields` and the existing byte budget. Do not
+  confuse package protocol E2E with a model-driven live runtime acceptance.
+
+## Validate commercial intelligence with isolated synthetic facts
+
+Use the full E2E suite above for mutation/denial/replay fixtures. Do not seed fake
+payments, preferences or financial histories in the real customer workspace.
+Confirm discovery/documentation of:
+
+- `crm_learning op=record_observation` and `op=relationship`: declared/observed/
+  inferred basis, exact evidence, conflicts, expiration and corrections.
+- `crm_revenue op=record_event` and `op=commercial_history`: source-backed requests,
+  contracts, payments, delivery, refunds and immutable corrections.
+- `crm_learning op=recommendations`: owner-defined catalog rules, repeated-product
+  intents, missing fit, capacity and coordination blocks. A rule priority is not
+  purchase probability and review readiness is not permission to contact.
+- Native `profile_fields` are owner-approved `profile_` keys; external metadata
+  continues through the current mapping and per-agent projection.
+- `crm_reports kind=cac_reconciliation`, `ltv_forecast` and `ltv_monitor`: explicit
+  evidence imports, completeness gates, frozen later-cohort evaluation and abstention.
+
+## Real second-brain data readiness
+
+Use `scripts/economics_source.py` and its documentation with an explicit private
+manifest pinned to a Git commit and authorized files. First audit without `--apply`.
+An operational CRM mirror, open opportunities, quotes or account balances are not
+complete acquisition costs, first-ever acquisitions or realized contribution.
+Do not import them as such. Report missing authoritative expenses, independent
+controls/census, payments/refunds and delivery-cost evidence. Only import validated
+structured financial evidence through the ordinary scoped command, with repeatable
+keys. Do not publish private source files or the manifest.
+
+A retrospective qualified model is not evidence of serving quality. Keep monitoring
+results labeled by their actual evidence dates; no production claim before the
+required mature cohorts exist. Do not fabricate values to satisfy a readiness gate.
+
+## Report back and stop conditions
+
+Return a sanitized report with release/commit and archive checksum, backup/restore
+result, package E2E pass/fail counts and report hash, actual runtime identity check,
+second-brain/canonical-task preservation, worker status, usage metric changes,
+financial data gaps, failed commands and next required action. Distinguish verified,
+reported, pending and blocked. Keep private artifacts in the authorized private
+second brain or another existing private report location; share only safe summaries.
+
+Stop and retain the working backup if migration, identity, source mapping or safety
+checks fail. Do not send to customers, alter spend, grant discounts, install a new
+provider/model, change scheduler authority or expand access under this update task.
+
+The roadmap is **not complete** merely because this release passes. Remaining
+acceptance includes the four-week operational pilot, two real runtime/model trial
+configurations, provider-confirmed execution, independent non-Markdown adapter
+conformance, fulfillment/consumption evidence and calibrated next-purchase outcome
+experiments. Report these honestly; do not mark them passed from synthetic fixtures.

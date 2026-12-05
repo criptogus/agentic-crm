@@ -224,10 +224,10 @@ type LearningInput struct {
 	Observation *crm.ObservationInput `json:"observation,omitempty" jsonschema:"record_observation: source-backed work-relevant preference or observation; corrections are append-only"`
 	EntityID    string                `json:"entity_id,omitempty" jsonschema:"relationship: required visible entity ID"`
 	ResponseOptions
-	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship, record_observation"`
+	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, recommendations, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship, record_observation"`
 	NPS           *crm.NPSInput        `json:"nps,omitempty"`
 	GroupBy       string               `json:"group_by,omitempty" jsonschema:"nps: product, owner or month"`
-	Customer      string               `json:"customer,omitempty" jsonschema:"offers: entity ID (or opportunity:<id>) to get offers for one customer"`
+	Customer      string               `json:"customer,omitempty" jsonschema:"recommendations: required visible entity ID; offers: optional entity ID (or opportunity:<id>)"`
 	MinSupport    int                  `json:"min_support,omitempty" jsonschema:"offers: minimum customers who bought both products (default 5)"`
 	Key           string               `json:"key,omitempty"`
 	Days          int                  `json:"days,omitempty" jsonschema:"messages: look-back days (default 90)"`
@@ -2201,6 +2201,37 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			data = v
+		case "recommendations":
+			if denied := s.authorizeAll("brain:read", "sources:read", "revenue:read", "opportunities:read"); denied != nil {
+				return *denied
+			}
+			if a.Customer == "" {
+				return invalid(errors.New("customer required"))
+			}
+			scan, e := crm.ScanBrain(s.Brain)
+			if e != nil {
+				return storage(e)
+			}
+			var customer *crm.Entity
+			for _, entity := range scan.Entities {
+				if entity.ID == a.Customer && s.entityVisible(entity.ID) {
+					copy := entity
+					customer = &copy
+					break
+				}
+			}
+			if customer == nil {
+				return failure("not_found", "customer not found", "Use a visible customer entity.")
+			}
+			sourceVisible, e := s.evidenceSourceFilter(allow)
+			if e != nil {
+				return storage(e)
+			}
+			v, e := s.Store.ProductRecommendations(s.Brain, *customer, allow, sourceVisible, s.entityVisible, now())
+			if e != nil {
+				return storage(e)
+			}
+			data = v
 		case "offers":
 			v, e := s.Store.Offers(s.Brain, allow, a.Customer, a.MinSupport, s.entityVisible, sourceAllowed)
 			if e != nil {
@@ -2244,7 +2275,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		default:
-			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship or record_observation"))
+			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, recommendations, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship or record_observation"))
 		}
 
 	case "crm_backups":

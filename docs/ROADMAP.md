@@ -127,3 +127,25 @@ can guide preparation; source frequency cannot. Supported observations survive
 explicit identity merges without rewriting original payloads. Semantic interpretation
 remains the host's responsibility. Response direction, reliable response-rate/latency
 measurement and calibrated next-offer predictions remain separate work.
+
+## Catalog fit recommendation increment
+
+Implemented on the development branch: owner-configured eligibility rules for
+complement, upgrade, renewal, replenishment and expansion over source-backed paid
+facts. Visible refunds, missing profile/availability, timing, capacity, detractors
+and open opportunities are handled explicitly. See [catalog recommendations](CATALOG-RECOMMENDATIONS.md).
+Scores express owner rule priority, not calibrated purchase probability. Fulfillment
+entitlements, consumption, controlled exposures and temporal next-purchase model
+validation remain pending; this is the deterministic I3 foundation.
+
+
+## Deployment and remaining acceptance
+
+Use the [v0.21.0 upgrade acceptance prompt](../prompts/upgrade-v0.21.0-and-validate.md)
+for the next host rollout. Code tests, release checks and a live runtime trial are
+separate evidence. This rollout does not close every phase above: R2 requires real
+elapsed pilot time; R3 needs two actual model/runtime trial configurations; R4/R5
+remain dependency-gated; R6 needs an independent non-Markdown implementation;
+R7 needs authoritative mature outcomes and controlled exposure evaluation. I1–I3
+still need richer fulfillment/consumption and interaction outcome evidence. Keep
+those items open rather than substituting configuration flags or synthetic data.

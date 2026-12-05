@@ -60,7 +60,7 @@ func communicationRead(name string, args map[string]json.RawMessage) bool {
 		}
 	case "crm_learning":
 		switch op {
-		case "", "messages", "experiments", "icp", "fit", "win_score", "offers", "nps", "nps_due", "benchmark", "coach", "weekly", "relationship":
+		case "", "messages", "experiments", "icp", "fit", "win_score", "offers", "recommendations", "nps", "nps_due", "benchmark", "coach", "weekly", "relationship":
 			return true
 		}
 	case "crm_backups":
