@@ -52,7 +52,9 @@ type PageResult struct {
 
 type StatusInput struct {
 	ResponseOptions
-	Section string `json:"section,omitempty" jsonschema:"Optional filter: session (default), all, capabilities, whoami, readiness, coverage, schema, rules, roles or directory"`
+	UsageHours int    `json:"usage_hours,omitempty" jsonschema:"Usage window in hour buckets, 1..720, default 24"`
+	UsageAll   bool   `json:"usage_all,omitempty" jsonschema:"Workspace usage requires audit:read; default is caller only"`
+	Section    string `json:"section,omitempty" jsonschema:"Optional filter: session (default), all, capabilities, whoami, readiness, coverage, usage, schema, rules, roles or directory"`
 }
 
 type Search struct {
@@ -517,16 +519,19 @@ func (s Service) Call(name string, raw json.RawMessage) Result {
 	return s.CallContext(context.Background(), name, raw)
 }
 
-func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessage) Result {
+func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessage) (result Result) {
+	started := time.Now()
+	original := raw
+	defer func() { s.recordUsage(name, original, result, time.Since(started)) }()
 	s = s.withView()
 	prepared, budget, err := prepareCommunication(name, raw)
 	if err != nil {
 		return s.localize(failure("invalid_input", err.Error(), "Check the response controls."))
 	}
 	raw = prepared
-	result := s.call(ctx, name, raw)
+	result = s.call(ctx, name, raw)
 	failed := s.audit(name, raw, result)
-	if result.OK && (auditedReads[name] || coverageQuery(name, raw)) && (s.Store == nil || s.Store.DB == nil) {
+	if result.OK && (auditedReads[name] || coverageQuery(name, raw) || usageQuery(name, raw)) && (s.Store == nil || s.Store.DB == nil) {
 		failed = true // nowhere to record the read
 	}
 	if failed && result.OK && s.Brain.Access.ReadAuditRequired {
@@ -552,7 +557,7 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) bool {
 			return false
 		}
 		decision = r.Error.Code
-	} else if !auditedReads[name] && !coverageQuery(name, raw) {
+	} else if !auditedReads[name] && !coverageQuery(name, raw) && !usageQuery(name, raw) {
 		return false
 	}
 	var args map[string]any
@@ -637,9 +642,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		}
 		sec := firstNonEmpty(a.Section, "session")
 		switch sec {
-		case "all", "session", "capabilities", "whoami", "readiness", "coverage", "schema", "rules", "roles", "directory":
+		case "all", "session", "capabilities", "whoami", "readiness", "coverage", "usage", "schema", "rules", "roles", "directory":
 		default:
-			return invalid(errors.New("section must be session, all, capabilities, whoami, readiness, coverage, schema, rules, roles or directory"))
+			return invalid(errors.New("section must be session, all, capabilities, whoami, readiness, coverage, usage, schema, rules, roles or directory"))
 		}
 		if sec != "capabilities" {
 			if denied := s.authorize("health:read"); denied != nil {
@@ -712,6 +717,8 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			data = whoami
 		case "coverage":
 			return s.coverage()
+		case "usage":
+			return s.usage(a)
 		case "readiness":
 			data = s.Readiness()
 		case "schema":

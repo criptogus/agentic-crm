@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.20.0 — usage observability
+
+- Add private hourly usage aggregates for actual tool calls and direct worker cycles,
+  including final response failures and mean/max server processing latency.
+- Add on-demand caller-only adoption evidence and audit-scoped workspace reports
+  with report-local agent aliases, retention, explicit coverage limits and truncation.
+- Add a private one-command exporter and real CLI/HTTP/MCP/worker regression tests.
+
+
 ## Unreleased
 
 - Add owner-only mapped-folder coverage diagnostics and on-demand caller-scoped agent coverage. Preserve hidden data boundaries and keep session discovery free of coverage scans; migration verification remains unknown until owner source reconciliation.
