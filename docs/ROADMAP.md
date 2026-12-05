@@ -109,18 +109,18 @@ portable non-Markdown adapters or the four-week operational pilot.
 
 ## Immutable product journey increment
 
-Implemented on the development branch: [commercial events](COMMERCIAL-EVENTS.md)
+Implemented for v0.21.0: [commercial events](COMMERCIAL-EVENTS.md)
 for requests, contracts, payments, delivery and bounded cancellation/refund facts,
 with source proofs, stable external IDs, correction chains and price/catalog
 snapshots. Legacy quotes and won opportunities are not silently backfilled.
 Generic goods, subscriptions, projects and education journeys run through all
 three transports. Product eligibility, fulfillment-specific entitlements,
-relationship observations and calibrated next-purchase ranking remain separate
+fulfillment-specific entitlements and calibrated next-purchase ranking remain separate
 I1–I4 work; a commercial event is not a complete financial census.
 
 ## Relationship observation increment
 
-Implemented on the development branch: [relationship observations](RELATIONSHIP-OBSERVATIONS.md)
+Implemented for v0.21.0: [relationship observations](RELATIONSHIP-OBSERVATIONS.md)
 with explicit declared/observed/inferred basis, exact source proof, model provenance,
 expiry, contradictions and immutable corrections/retractions. A declared preference
 can guide preparation; source frequency cannot. Supported observations survive
@@ -130,7 +130,7 @@ measurement and calibrated next-offer predictions remain separate work.
 
 ## Catalog fit recommendation increment
 
-Implemented on the development branch: owner-configured eligibility rules for
+Implemented for v0.21.0: owner-configured eligibility rules for
 complement, upgrade, renewal, replenishment and expansion over source-backed paid
 facts. Visible refunds, missing profile/availability, timing, capacity, detractors
 and open opportunities are handled explicitly. See [catalog recommendations](CATALOG-RECOMMENDATIONS.md).
