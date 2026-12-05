@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Complete profile: synthetic CLI/MCP/HTTP, external authority and native fallback."""
-import datetime, hashlib, json, pathlib, selectors, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import datetime, hashlib, json, pathlib, re, selectors, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 binary = str(pathlib.Path(sys.argv[1]).resolve())
 checks = []
@@ -136,7 +136,9 @@ with tempfile.TemporaryDirectory(prefix='crm-agent-profile-') as tmp:
         server.terminate();server.wait(timeout=5)
     run(['work','--workspace',str(ws),'--token-file',str(ws/'tokens/worker.token'),'--once'])
     readiness=ok(call('crm_status',{'section':'readiness'}))
-    heartbeat=datetime.datetime.fromisoformat(readiness['background_worker_last_cycle'].replace('Z','+00:00'))
+    # Go RFC3339Nano omits trailing zeros; Python 3.9 accepts only 3/6 fractional digits.
+    stamp=re.sub(r'\.(\d{1,9})Z$',lambda m:'.'+m.group(1).ljust(6,'0')[:6]+'Z',readiness['background_worker_last_cycle'])
+    heartbeat=datetime.datetime.fromisoformat(stamp.replace('Z','+00:00'))
     assert abs((datetime.datetime.now(datetime.timezone.utc)-heartbeat).total_seconds())<30,readiness
     checks.append('real worker process completes a full-profile cycle and records its heartbeat')
     for path,digest in before.items():assert hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==digest,path

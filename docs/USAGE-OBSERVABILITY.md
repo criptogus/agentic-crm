@@ -75,3 +75,16 @@ per-record read audit remains independent and retains its required-audit policy.
 Hourly metrics are additive auxiliary tables, compatible with schema-14 workspaces;
 old binaries can still operate but do not record metrics. Full source verification
 includes `scripts/e2e_usage.py` with synthetic CLI/HTTP/MCP and worker executions.
+
+## Next measurement increments
+
+The first increment does not classify traffic as test, manual or scheduled. Keep
+acceptance fixtures in separate workspaces; request volume alone cannot identify
+organic adoption. Future work should add host-declared run provenance, effective
+build identity, routine completion/freshness evidence, and task completion history.
+Do not infer these from bursts, scheduled configuration or the current task state.
+
+For installations using an external scheduler, verify the scheduler's successful
+monitor runs separately from `worker_cycle`. A missing long-running worker is not
+proof that an external daily monitor failed. Reconcile idempotent call replays with
+unique committed operations before reporting automation throughput.

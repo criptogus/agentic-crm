@@ -146,3 +146,11 @@ func (s Service) usage(in StatusInput) Result {
 func usageUnavailable() Result {
 	return failure("usage_unavailable", "Usage metrics could not be read", "Restore the local metrics store; do not interpret unavailable telemetry as zero usage.")
 }
+
+func usageQuery(name string, raw json.RawMessage) bool {
+	if name != "crm_status" {
+		return false
+	}
+	var in StatusInput
+	return json.Unmarshal(raw, &in) == nil && in.Section == "usage"
+}

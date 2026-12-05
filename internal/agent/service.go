@@ -531,7 +531,7 @@ func (s Service) CallContext(ctx context.Context, name string, raw json.RawMessa
 	raw = prepared
 	result = s.call(ctx, name, raw)
 	failed := s.audit(name, raw, result)
-	if result.OK && (auditedReads[name] || coverageQuery(name, raw)) && (s.Store == nil || s.Store.DB == nil) {
+	if result.OK && (auditedReads[name] || coverageQuery(name, raw) || usageQuery(name, raw)) && (s.Store == nil || s.Store.DB == nil) {
 		failed = true // nowhere to record the read
 	}
 	if failed && result.OK && s.Brain.Access.ReadAuditRequired {
@@ -557,7 +557,7 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) bool {
 			return false
 		}
 		decision = r.Error.Code
-	} else if !auditedReads[name] && !coverageQuery(name, raw) {
+	} else if !auditedReads[name] && !coverageQuery(name, raw) && !usageQuery(name, raw) {
 		return false
 	}
 	var args map[string]any

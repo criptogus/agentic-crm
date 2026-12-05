@@ -58,3 +58,15 @@ func TestUnknownToolCannotImpersonateWorkerMetric(t *testing.T) {
 		t.Fatal("untrusted tool name masqueraded as worker")
 	}
 }
+
+func TestUsageReportHonorsRequiredReadAudit(t *testing.T) {
+	s := setup(t)
+	s.Brain.Access.ReadAuditRequired = true
+	if _, err := s.Store.DB.Exec("DROP TABLE read_audit"); err != nil {
+		t.Fatal(err)
+	}
+	r := s.Call("crm_status", []byte(`{"section":"usage"}`))
+	if r.OK || r.Error.Code != "audit_unavailable" {
+		t.Fatal(r)
+	}
+}
