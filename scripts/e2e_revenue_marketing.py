@@ -229,6 +229,22 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
             assert run.returncode==1
             checks.append('Pinned financial source: real Git objects, authenticated import, retry, private output, data gaps and mutable-ref rejection')
         checks.append(label+': frozen LTV monitoring, drift, censoring, overlap exclusion and retrospective provenance')
+        duplicate=ok(call('crm_save_entity',{'key':'merge-duplicate-'+label,'entity':{'kind':'person','name':'Synthetic duplicate '+label}}))['value']['id']
+        survivor=ok(call('crm_save_entity',{'key':'merge-survivor-'+label,'entity':{'kind':'person','name':'Synthetic survivor '+label}}))['value']['id']
+        observed=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        proof=ok(cli('north','crm_sources',{'op':'record','key':'merge-proof-'+label,'source':{'kind':'message','external_ref':'merge-proof-'+label,'entity_ids':[duplicate],'occurred_at':observed,'text':'I prefer message.','visibility':'shared'}}))['value']
+        claim={'subject_id':duplicate,'kind':'channel_preference','value':'message','basis':'declared','confidence':1,'status':'active','observed_at':observed,
+               'expires_at':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=30)).strftime('%Y-%m-%dT%H:%M:%SZ'),
+               'evidence':[{'kind':'source','id':proof['id'],'revision':proof['revision'],'quote':'I prefer message.'}]}
+        before=ok(call('crm_learning',{'op':'record_observation','key':'merge-claim-'+label,'observation':claim}))['value']
+        ok(call('crm_contacts',{'op':'merge','key':'merge-identity-'+label,'merge':{'survivor_id':survivor,'duplicate_id':duplicate,'reason':'Synthetic duplicate'}}))
+        merged=ok(call('crm_learning',{'op':'relationship','entity_id':survivor}))
+        assert merged['preferred_channel']=='message' and merged['observations'][0]['input']['subject_id']==duplicate,merged
+        correction=dict(claim,subject_id=survivor,status='disputed',supersedes=before['id'])
+        ok(call('crm_learning',{'op':'record_observation','key':'merge-correction-'+label,'observation':correction}))
+        merged=ok(call('crm_learning',{'op':'relationship','entity_id':survivor}))
+        assert merged['preferred_channel'] is None and len(merged['observations'])==2,merged
+        checks.append(label+': identity merge preserves immutable observation provenance and subsequent correction')
         checks.append(label+': automatic CAC reconciliation, immutable source revisions, temporal LTV calibration and drift abstention')
 
 
@@ -252,7 +268,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
         src = ok(invoke('crm_sources', {'op':'record','key':'relationship-source','source':{
             'kind':'email','external_ref':label+'-email','entity_ids':[entity_id],
-            'occurred_at':stamp,'text':'Synthetic message. Please send an agenda.','visibility':'shared'}}))['value']
+            'occurred_at':stamp,'text':'Synthetic message. Please send an agenda. Please contact me by message.','visibility':'shared'}}))['value']
         secret_src = ok(cli('south','crm_sources',{'op':'record','key':label+'-secret-source','source':{
             'kind':'meeting','external_ref':label+'-private','entity_ids':[entity_id],
             'occurred_at':stamp,'text':'PRIVATE RELATIONSHIP SECRET','visibility':'private'}}))['value']
@@ -263,6 +279,24 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         denied(invoke('crm_learning', {'op':'relationship','entity_id':'native:missing'}),'not_found')
         denied(invoke('crm_learning', {'op':'relationship','entity_id':entity_id,'days':-1}),'invalid_input')
         assert ok(invoke('crm_revenue', {'op':'product_history','customer':entity_id}))['rows']==[]
+        claim={'subject_id':entity_id,'kind':'channel_preference','value':'message','basis':'declared','confidence':0.9,
+               'observed_at':stamp,'expires_at':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=30)).strftime('%Y-%m-%dT%H:%M:%SZ'),
+               'status':'active','evidence':[{'kind':'source','id':src['id'],'revision':src['revision'],'quote':'Please contact me by message.'}]}
+        observation=ok(invoke('crm_learning',{'op':'record_observation','key':'channel-observation','observation':claim}))['value']
+        assert ok(invoke('crm_learning',{'op':'record_observation','key':'channel-retry','observation':claim}))['value']['id']==observation['id']
+        brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
+        assert brief['preferred_channel']=='message' and len(brief['observations'])==1,brief
+        disagree=dict(claim,value='email')
+        second=ok(invoke('crm_learning',{'op':'record_observation','key':'channel-conflict','observation':disagree}))['value']
+        brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
+        assert brief['preferred_channel'] is None and brief['conflicts']==['channel_preference'],brief
+        retract=dict(disagree,status='retracted',supersedes=second['id'])
+        ok(invoke('crm_learning',{'op':'record_observation','key':'channel-retract','observation':retract}))
+        brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
+        assert brief['preferred_channel']=='message' and brief['conflicts']==[],brief
+        denied(invoke('crm_learning',{'op':'record_observation','key':'hidden-observation','observation':dict(claim,evidence=[{'kind':'source','id':secret_src['id'],'revision':secret_src['revision'],'quote':'PRIVATE'}])}),'not_found')
+        denied(invoke('crm_learning',{'op':'record_observation','key':'unsupported-trait','observation':dict(claim,kind='personality')}),'invalid_input')
+        checks.append(label+': relationship observations, explicit preference, conflicts, retraction, retry and private-source isolation')
         checks.append(label+': generic catalog, relationship evidence, private source isolation and missing entity')
         recipient = label.lower() + '@example.test'
         capture = {'recipient': recipient, 'title': 'Synthetic ' + label, 'currency': 'USD',
@@ -520,5 +554,5 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 36, checks
+assert len(checks) == 42, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

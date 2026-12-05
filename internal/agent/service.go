@@ -221,9 +221,10 @@ type MarketingInput struct {
 }
 
 type LearningInput struct {
-	EntityID string `json:"entity_id,omitempty" jsonschema:"relationship: required visible entity ID"`
+	Observation *crm.ObservationInput `json:"observation,omitempty" jsonschema:"record_observation: source-backed work-relevant preference or observation; corrections are append-only"`
+	EntityID    string                `json:"entity_id,omitempty" jsonschema:"relationship: required visible entity ID"`
 	ResponseOptions
-	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship"`
+	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship, record_observation"`
 	NPS           *crm.NPSInput        `json:"nps,omitempty"`
 	GroupBy       string               `json:"group_by,omitempty" jsonschema:"nps: product, owner or month"`
 	Customer      string               `json:"customer,omitempty" jsonschema:"offers: entity ID (or opportunity:<id>) to get offers for one customer"`
@@ -340,6 +341,7 @@ var CommandScopes = map[string][]string{
 	"capture_lead":              {"marketing:write", "opportunities:write"},
 	"record_touches":            {"marketing:write"},
 	"record_spend":              {"marketing:write"},
+	"record_observation":        {"learning:write", "learning:read", "sources:read", "brain:read", "opportunities:read"},
 	"record_commercial_event":   {"revenue:write", "revenue:read", "sources:read", "brain:read", "opportunities:read"},
 	"record_economics_evidence": {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
 	"record_economics":          {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
@@ -362,7 +364,7 @@ var CommandNames = []string{
 	"plan_action", "claim_action", "activate_action", "retry_action", "cancel_action",
 	"grant_approval", "begin_dispatch", "record_outcome",
 	"record_backup_upload",
-	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps",
+	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps", "record_observation",
 	"capture_lead", "record_touches", "record_spend", "record_economics", "record_economics_evidence", "save_segment", "save_journey", "enroll_journey", "advance_journey",
 	"save_quote", "decide_quote", "update_quote", "snapshot_forecast", "record_commercial_event",
 	"merge_entities",
@@ -442,6 +444,8 @@ func safeMetadata(meta map[string]any) map[string]any {
 
 func mapStorageError(e error) *Failure {
 	switch {
+	case errors.Is(e, crm.ErrObservation):
+		return &Failure{Code: "invalid_input", Message: e.Error(), Recovery: "Use a supported work-relevant observation, current visible source quotes, explicit basis, validity and correction reference. Never infer sensitive traits or contact permission."}
 	case errors.Is(e, crm.ErrCommercialEvent):
 		return &Failure{Code: "invalid_input", Message: e.Error(), Recovery: "Verify event evidence, customer/product identity, explicit transaction price and remaining reversal quantity/amount. Read commercial_history before correcting a fact."}
 	case errors.Is(e, crm.ErrEconomicsInput):
@@ -1801,7 +1805,11 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if !s.entityVisible(a.Customer) {
 				return hidden
 			}
-			v, e := s.Store.CommercialHistory(a.Customer, allow, s.canSeeSource, s.entityVisible)
+			sourceVisible, e := s.evidenceSourceFilter(allow)
+			if e != nil {
+				return storage(e)
+			}
+			v, e := s.Store.CommercialHistory(a.Customer, allow, sourceVisible, s.entityVisible)
 			if e != nil {
 				return storage(e)
 			}
@@ -2057,6 +2065,11 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		read := func() *Result { return s.authorize("learning:read") }
 		op := firstNonEmpty(a.Op, "messages")
 		switch op {
+		case "record_observation":
+			if a.Observation == nil {
+				return invalid(errors.New("observation required"))
+			}
+			return cmd("record_observation", crm.Command{Observation: a.Observation})
 		case "record_response":
 			if a.Response == nil {
 				return invalid(errors.New("response payload required"))
@@ -2136,17 +2149,11 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if a.Days < 0 || a.Days > 730 {
 				return invalid(errors.New("days 1..730, or 0 for default 90"))
 			}
-			v, e := s.Store.RelationshipBrief(a.EntityID, a.Days, now(), func(src crm.Source) bool {
-				if !s.canSeeSource(src) || (src.OpportunityID != "" && allow != nil && !allow(src.OpportunityID)) {
-					return false
-				}
-				for _, id := range src.EntityIDs {
-					if !visibleEntities[id] {
-						return false
-					}
-				}
-				return true
-			})
+			sourceVisible, e := s.evidenceSourceFilter(allow)
+			if e != nil {
+				return storage(e)
+			}
+			v, e := s.Store.RelationshipBrief(a.EntityID, a.Days, now(), sourceVisible)
 			if e != nil {
 				return storage(e)
 			}
@@ -2237,7 +2244,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		default:
-			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly or relationship"))
+			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship or record_observation"))
 		}
 
 	case "crm_backups":

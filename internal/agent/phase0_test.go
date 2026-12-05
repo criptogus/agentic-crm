@@ -132,7 +132,7 @@ func TestScopeMatrixNoScopesNoData(t *testing.T) {
 		"crm_insights": {"list", "reserve", "save"}, "crm_backups": {"status", "run", "record_upload"},
 		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "commercial", "unit_economics", "cac_reconciliation", "ltv_forecast", "ltv_monitor", "access_audit"},
 		"crm_contacts": {"rules", "check_list", "optout", "takeover"},
-		"crm_learning": {"messages", "record_response", "experiment", "assign", "experiments", "decide", "icp", "fit", "win_score", "offers", "record_nps", "nps", "nps_due", "review", "benchmark", "coach", "weekly", "relationship"},
+		"crm_learning": {"messages", "record_response", "experiment", "assign", "experiments", "decide", "icp", "fit", "win_score", "offers", "record_nps", "nps", "nps_due", "review", "benchmark", "coach", "weekly", "relationship", "record_observation"},
 	}
 	for _, tool := range Names {
 		variants := []string{`{}`}
@@ -429,5 +429,29 @@ func TestCommercialHistoryAuditsHistoricalBuyingContacts(t *testing.T) {
 		if !ids[id] {
 			t.Fatal("missing read-audit identity", id)
 		}
+	}
+}
+
+func TestEvidenceSourceFilterRejectsProjectedOpportunityContacts(t *testing.T) {
+	base := phase0Fixture(t)
+	deal, err := base.Store.SaveWith(base.Brain.Effective(), crm.Deal{Title: "Synthetic linked source", Stage: "lead", Currency: "USD", EntityID: "native:acme", ContactIDs: []string{"native:ana", "native:board"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := allRead()
+	scopes["brain:read_confidential"] = "allow"
+	agent := asAgent(base, scopes, &BrainProjection{DenyIDs: []string{"native:board"}}).withView()
+	filter, err := agent.evidenceSourceFilter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := crm.Source{ID: "proof", Visibility: "shared", OpportunityID: deal.ID}
+	if filter(src) {
+		t.Fatal("source with empty entity IDs exposed hidden opportunity contact")
+	}
+	unrestricted := asAgent(base, scopes, nil).withView()
+	filter, err = unrestricted.evidenceSourceFilter(nil)
+	if err != nil || !filter(src) {
+		t.Fatal("authorized evidence hidden", err)
 	}
 }

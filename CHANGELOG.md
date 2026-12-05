@@ -11,6 +11,11 @@
 
 ## Unreleased
 
+- Add source-backed relationship observations, explicit channel preferences,
+  conflicts, expiry, immutable corrections and retractions with privacy/erasure (schema 18).
+- Preserve immutable relationship/commercial provenance across explicit entity
+  merges and enforce opportunity-linked identity projections on source reads.
+
 - Add immutable source-backed commercial facts, transaction/catalog snapshots,
   purchaser/beneficiary context, corrections and bounded refunds/cancellations
   through CLI/MCP/HTTP, with historical-contact replay checks and subject erasure (schema 17).

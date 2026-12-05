@@ -155,3 +155,30 @@ func TestCommercialReplayChecksHistoricalBuyerSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestCommercialHistoryPreservesOriginalIdentityAcrossMerge(t *testing.T) {
+	s, c, in := commercialFixture(t)
+	original := recordEventFixture(t, s, c, in, "paid")
+	survivor, err := SaveEntity(c, SaveEntityInput{Kind: "person", Name: "Surviving purchaser"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Execute("owner", c, Command{Key: "merge", Operation: "merge_entities", Merge: &MergeInput{SurvivorID: survivor.ID, DuplicateID: in.Customer, Reason: "Synthetic duplicate"}}); err != nil {
+		t.Fatal(err)
+	}
+	c.View = func(e Entity) (Entity, bool) { return e, e.ID != in.Customer }
+	history, err := s.CommercialHistory(survivor.ID, nil, nil, func(id string) bool { return id != in.Customer })
+	if err != nil || len(history.Events) != 1 || history.Events[0].Input.Customer != in.Customer {
+		t.Fatal(history, err)
+	}
+	d, err := dealFrom(s.DB, in.OpportunityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	correction := in
+	correction.Customer = survivor.ID
+	correction.ExpectedVersion = d.Version
+	correction.Supersedes = original.ID
+	correction.ExternalRef = "merged-correction"
+	recordEventFixture(t, s, c, correction, "merged-correction")
+}

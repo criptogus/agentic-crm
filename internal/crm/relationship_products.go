@@ -7,17 +7,19 @@ import (
 )
 
 // RelationshipBrief is an observation of visible source records, not a personality
-// assessment. No source text, private titles or inferred preferences are exported.
+// assessment. Explicit host observations carry permission-filtered supporting quotes.
 type RelationshipReport struct {
-	EntityID         string                 `json:"entity_id"`
-	WindowStart      string                 `json:"window_start"`
-	WindowEnd        string                 `json:"window_end"`
-	ObservedSources  int                    `json:"observed_sources"`
-	ByChannel        map[string]int         `json:"by_channel"`
-	Evidence         []RelationshipEvidence `json:"evidence"`
-	Truncated        bool                   `json:"truncated"`
-	PreferredChannel *string                `json:"preferred_channel"`
-	Note             string                 `json:"note"`
+	Observations     []RelationshipObservation `json:"observations"`
+	Conflicts        []string                  `json:"conflicts"`
+	EntityID         string                    `json:"entity_id"`
+	WindowStart      string                    `json:"window_start"`
+	WindowEnd        string                    `json:"window_end"`
+	ObservedSources  int                       `json:"observed_sources"`
+	ByChannel        map[string]int            `json:"by_channel"`
+	Evidence         []RelationshipEvidence    `json:"evidence"`
+	Truncated        bool                      `json:"truncated"`
+	PreferredChannel *string                   `json:"preferred_channel"`
+	Note             string                    `json:"note"`
 }
 type RelationshipEvidence struct {
 	SourceID   string `json:"source_id"`
@@ -35,17 +37,31 @@ func (s *Store) RelationshipBrief(entity string, days int, now time.Time, visibl
 	}
 	now = now.UTC()
 	start := now.AddDate(0, 0, -days)
-	r := RelationshipReport{EntityID: entity, WindowStart: start.Format(time.RFC3339Nano), WindowEnd: now.Format(time.RFC3339Nano), ByChannel: map[string]int{}, Evidence: []RelationshipEvidence{}, Note: "Counts describe visible recorded sources, not preferred channels, response rates, personality or relationship strength. Missing sources mean unknown coverage. No permission to contact is implied."}
+	r := RelationshipReport{Observations: []RelationshipObservation{}, Conflicts: []string{}, EntityID: entity, WindowStart: start.Format(time.RFC3339Nano), WindowEnd: now.Format(time.RFC3339Nano), ByChannel: map[string]int{}, Evidence: []RelationshipEvidence{}, Note: "Counts describe visible recorded sources, not preferred channels, response rates, personality or relationship strength. Missing sources mean unknown coverage. No permission to contact is implied."}
 	sources, e := s.Sources()
 	if e != nil {
 		return r, e
 	}
 	for _, src := range sources {
+		if visible != nil && !visible(src) {
+			continue
+		}
 		linked := false
 		for _, id := range src.EntityIDs {
 			if id == entity {
 				linked = true
 				break
+			}
+		}
+		if !linked && src.OpportunityID != "" {
+			d, e := dealFrom(s.DB, src.OpportunityID)
+			if e == nil {
+				linked = d.EntityID == entity
+				for _, id := range d.ContactIDs {
+					if id == entity {
+						linked = true
+					}
+				}
 			}
 		}
 		if !linked {
@@ -74,6 +90,42 @@ func (s *Store) RelationshipBrief(entity string, days int, now time.Time, visibl
 		r.Truncated = true
 		r.Evidence = r.Evidence[:100]
 	}
+	observations, e := s.relationshipObservations(entity, start, now, visible)
+	if e != nil {
+		return r, e
+	}
+	values := map[string]map[string]bool{}
+	declaredChannels := map[string]bool{}
+	for _, o := range observations {
+		if o.EffectiveStatus != "active" {
+			continue
+		}
+		if values[o.Input.Kind] == nil {
+			values[o.Input.Kind] = map[string]bool{}
+		}
+		values[o.Input.Kind][o.Input.Value] = true
+		if o.Input.Kind == "channel_preference" && o.Input.Basis == "declared" {
+			declaredChannels[o.Input.Value] = true
+		}
+	}
+	for kind, v := range values {
+		if len(v) > 1 {
+			r.Conflicts = append(r.Conflicts, kind)
+		}
+	}
+	sort.Strings(r.Conflicts)
+	if len(declaredChannels) == 1 {
+		for channel := range declaredChannels {
+			r.PreferredChannel = &channel
+		}
+	}
+	if len(observations) > 100 {
+		r.PreferredChannel = nil // Do not publish a preference without its complete visible claim set.
+		r.Truncated = true
+		observations = observations[:100]
+	}
+	r.Observations = observations
+	r.Note = "Visible source counts are not preferences or response rates. Preferences come only from active host-recorded declared observations; conflicting declarations remain unresolved. Interpretations are not independently verified. No personality inference or contact permission."
 	return r, nil
 }
 

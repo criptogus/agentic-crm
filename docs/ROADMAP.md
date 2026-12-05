@@ -117,3 +117,13 @@ Generic goods, subscriptions, projects and education journeys run through all
 three transports. Product eligibility, fulfillment-specific entitlements,
 relationship observations and calibrated next-purchase ranking remain separate
 I1–I4 work; a commercial event is not a complete financial census.
+
+## Relationship observation increment
+
+Implemented on the development branch: [relationship observations](RELATIONSHIP-OBSERVATIONS.md)
+with explicit declared/observed/inferred basis, exact source proof, model provenance,
+expiry, contradictions and immutable corrections/retractions. A declared preference
+can guide preparation; source frequency cannot. Supported observations survive
+explicit identity merges without rewriting original payloads. Semantic interpretation
+remains the host's responsibility. Response direction, reliable response-rate/latency
+measurement and calibrated next-offer predictions remain separate work.

@@ -15,6 +15,7 @@ var ErrOwnership = errors.New("opportunity is owned by another agent")
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
+	Observation       *ObservationInput       `json:"observation,omitempty"`
 	CommercialEvent   *CommercialEventInput   `json:"commercial_event,omitempty"`
 	EconomicsEvidence *EconomicsEvidenceInput `json:"economics_evidence,omitempty"`
 	Economics         *EconomicsInput         `json:"economics,omitempty"`
@@ -106,7 +107,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	count := 0
 	for _, present := range []bool{
-		in.CommercialEvent != nil, in.EconomicsEvidence != nil, in.Economics != nil, in.Entity != nil, in.Opportunity != nil, in.Task != nil,
+		in.Observation != nil, in.CommercialEvent != nil, in.EconomicsEvidence != nil, in.Economics != nil, in.Entity != nil, in.Opportunity != nil, in.Task != nil,
 		in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil,
 		in.Source != nil, in.Commitments != nil, in.Resolve != nil,
 		in.Action != nil, in.Claim != nil, in.Activate != nil, in.Retry != nil, in.Cancel != nil,
@@ -153,6 +154,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		"record_economics":          in.Economics != nil,
 		"record_economics_evidence": in.EconomicsEvidence != nil,
 		"record_commercial_event":   in.CommercialEvent != nil,
+		"record_observation":        in.Observation != nil,
 		"save_segment":              in.Segment != nil,
 		"save_journey":              in.Journey != nil,
 		"enroll_journey":            in.Enroll != nil,
@@ -211,6 +213,11 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	// Acquire the SQLite write lock before reading the ledger, including across processes.
 	if _, e = tx.Exec("UPDATE commands SET key=key WHERE 0"); e != nil {
 		return result, e
+	}
+	if in.Observation != nil {
+		if e = checkObservationAccess(tx, c, *in.Observation, access, true, 0); e != nil {
+			return result, e
+		}
 	}
 	if in.CommercialEvent != nil {
 		if e = validateCommercialAccess(tx, c, *in.CommercialEvent, access); e != nil {
@@ -398,6 +405,10 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_touches":
 		value, e = recordTouches(tx, c, *in.Touches, time.Now().UTC())
 		id = "touches"
+	case "record_observation":
+		var out RelationshipObservation
+		out, e = recordObservation(tx, actor, *in.Observation, time.Now().UTC())
+		value, id = out, out.ID
 	case "record_commercial_event":
 		var out CommercialEvent
 		out, e = recordCommercialEvent(tx, c, actor, *in.CommercialEvent, time.Now().UTC())

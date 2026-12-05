@@ -1233,7 +1233,7 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 
 ## crm_learning
 
-Learn what converts: evidence-linked interaction counts without inferred preferences (relationship), message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
+Record evidence-backed work-relevant relationship observations and corrections with op=record_observation; op=relationship shows active/expired/disputed/retracted claims, conflicts and explicit channel preferences. Learn what converts: evidence-linked interaction counts without inferred preferences (relationship), message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -1249,7 +1249,8 @@ Learn what converts: evidence-linked interaction counts without inferred prefere
 | `key` | string |  |
 | `min_support` | integer | offers: minimum customers who bought both products (default 5) |
 | `nps` | null object |  |
-| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship |
+| `observation` | null object | record_observation: source-backed work-relevant preference or observation; corrections are append-only |
+| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship, record_observation |
 | `opportunity_id` | string |  |
 | `output` | null object | Optional read output controls |
 | `response` | null object |  |
@@ -1419,8 +1420,97 @@ Learn what converts: evidence-linked interaction counts without inferred prefere
         "object"
       ]
     },
+    "observation": {
+      "additionalProperties": false,
+      "description": "record_observation: source-backed work-relevant preference or observation; corrections are append-only",
+      "properties": {
+        "basis": {
+          "description": "declared, observed or inferred; caller assertion, not independently verified interpretation",
+          "type": "string"
+        },
+        "confidence": {
+          "description": "Host-assessed support 0..1, not calibrated personality certainty",
+          "type": "number"
+        },
+        "evidence": {
+          "description": "1..4 exact quotes from visible, current source revisions linked to this subject",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision",
+              "quote"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "expires_at": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "channel_preference, work_style, interest, business_goal or decision_criterion; never a speculative personality or sensitive-trait label",
+          "type": "string"
+        },
+        "model": {
+          "description": "Required for inferred observations; host model/version",
+          "type": "string"
+        },
+        "observed_at": {
+          "type": "string"
+        },
+        "status": {
+          "description": "active, disputed or retracted",
+          "type": "string"
+        },
+        "subject_id": {
+          "type": "string"
+        },
+        "supersedes": {
+          "description": "Append a correction/retraction to the latest record of the same subject and kind",
+          "type": "string"
+        },
+        "value": {
+          "description": "Supported work-relevant observation, max 500 bytes; channel_preference uses email/message/call/meeting",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject_id",
+        "kind",
+        "value",
+        "basis",
+        "confidence",
+        "observed_at",
+        "expires_at",
+        "status",
+        "evidence"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "op": {
-      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship",
+      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship, record_observation",
       "type": "string"
     },
     "opportunity_id": {
@@ -3956,6 +4046,7 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `decide_experiment` | learning:write |
 | `save_review` | learning:write, sources:read |
 | `record_nps` | learning:write |
+| `record_observation` | learning:write, learning:read, sources:read, brain:read, opportunities:read |
 | `capture_lead` | marketing:write, opportunities:write |
 | `record_touches` | marketing:write |
 | `record_spend` | marketing:write |
