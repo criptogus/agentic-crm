@@ -1639,13 +1639,14 @@ List visible opportunities (filter by owner=me|none|<agent>, pipeline, category)
 
 ## crm_marketing
 
-Marketing without connectors: capture site leads with consent and attribution (capture), record touches you read from Google Analytics, Amplitude, ad platforms and email (touches) and ad spend (spend), see where each lead came from (path) and which channel, campaign or ad brings revenue (attribution), score engagement and MQLs (engagement), saved segments (segment, segments, segment_run) and journeys with due steps (journey, journeys, enroll, due, advance).
+Record an immutable complete cost/census and LTV assumption snapshot (economics_snapshot). Marketing without connectors: capture site leads with consent and attribution (capture), record touches you read from Google Analytics, Amplitude, ad platforms and email (touches) and ad spend (spend), see where each lead came from (path) and which channel, campaign or ad brings revenue (attribution), score engagement and MQLs (engagement), saved segments (segment, segments, segment_run) and journeys with due steps (journey, journeys, enroll, due, advance).
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `advance` | null object |  |
 | `capture` | null object |  |
 | `days` | integer | attribution: look-back days (default 180) |
+| `economics` | null object | economics_snapshot: complete declared cost/census snapshot and optional finite-horizon LTV assumptions |
 | `enroll` | null object |  |
 | `filter` | null object | segment_run: inline filter instead of segment_id |
 | `group_by` | string | attribution: channel (default), source, campaign, ad or landing_page |
@@ -1654,7 +1655,7 @@ Marketing without connectors: capture site leads with consent and attribution (c
 | `limit` | integer |  |
 | `model` | string | attribution: first (default), last or linear |
 | `only_mql` | boolean |  |
-| `op` | string | engagement (default), capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance |
+| `op` | string | engagement (default), economics_snapshot, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance |
 | `opportunity_id` | string | path: every touch that led to this opportunity |
 | `output` | null object | Optional read output controls |
 | `segment` | null object |  |
@@ -1908,6 +1909,161 @@ Marketing without connectors: capture site leads with consent and attribution (c
       "description": "attribution: look-back days (default 180)",
       "type": "integer"
     },
+    "economics": {
+      "additionalProperties": false,
+      "description": "economics_snapshot: complete declared cost/census snapshot and optional finite-horizon LTV assumptions",
+      "properties": {
+        "acquired_customers": {
+          "description": "Deduplicated first-ever customers acquired within this period, excluding renewals and reactivations; 0 means no acquisitions",
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "census_ref": {
+          "description": "Opaque reconciliation reference for the acquisition census; no personal data",
+          "type": "string"
+        },
+        "costs": {
+          "description": "1..500 unique ledger items; cover advertising, payroll, commissions, agencies, tools, events and other, including explicit zero rows",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "acquisition_bps": {
+                "description": "Required acquisition allocation, 0..10000; remainder is excluded",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "amount_minor": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "category": {
+                "type": "string"
+              },
+              "evidence_ref": {
+                "description": "Opaque ledger evidence reference, not source text or a credential",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "category",
+              "amount_minor",
+              "acquisition_bps",
+              "evidence_ref"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "coverage_complete": {
+          "description": "Caller attests all period sales/marketing costs are included exactly once and allocated to acquisition",
+          "type": "boolean"
+        },
+        "currency": {
+          "description": "One reporting currency for every amount; no automatic FX",
+          "type": "string"
+        },
+        "ltv": {
+          "additionalProperties": false,
+          "properties": {
+            "contribution_margin_bps": {
+              "description": "0..10000 after delivery/service costs; excludes acquisition cost",
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
+            "discount_bps": {
+              "description": "0..10000 per period",
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
+            "evidence_ref": {
+              "description": "Opaque reference documenting assumptions for the same acquisition population",
+              "type": "string"
+            },
+            "horizon_periods": {
+              "description": "1..120, total horizon no more than 120 months",
+              "type": "integer"
+            },
+            "period_months": {
+              "description": "1..12; every rate and revenue input uses this same period",
+              "type": "integer"
+            },
+            "retention_bps": {
+              "description": "0..10000 per period; constant survival/repeat-business assumption, not inferred",
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
+            "revenue_per_customer_period_minor": {
+              "type": [
+                "null",
+                "integer"
+              ]
+            }
+          },
+          "required": [
+            "revenue_per_customer_period_minor",
+            "contribution_margin_bps",
+            "retention_bps",
+            "discount_bps",
+            "period_months",
+            "horizon_periods",
+            "evidence_ref"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "period_end": {
+          "description": "Exclusive UTC date, no later than today; maximum 730 days",
+          "type": "string"
+        },
+        "period_start": {
+          "description": "Inclusive UTC date YYYY-MM-DD",
+          "type": "string"
+        },
+        "reconciliation_ref": {
+          "description": "Opaque accounting close reference covering expense completeness, allocations and any explicit FX conversion",
+          "type": "string"
+        },
+        "supersedes": {
+          "description": "Previous snapshot ID being corrected; old snapshots remain immutable",
+          "type": "string"
+        }
+      },
+      "required": [
+        "period_start",
+        "period_end",
+        "currency",
+        "costs",
+        "coverage_complete",
+        "acquired_customers",
+        "census_ref",
+        "reconciliation_ref"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "enroll": {
       "additionalProperties": false,
       "properties": {
@@ -2118,7 +2274,7 @@ Marketing without connectors: capture site leads with consent and attribution (c
       "type": "boolean"
     },
     "op": {
-      "description": "engagement (default), capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance",
+      "description": "engagement (default), economics_snapshot, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance",
       "type": "string"
     },
     "opportunity_id": {
@@ -2417,7 +2573,7 @@ Marketing without connectors: capture site leads with consent and attribution (c
 
 ## crm_reports
 
-Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
+Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -2426,8 +2582,9 @@ Commercial analytics (kind=commercial): visible customer economics, opportunity 
 | `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7 |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
 | `include_ads` | boolean | commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view |
-| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit |
+| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics or access_audit |
 | `output` | null object | Optional read output controls |
+| `snapshot_id` | string | unit_economics: required immutable economics snapshot ID |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -2477,7 +2634,7 @@ Commercial analytics (kind=commercial): visible customer economics, opportunity 
       "type": "boolean"
     },
     "kind": {
-      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit",
+      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics or access_audit",
       "type": "string"
     },
     "output": {
@@ -2501,6 +2658,10 @@ Commercial analytics (kind=commercial): visible customer economics, opportunity 
         "null",
         "object"
       ]
+    },
+    "snapshot_id": {
+      "description": "unit_economics: required immutable economics snapshot ID",
+      "type": "string"
     }
   },
   "type": "object"
@@ -3430,6 +3591,7 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `capture_lead` | marketing:write, opportunities:write |
 | `record_touches` | marketing:write |
 | `record_spend` | marketing:write |
+| `record_economics` | marketing:write, revenue:write, analytics:read, marketing:read, revenue:read, brain:read, brain:read_confidential, opportunities:read |
 | `save_segment` | marketing:write |
 | `save_journey` | marketing:write |
 | `enroll_journey` | marketing:write, contacts:read |

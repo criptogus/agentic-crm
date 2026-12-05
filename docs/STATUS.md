@@ -83,3 +83,7 @@ The next development increment also adds `crm_reports kind=commercial`, with
 customer economics, cohort/stage conversion, process review suggestions and
 permission-gated recorded ad spend. Complete CAC and predicted LTV remain explicitly
 unavailable without their required data. See [commercial analytics](COMMERCIAL-ANALYTICS.md).
+
+## Unit economics development increment
+
+Immutable declared full period CAC snapshots and finite-horizon contribution LTV scenarios are available through structured tools. See [UNIT-ECONOMICS.md](UNIT-ECONOMICS.md). External accounting coverage and model assumptions remain caller-declared; no automatic provider imports or calibrated lifetime prediction.

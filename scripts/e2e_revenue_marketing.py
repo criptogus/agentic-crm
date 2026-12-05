@@ -78,7 +78,52 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     assert manager_report['ads_status']=='available' and manager_report['ads'][0]['spend_minor']==1200,manager_report
     assert manager_report['economics'][0]['cac']['value'] is None and manager_report['economics'][0]['ltv']['value'] is None
 
+    economics_ids=[]
+    economics_input={
+        'period_start':'2026-01-01','period_end':'2026-02-01','currency':'USD',
+        'coverage_complete':True,'acquired_customers':2,'census_ref':'synthetic-census',
+        'reconciliation_ref':'synthetic-close',
+        'costs':[{'id':cat,'category':cat,'amount_minor':1000 if cat=='advertising' else 2000 if cat=='payroll' else 0,
+                  'acquisition_bps':5000 if cat=='payroll' else 10000,'evidence_ref':'synthetic-ledger-'+cat}
+                 for cat in ('advertising','payroll','commissions','agencies','tools','events','other')],
+        'ltv':{'revenue_per_customer_period_minor':10000,'contribution_margin_bps':5000,
+               'retention_bps':5000,'discount_bps':0,'period_months':1,'horizon_periods':3,'evidence_ref':'synthetic-model'}}
+
+    def economics_journey(label, call):
+        payload=dict(economics_input,census_ref='synthetic-census-'+label)
+        args={'op':'economics_snapshot','key':'economics-'+label,'economics':payload}
+        saved=ok(call('crm_marketing',args))['value']
+        economics_ids.append(saved['id'])
+        assert saved['allocated_acquisition_cost_minor']==2000 and saved['cac']['value']==1000,saved
+        assert saved['cac']['status']=='declared_complete' and saved['ltv']['value']==8750 and saved['ltv_to_cac']==8.75,saved
+        assert ok(call('crm_marketing',args))['replayed']
+        read=ok(call('crm_reports',{'kind':'unit_economics','snapshot_id':saved['id']}))
+        assert read==saved,read
+        compact=ok(call('crm_reports',{'kind':'unit_economics','snapshot_id':saved['id'],'output':{'fields':['cac.value','ltv.value']}}))
+        assert compact['cac']['value']==1000 and compact['ltv']['value']==8750,compact
+        bad=dict(payload,coverage_complete=False)
+        denied(call('crm_marketing',{'op':'economics_snapshot','key':'incomplete-'+label,'economics':bad}),'invalid_input')
+        for missing in (True,False):
+            invalid_costs=json.loads(json.dumps(payload))
+            if missing:
+                del invalid_costs['costs'][0]['amount_minor']
+            else:
+                invalid_costs['costs'][0]['amount_minor']=None
+            invalid_result=call('crm_marketing',{'op':'economics_snapshot','key':'missing-cost-'+label+str(missing),'economics':invalid_costs})
+            denied(invalid_result)
+            assert invalid_result['error']['code'] in ('invalid_input','mcp_schema_validation'),invalid_result
+        denied(cli('north','crm_reports',{'kind':'unit_economics','snapshot_id':saved['id']}),'forbidden')
+        corrected=dict(payload,supersedes=saved['id'],acquired_customers=4)
+        update=ok(call('crm_marketing',{'op':'economics_snapshot','key':'correction-'+label,'economics':corrected}))['value']
+        assert update['cac']['value']==500 and update['id']!=saved['id'],update
+        assert ok(call('crm_reports',{'kind':'unit_economics','snapshot_id':saved['id']}))['cac']['value']==1000
+        checks.append(label+': complete declared CAC, finite LTV, immutable corrections, retry and access controls')
+
+    economics_journey('CLI',lambda tool,args:cli('manager',tool,args))
+
     def journey(label, call):
+        denied(call("crm_reports",{"kind":"unit_economics","snapshot_id":economics_ids[0]}),"forbidden")
+        denied(call("crm_marketing",{"op":"economics_snapshot","key":"denied-econ-"+label,"economics":economics_input}),"forbidden")
         def invoke(tool, args):
             args = dict(args)
             if 'key' in args:
@@ -220,38 +265,50 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         checks.append(label + ': capture replay rechecks visibility after manager handoff')
 
     journey('CLI', lambda tool, args: cli('north', tool, args))
-    mcp = subprocess.Popen([binary, 'mcp', '--workspace', str(ws)], stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
-        env=dict(os.environ, CRM_AGENT_TOKEN=tokens['north']))
-    selector = selectors.DefaultSelector()
-    selector.register(mcp.stdout, selectors.EVENT_READ)
-    counter = 0
-    def request(method, params):
-        global counter
-        counter += 1
-        mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': counter, 'method': method, 'params': params}) + '\n')
-        mcp.stdin.flush()
-        deadline = time.monotonic() + 15
-        while time.monotonic() < deadline:
-            assert selector.select(max(0, deadline - time.monotonic())), 'MCP timeout'
-            line = mcp.stdout.readline()
-            assert line, 'MCP exited'
-            result = json.loads(line)
-            if result.get('id') == counter:
-                assert 'error' not in result, result
-                return result['result']
-        raise AssertionError('MCP timeout')
-    try:
-        request('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
-            'clientInfo': {'name': 'revenue-marketing-e2e', 'version': '1'}})
-        mcp.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-        mcp.stdin.flush()
-        journey('MCP', lambda tool, args: request('tools/call', {'name': tool, 'arguments': args})['structuredContent'])
-    finally:
-        selector.close()
-        mcp.stdin.close()
-        try: mcp.wait(timeout=5)
-        except subprocess.TimeoutExpired: mcp.kill(); mcp.wait(timeout=5)
+    def mcp_call(tool,args):
+        result=request('tools/call',{'name':tool,'arguments':args})
+        if 'structuredContent' in result:
+            return result['structuredContent']
+        # MCP validates required schema fields before invoking the service.
+        assert result.get('isError') and 'amount_minor' in json.dumps(result),result
+        return {'ok':False,'error':{'code':'mcp_schema_validation'}}
+
+    for mcp_actor in ('north','manager'):
+        mcp = subprocess.Popen([binary, 'mcp', '--workspace', str(ws)], stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
+            env=dict(os.environ, CRM_AGENT_TOKEN=tokens[mcp_actor]))
+        selector = selectors.DefaultSelector()
+        selector.register(mcp.stdout, selectors.EVENT_READ)
+        counter = 0
+        def request(method, params):
+            global counter
+            counter += 1
+            mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': counter, 'method': method, 'params': params}) + '\n')
+            mcp.stdin.flush()
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                assert selector.select(max(0, deadline - time.monotonic())), 'MCP timeout'
+                line = mcp.stdout.readline()
+                assert line, 'MCP exited'
+                result = json.loads(line)
+                if result.get('id') == counter:
+                    assert 'error' not in result, result
+                    return result['result']
+            raise AssertionError('MCP timeout')
+        try:
+            request('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
+                'clientInfo': {'name': 'revenue-marketing-e2e', 'version': '1'}})
+            mcp.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+            mcp.stdin.flush()
+            if mcp_actor=='north':
+                journey('MCP', mcp_call)
+            else:
+                economics_journey('MCP', mcp_call)
+        finally:
+            selector.close()
+            mcp.stdin.close()
+            try: mcp.wait(timeout=5)
+            except subprocess.TimeoutExpired: mcp.kill(); mcp.wait(timeout=5)
 
     sock = socket.socket()
     sock.bind(('127.0.0.1', 0))
@@ -259,9 +316,9 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     sock.close()
     server = subprocess.Popen([binary, 'serve', '--workspace', str(ws), '--port', str(port)],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    def http(tool, args):
+    def http(tool, args, actor="north"):
         req = urllib.request.Request(f'http://127.0.0.1:{port}/api/tools/{tool}', json.dumps(args).encode(),
-            {'Authorization': 'Bearer ' + tokens['north'], 'Content-Type': 'application/json'})
+            {'Authorization': 'Bearer ' + tokens[actor], 'Content-Type': 'application/json'})
         try:
             with urllib.request.urlopen(req, timeout=5) as response: return json.load(response)
         except urllib.error.HTTPError as error: return json.load(error)
@@ -273,6 +330,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
                 assert time.monotonic() < deadline, 'HTTP startup timeout'
                 time.sleep(.05)
         journey('HTTP', http)
+        economics_journey('HTTP',lambda tool,args:http(tool,args,'manager'))
     finally:
         server.terminate()
         try: server.wait(timeout=5)
@@ -296,17 +354,20 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     config_path.write_text(json.dumps(config))
     disabled=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
     assert disabled['ads_status']=='module_disabled' and disabled['ads']==[],disabled
+    denied(cli('manager','crm_reports',{'kind':'unit_economics','snapshot_id':economics_ids[0]}),'module_disabled')
     config['modules']['marketing']=True
     config_path.write_text(json.dumps(config))
     manager=next(p for p in policy['principals'] if p['id']=='manager')
     manager['brain']={'deny_ids':[cohort[0]]}
     (ws/'policy.json').write_text(json.dumps(policy))
     denied(cli('manager','crm_reports',{'kind':'commercial','customer':cohort[0]}),'not_found')
+    denied(cli('manager','crm_reports',{'kind':'unit_economics','snapshot_id':economics_ids[0]}),'forbidden')
+    denied(cli('manager','crm_marketing',{'op':'economics_snapshot','key':'economics-CLI','economics':dict(economics_input,census_ref='synthetic-census-CLI')}),'forbidden')
     projected=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
     assert projected['ads_status']=='unavailable_partial_visibility' and projected['ads']==[],projected
     assert sum(e['customers'] for e in projected['economics'])==4,projected
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 20, checks
+assert len(checks) == 23, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

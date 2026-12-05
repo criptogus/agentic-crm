@@ -197,8 +197,9 @@ type RevenueInput struct {
 }
 
 type MarketingInput struct {
+	Economics *crm.EconomicsInput `json:"economics,omitempty" jsonschema:"economics_snapshot: complete declared cost/census snapshot and optional finite-horizon LTV assumptions"`
 	ResponseOptions
-	Op            string             `json:"op,omitempty" jsonschema:"engagement (default), capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance"`
+	Op            string             `json:"op,omitempty" jsonschema:"engagement (default), economics_snapshot, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due, advance"`
 	Key           string             `json:"key,omitempty"`
 	Capture       *crm.CaptureInput  `json:"capture,omitempty"`
 	Touches       []crm.Touch        `json:"touches,omitempty"`
@@ -240,10 +241,11 @@ type LearningInput struct {
 }
 
 type ReportsInput struct {
+	SnapshotID string `json:"snapshot_id,omitempty" jsonschema:"unit_economics: required immutable economics snapshot ID"`
 	Customer   string `json:"customer,omitempty" jsonschema:"commercial: optional visible entity ID for a customer-specific brief"`
 	IncludeAds bool   `json:"include_ads,omitempty" jsonschema:"commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view"`
 	ResponseOptions
-	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit"`
+	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics or access_audit"`
 	GroupBy string          `json:"group_by,omitempty" jsonschema:"For scoreboard: agent, person (default) or team"`
 	Days    int             `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7"`
 	Audit   crm.AuditFilter `json:"audit,omitempty" jsonschema:"For access_audit (requires audit:read): filter by actor, record_id, decision or since"`
@@ -333,6 +335,7 @@ var CommandScopes = map[string][]string{
 	"capture_lead":         {"marketing:write", "opportunities:write"},
 	"record_touches":       {"marketing:write"},
 	"record_spend":         {"marketing:write"},
+	"record_economics":     {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
 	"save_segment":         {"marketing:write"},
 	"save_journey":         {"marketing:write"},
 	"enroll_journey":       {"marketing:write", "contacts:read"},
@@ -353,7 +356,7 @@ var CommandNames = []string{
 	"grant_approval", "begin_dispatch", "record_outcome",
 	"record_backup_upload",
 	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps",
-	"capture_lead", "record_touches", "record_spend", "save_segment", "save_journey", "enroll_journey", "advance_journey",
+	"capture_lead", "record_touches", "record_spend", "record_economics", "save_segment", "save_journey", "enroll_journey", "advance_journey",
 	"save_quote", "decide_quote", "update_quote", "snapshot_forecast",
 	"merge_entities",
 }
@@ -432,6 +435,8 @@ func safeMetadata(meta map[string]any) map[string]any {
 
 func mapStorageError(e error) *Failure {
 	switch {
+	case errors.Is(e, crm.ErrEconomicsInput):
+		return &Failure{Code: "invalid_input", Message: e.Error(), Recovery: "Reconcile costs and census, and provide explicit documented LTV assumptions."}
 	case errors.Is(e, crm.ErrContactRule):
 		return &Failure{Code: "contact_rule", Message: e.Error(), Retryable: true, Recovery: "Do not send now. Schedule within allowed hours or after the spacing period (scheduled_for), or ask the owner."}
 	case errors.Is(e, crm.ErrNoConsent):
@@ -494,6 +499,11 @@ func (s Service) executeCommand(cmd crm.Command) (crm.CommandResult, *Failure) {
 	}
 	if (cmd.QuoteUpdate != nil && cmd.QuoteUpdate.SourceID != "") || (cmd.Capture != nil && cmd.Capture.Consent != nil && cmd.Capture.Consent.SourceID != "") {
 		if denied := s.authorize("sources:read"); denied != nil {
+			return crm.CommandResult{}, denied.Error
+		}
+	}
+	if cmd.Operation == "record_economics" {
+		if denied := s.economicsAccess(); denied != nil {
 			return crm.CommandResult{}, denied.Error
 		}
 	}
@@ -567,7 +577,7 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) bool {
 	var args map[string]any
 	_ = json.Unmarshal(raw, &args)
 	record, detail := "", ""
-	for _, k := range []string{"id", "entity_id", "opportunity_id", "source_id", "action_id"} {
+	for _, k := range []string{"id", "entity_id", "opportunity_id", "source_id", "action_id", "snapshot_id"} {
 		if v, ok := args[k].(string); ok && v != "" {
 			record = v
 			break
@@ -1393,6 +1403,18 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		kind := firstNonEmpty(a.Kind, "summary")
 		filter := func(id string) bool { return allow == nil || allow(id) }
 		switch kind {
+		case "unit_economics":
+			if denied := s.economicsAccess(); denied != nil {
+				return *denied
+			}
+			if a.SnapshotID == "" {
+				return invalid(errors.New("snapshot_id required"))
+			}
+			v, e := s.Store.EconomicsSnapshot(a.SnapshotID)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
 		case "commercial":
 			if denied := s.authorizeAll("analytics:read", "opportunities:read", "brain:read"); denied != nil {
 				return *denied
@@ -1524,7 +1546,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = map[string]any{"entries": v, "retention_days": s.Brain.Access.AuditDays(), "note": "Who read which record and every refusal; no content or queries are stored."}
 		default:
-			return invalid(errors.New("kind must be summary, analytics, fulfillment, scoreboard, pipeline_history, commercial or access_audit"))
+			return invalid(errors.New("kind must be summary, analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics or access_audit"))
 		}
 
 	case "crm_events":
@@ -1847,6 +1869,11 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				}
 			}
 			return cmd("record_touches", crm.Command{Touches: &crm.TouchesInput{Touches: a.Touches}})
+		case "economics_snapshot":
+			if a.Economics == nil {
+				return invalid(errors.New("economics payload required"))
+			}
+			return cmd("record_economics", crm.Command{Economics: a.Economics})
 		case "spend":
 			return cmd("record_spend", crm.Command{Spend: &crm.SpendInput{Rows: a.Spend}})
 		case "segment":
@@ -1940,7 +1967,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		default:
-			return invalid(errors.New("op must be engagement, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due or advance"))
+			return invalid(errors.New("op must be engagement, economics_snapshot, capture, touches, spend, attribution, path, segment, segments, segment_run, journey, journeys, enroll, due or advance"))
 		}
 
 	case "crm_learning":

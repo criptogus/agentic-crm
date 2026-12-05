@@ -11,6 +11,8 @@
 
 ## Unreleased
 
+- Add immutable unit-economics snapshots: declared complete allocated acquisition costs and customer census, finite-horizon contribution LTV scenarios, policy-checked replay/read and explicit corrections (schema 15).
+
 - Add scoped commercial analytics for customer revenue, repeat customers,
   opportunity/stage conversion, recorded ad costs and explainable review suggestions.
 - Distinguish partial-cost acquisition ratios and observed customer value from

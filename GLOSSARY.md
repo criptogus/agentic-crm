@@ -54,3 +54,11 @@ retention and time-horizon assumptions, with uncertainty.
 **Opportunity cohort conversion**:
 The share of a defined group of opportunities that has reached a stated outcome
 by an observation cutoff; unresolved opportunities remain visible in the denominator.
+
+- **Declared complete CAC snapshot**: immutable, one-currency period-close calculation
+  from acquisition-allocated sales/marketing costs and an explicit first-ever customer
+  census. External completeness is attested by the caller, not independently audited.
+- **Contribution LTV scenario**: finite-horizon discounted contribution using explicit
+  revenue, margin and constant retention assumptions; not a calibrated prediction.
+- **Acquisition allocation**: the declared share of an expense used to acquire new
+  customers, excluding retention/expansion spending from this period CAC numerator.

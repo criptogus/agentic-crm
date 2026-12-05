@@ -96,8 +96,8 @@ must keep observations separate from hypotheses and suggested experiments.
 
 ## Next analytics increments
 
-1. A versioned acquisition-cost ledger covering sales and marketing costs, with
-   validated customer/cohort allocation and reconciliation to source totals.
+1. Automatically reconcile the implemented immutable acquisition-cost snapshots
+   against authoritative expense totals and first-ever customer census records.
 2. Immutable commercial/fulfillment facts, refunds and margin inputs; distinguish
    observed net customer contribution from any predictive LTV model.
 3. Ad impressions/clicks and explicit provider freshness/coverage, with campaign
@@ -116,3 +116,5 @@ day cost windows, stage re-entry deduplication, future-event exclusion and overf
 Fixtures are synthetic. These checks do not deploy or validate the user's live CRM.
 
 Acquisition counts are assigned only to currencies of the customer’s earliest recorded win, not later purchases in other currencies. Historical currency changes cannot be reconstructed from the current opportunity projection.
+
+For reconciled full period CAC and assumption-based contribution LTV, use [unit economics snapshots](UNIT-ECONOMICS.md). These have explicit closed periods and census definitions and are not substituted into the rolling commercial brief.

@@ -124,12 +124,13 @@ func TestScopeMatrixNoScopesNoData(t *testing.T) {
 	base := phase0Fixture(t)
 	nobody := asAgent(base, map[string]string{}, nil)
 	ops := map[string][]string{
-		"crm_revenue": {"catalog", "product_history"},
-		"crm_sources": {"list", "record"}, "crm_commitments": {"list", "save", "resolve"},
+		"crm_revenue":   {"catalog", "product_history"},
+		"crm_marketing": {"economics_snapshot"},
+		"crm_sources":   {"list", "record"}, "crm_commitments": {"list", "save", "resolve"},
 		"crm_actions": {"list", "plan", "approve", "dispatch", "outcome", "cancel", "claim", "activate", "retry"},
 		"crm_tasks":   {"list", "save"}, "crm_signals": {"list", "ack", "run_cycle"},
 		"crm_insights": {"list", "reserve", "save"}, "crm_backups": {"status", "run", "record_upload"},
-		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "commercial", "access_audit"},
+		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "commercial", "unit_economics", "access_audit"},
 		"crm_contacts": {"rules", "check_list", "optout", "takeover"},
 		"crm_learning": {"messages", "record_response", "experiment", "assign", "experiments", "decide", "icp", "fit", "win_score", "offers", "record_nps", "nps", "nps_due", "review", "benchmark", "coach", "weekly", "relationship"},
 	}

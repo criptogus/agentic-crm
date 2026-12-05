@@ -72,8 +72,13 @@ Related: [MCP registration plan](MCP-REGISTRATION-PLAN.md),
 
 ## Commercial analytics increment
 
-Implemented on the development branch: [commercial analytics](COMMERCIAL-ANALYTICS.md)
+Merged in PR #25: [commercial analytics](COMMERCIAL-ANALYTICS.md)
 for visible customer economics, explicit cohort conversion, stage diagnostics and
-optional workspace ad spend. Full acquisition costs, margin/retention inputs,
+optional workspace ad spend. Declared acquisition cost snapshots and margin/retention
+scenarios are implemented below. Automated census reconciliation,
 provider-level ad performance and calibrated lifetime forecasts remain separate
 next increments. No module is enabled on an installed workspace by these changes.
+
+## CAC and LTV increment
+
+Implemented: itemized acquisition allocations across all expense categories, explicit completeness/census reconciliation references, immutable corrections, full period CAC, finite-horizon LTV assumptions and LTV/CAC through CLI/MCP/HTTP. Next: reconcile census automatically with authoritative commercial events; record payments/refunds and actual margin; estimate cohort retention and uncertainty. See [UNIT-ECONOMICS.md](UNIT-ECONOMICS.md).
