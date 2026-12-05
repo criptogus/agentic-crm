@@ -75,8 +75,13 @@ with tempfile.TemporaryDirectory(prefix='crm-usage-') as tmp:
             req(1,'initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'usage-fixture','version':'1'}})
             result=req(2,'tools/call',{'name':'crm_status','arguments':{'section':'usage'}})
             assert not result.get('isError'),result
-            req(3,'tools/call',{'name':'crm_search','arguments':{'query':'synthetic'}})
-            assert usage()['calls']>=prior+2
+            def successful_searches():
+                return sum(row['calls'] for row in usage()['rows']
+                           if row['tool']=='crm_search' and row['outcome']=='ok')
+            before_search=successful_searches()
+            result=req(3,'tools/call',{'name':'crm_search','arguments':{'query':'synthetic'}})
+            assert not result.get('isError') and result['structuredContent']['ok'],result
+            assert successful_searches()==before_search+1
         finally:
             sel.close();proc.terminate();proc.wait(timeout=5)
         checks.append('authenticated HTTP and actual remote stdio MCP report and record usage')
@@ -90,7 +95,24 @@ with tempfile.TemporaryDirectory(prefix='crm-usage-') as tmp:
     saved=json.loads(export.read_text());assert saved['calls']>0 and secret not in export.read_text()
     assert export.stat().st_mode & 0o777 == 0o600
     assert subprocess.run(command,capture_output=True,timeout=30).returncode==1
-    checks.append('one-command private sanitized export and overwrite rejection')
+    # Exercise malformed binary responses through the real exporter subprocess.
+    fake=pathlib.Path(tmp)/'fake-crm'
+    malformed=[None,[],{'ok':True,'data':dict(saved,calls=-1)},
+               {'ok':True,'data':dict(saved,calls=saved['calls']+1)},
+               {'ok':True,'data':dict(saved,failed_calls=True)}]
+    for index,response in enumerate(malformed):
+        fake.write_text('#!'+sys.executable+'\nprint('+repr(json.dumps(response))+')\n');fake.chmod(0o700)
+        bad_output=pathlib.Path(tmp)/('bad-'+str(index)+'.json')
+        bad=command.copy();bad[bad.index('--binary')+1]=str(fake);bad[-1]=str(bad_output)
+        p=subprocess.run(bad,text=True,capture_output=True,timeout=30)
+        assert p.returncode==1 and not bad_output.exists() and 'Traceback' not in p.stderr,(p.stdout,p.stderr)
+    empty=dict(saved,rows=[],calls=0,failed_calls=0)
+    for index,report in enumerate([empty,dict(saved,truncated=True)]):
+        fake.write_text('#!'+sys.executable+'\nprint('+repr(json.dumps({'ok':True,'data':report}))+')\n')
+        partial=command.copy();partial[partial.index('--binary')+1]=str(fake);partial[-1]=str(pathlib.Path(tmp)/('partial-'+str(index)+'.json'))
+        p=subprocess.run(partial,text=True,capture_output=True,timeout=30)
+        assert p.returncode==2,(p.stdout,p.stderr)
+    checks.append('one-command private sanitized export and overwrite rejection, malformed evidence and partial exit codes')
     # Old buckets are removed and never attributed to current adoption.
     with sqlite3.connect(ws/'crm.db') as db:
         db.execute("INSERT INTO tool_usage VALUES(0,'seller','crm_search','default','ok',999,1,1,'1970-01-01T00:00:00Z')")

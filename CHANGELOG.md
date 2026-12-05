@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — usage observability
+## v0.20.0 — usage observability
 
 - Add private hourly usage aggregates for actual tool calls and direct worker cycles,
   including final response failures and mean/max server processing latency.

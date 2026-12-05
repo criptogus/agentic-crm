@@ -87,8 +87,8 @@ func (s Service) usage(in StatusInput) Result {
 	if err != nil {
 		return usageUnavailable()
 	}
-	var started string
-	if err = s.Store.DB.QueryRow("SELECT started_at FROM usage_metadata WHERE id=1").Scan(&started); err != nil {
+	started, err := s.Store.UsageStartedAt()
+	if err != nil {
 		return usageUnavailable()
 	}
 	aliases := map[string]string{}

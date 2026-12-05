@@ -1,4 +1,4 @@
-# Status — alpha 0.19
+# Status — alpha 0.20
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -63,7 +63,7 @@ Figures depend on hardware and fixture contents. Rerun on the deployment host.
 - Win scores are heuristic estimates, not calibrated forecasts.
 - A merge repoints this CRM's references; it does not edit brain notes.
 
-## Development after v0.19.0
+## Usage observability — v0.20.0
 
 `crm_status section=usage` adds caller-scoped usage, audit-scoped workspace aliases,
 allowlisted outcome/operation counts, mean/max processing latency, worker cycles

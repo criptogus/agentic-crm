@@ -79,3 +79,10 @@ func (s *Store) Usage(actor string, all bool, since, until time.Time) ([]UsageRo
 	}
 	return out, truncated, nil
 }
+
+// UsageStartedAt is initialization evidence, not a guarantee of continuous coverage.
+func (s *Store) UsageStartedAt() (string, error) {
+	var started string
+	err := s.DB.QueryRow("SELECT started_at FROM usage_metadata WHERE id=1").Scan(&started)
+	return started, err
+}

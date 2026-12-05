@@ -1,7 +1,8 @@
 # Usage and adoption evidence
 
-Available on the development branch after v0.19.0; requires the new binary.
+Available in v0.20.0; requires the new binary.
 There is no telemetry upload, connector or model in this feature.
+For an existing GrokBot installation, use the [upgrade and acceptance prompt](../prompts/GROKBOT-OBSERVABILITY-UPGRADE.md).
 
 Call `crm_status` with `{"section":"usage","usage_hours":24}`. It requires
 `health:read` and returns only the authenticated caller's usage. Add

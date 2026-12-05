@@ -15,7 +15,7 @@ small so agents spend context on the work.
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-17%20core%20tools-111111)
-![Status](https://img.shields.io/badge/status-alpha%200.19-orange)
+![Status](https://img.shields.io/badge/status-alpha%200.20-orange)
 [![Read budget](https://img.shields.io/badge/default%20read%20budget-16%20KiB-00796B)](docs/COMMUNICATION.md)
 
 [Product page](PRODUCT.md) · [Latest release](https://github.com/criptogus/agentic-crm/releases/latest) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Compare](#how-it-compares) · [Features](#what-your-agents-get) · [Token efficiency](#agent-communication-cost) · [Guides](#guides) · [Product overview (PDF)](https://zeroagency.ai/files/agentic-crm-overview.pdf) · [Project page](https://zeroagency.ai/products/agentic-crm)
@@ -245,7 +245,7 @@ tied to one industry.
 | People, teams, visibility | [PEOPLE-AND-TEAMS](docs/PEOPLE-AND-TEAMS.md) |
 | Duplicates, merges, headquarters and branches | [ACCOUNTS](docs/ACCOUNTS.md) |
 | Privacy, LGPD, isolated mode | [PRIVACY-AND-ISOLATION](docs/PRIVACY-AND-ISOLATION.md) |
-| Usage metrics and adoption evidence (development) | [USAGE-OBSERVABILITY](docs/USAGE-OBSERVABILITY.md) |
+| Usage metrics and adoption evidence | [USAGE-OBSERVABILITY](docs/USAGE-OBSERVABILITY.md) |
 | Import, shadow mode, coexistence | [ADOPTION](docs/ADOPTION.md) |
 | Outbound rules and learning | [OUTBOUND-AND-LEARNING](docs/OUTBOUND-AND-LEARNING.md) |
 | Forecast, quotes, attribution, journeys | [REVENUE-AND-MARKETING](docs/REVENUE-AND-MARKETING.md) |
