@@ -15,48 +15,49 @@ var ErrOwnership = errors.New("opportunity is owned by another agent")
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
-	Economics     *EconomicsInput         `json:"economics,omitempty"`
-	Key           string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
-	Operation     string                  `json:"operation"`
-	Entity        *SaveEntityInput        `json:"entity,omitempty"`
-	Opportunity   *Deal                   `json:"opportunity,omitempty"`
-	Task          *Task                   `json:"task,omitempty"`
-	Reserve       *ReserveInput           `json:"reserve,omitempty"`
-	Insight       *InsightInput           `json:"insight,omitempty"`
-	Monitor       *MonitorInput           `json:"monitor,omitempty"`
-	Ack           *AckInput               `json:"ack,omitempty"`
-	Source        *SourceInput            `json:"source,omitempty"`
-	Commitments   *CommitmentsInput       `json:"commitments,omitempty"`
-	Resolve       *ResolveCommitmentInput `json:"resolve,omitempty"`
-	Action        *ActionInput            `json:"action,omitempty"`
-	Claim         *ClaimInput             `json:"claim,omitempty"`
-	Activate      *LeaseInput             `json:"activate,omitempty"`
-	Retry         *RetryInput             `json:"retry,omitempty"`
-	Cancel        *CancelInput            `json:"cancel,omitempty"`
-	Grant         *GrantInput             `json:"grant,omitempty"`
-	Dispatch      *DispatchInput          `json:"dispatch,omitempty"`
-	Outcome       *OutcomeInput           `json:"outcome,omitempty"`
-	Upload        *UploadInput            `json:"upload,omitempty"`
-	OptOut        *OptOutInput            `json:"optout,omitempty"`
-	Merge         *MergeInput             `json:"merge,omitempty"`
-	Takeover      *TakeoverInput          `json:"takeover,omitempty"`
-	Response      *ResponseInput          `json:"response,omitempty"`
-	Experiment    *ExperimentInput        `json:"experiment,omitempty"`
-	Assign        *AssignInput            `json:"assign,omitempty"`
-	Decide        *DecideInput            `json:"decide,omitempty"`
-	Review        *ReviewInput            `json:"review,omitempty"`
-	NPS           *NPSInput               `json:"nps,omitempty"`
-	Capture       *CaptureInput           `json:"capture,omitempty"`
-	Touches       *TouchesInput           `json:"touches,omitempty"`
-	Spend         *SpendInput             `json:"spend,omitempty"`
-	Segment       *SavedSegment           `json:"segment,omitempty"`
-	Journey       *Journey                `json:"journey,omitempty"`
-	Enroll        *EnrollInput            `json:"enroll,omitempty"`
-	Advance       *AdvanceInput           `json:"advance,omitempty"`
-	Quote         *QuoteInput             `json:"quote,omitempty"`
-	QuoteDecision *QuoteApprovalInput     `json:"quote_decision,omitempty"`
-	QuoteUpdate   *QuoteUpdateInput       `json:"quote_update,omitempty"`
-	Snapshot      *SnapshotInput          `json:"snapshot,omitempty"`
+	EconomicsEvidence *EconomicsEvidenceInput `json:"economics_evidence,omitempty"`
+	Economics         *EconomicsInput         `json:"economics,omitempty"`
+	Key               string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
+	Operation         string                  `json:"operation"`
+	Entity            *SaveEntityInput        `json:"entity,omitempty"`
+	Opportunity       *Deal                   `json:"opportunity,omitempty"`
+	Task              *Task                   `json:"task,omitempty"`
+	Reserve           *ReserveInput           `json:"reserve,omitempty"`
+	Insight           *InsightInput           `json:"insight,omitempty"`
+	Monitor           *MonitorInput           `json:"monitor,omitempty"`
+	Ack               *AckInput               `json:"ack,omitempty"`
+	Source            *SourceInput            `json:"source,omitempty"`
+	Commitments       *CommitmentsInput       `json:"commitments,omitempty"`
+	Resolve           *ResolveCommitmentInput `json:"resolve,omitempty"`
+	Action            *ActionInput            `json:"action,omitempty"`
+	Claim             *ClaimInput             `json:"claim,omitempty"`
+	Activate          *LeaseInput             `json:"activate,omitempty"`
+	Retry             *RetryInput             `json:"retry,omitempty"`
+	Cancel            *CancelInput            `json:"cancel,omitempty"`
+	Grant             *GrantInput             `json:"grant,omitempty"`
+	Dispatch          *DispatchInput          `json:"dispatch,omitempty"`
+	Outcome           *OutcomeInput           `json:"outcome,omitempty"`
+	Upload            *UploadInput            `json:"upload,omitempty"`
+	OptOut            *OptOutInput            `json:"optout,omitempty"`
+	Merge             *MergeInput             `json:"merge,omitempty"`
+	Takeover          *TakeoverInput          `json:"takeover,omitempty"`
+	Response          *ResponseInput          `json:"response,omitempty"`
+	Experiment        *ExperimentInput        `json:"experiment,omitempty"`
+	Assign            *AssignInput            `json:"assign,omitempty"`
+	Decide            *DecideInput            `json:"decide,omitempty"`
+	Review            *ReviewInput            `json:"review,omitempty"`
+	NPS               *NPSInput               `json:"nps,omitempty"`
+	Capture           *CaptureInput           `json:"capture,omitempty"`
+	Touches           *TouchesInput           `json:"touches,omitempty"`
+	Spend             *SpendInput             `json:"spend,omitempty"`
+	Segment           *SavedSegment           `json:"segment,omitempty"`
+	Journey           *Journey                `json:"journey,omitempty"`
+	Enroll            *EnrollInput            `json:"enroll,omitempty"`
+	Advance           *AdvanceInput           `json:"advance,omitempty"`
+	Quote             *QuoteInput             `json:"quote,omitempty"`
+	QuoteDecision     *QuoteApprovalInput     `json:"quote_decision,omitempty"`
+	QuoteUpdate       *QuoteUpdateInput       `json:"quote_update,omitempty"`
+	Snapshot          *SnapshotInput          `json:"snapshot,omitempty"`
 }
 
 type CommandResult struct {
@@ -104,7 +105,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	count := 0
 	for _, present := range []bool{
-		in.Economics != nil, in.Entity != nil, in.Opportunity != nil, in.Task != nil,
+		in.EconomicsEvidence != nil, in.Economics != nil, in.Entity != nil, in.Opportunity != nil, in.Task != nil,
 		in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil,
 		in.Source != nil, in.Commitments != nil, in.Resolve != nil,
 		in.Action != nil, in.Claim != nil, in.Activate != nil, in.Retry != nil, in.Cancel != nil,
@@ -118,46 +119,47 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		}
 	}
 	valid := map[string]bool{
-		"save_entity":          in.Entity != nil,
-		"save_opportunity":     in.Opportunity != nil,
-		"save_task":            in.Task != nil,
-		"reserve_reasoning":    in.Reserve != nil,
-		"save_insight":         in.Insight != nil,
-		"monitor":              in.Monitor != nil,
-		"ack_signal":           in.Ack != nil,
-		"record_source":        in.Source != nil,
-		"save_commitments":     in.Commitments != nil,
-		"resolve_commitment":   in.Resolve != nil,
-		"plan_action":          in.Action != nil,
-		"claim_action":         in.Claim != nil,
-		"activate_action":      in.Activate != nil,
-		"retry_action":         in.Retry != nil,
-		"cancel_action":        in.Cancel != nil,
-		"grant_approval":       in.Grant != nil,
-		"begin_dispatch":       in.Dispatch != nil,
-		"record_outcome":       in.Outcome != nil,
-		"record_backup_upload": in.Upload != nil,
-		"record_optout":        in.OptOut != nil,
-		"takeover":             in.Takeover != nil,
-		"record_response":      in.Response != nil,
-		"create_experiment":    in.Experiment != nil,
-		"assign_variant":       in.Assign != nil,
-		"decide_experiment":    in.Decide != nil,
-		"save_review":          in.Review != nil,
-		"record_nps":           in.NPS != nil,
-		"capture_lead":         in.Capture != nil,
-		"record_touches":       in.Touches != nil,
-		"record_spend":         in.Spend != nil,
-		"record_economics":     in.Economics != nil,
-		"save_segment":         in.Segment != nil,
-		"save_journey":         in.Journey != nil,
-		"enroll_journey":       in.Enroll != nil,
-		"advance_journey":      in.Advance != nil,
-		"save_quote":           in.Quote != nil,
-		"decide_quote":         in.QuoteDecision != nil,
-		"update_quote":         in.QuoteUpdate != nil,
-		"snapshot_forecast":    in.Snapshot != nil,
-		"merge_entities":       in.Merge != nil,
+		"save_entity":               in.Entity != nil,
+		"save_opportunity":          in.Opportunity != nil,
+		"save_task":                 in.Task != nil,
+		"reserve_reasoning":         in.Reserve != nil,
+		"save_insight":              in.Insight != nil,
+		"monitor":                   in.Monitor != nil,
+		"ack_signal":                in.Ack != nil,
+		"record_source":             in.Source != nil,
+		"save_commitments":          in.Commitments != nil,
+		"resolve_commitment":        in.Resolve != nil,
+		"plan_action":               in.Action != nil,
+		"claim_action":              in.Claim != nil,
+		"activate_action":           in.Activate != nil,
+		"retry_action":              in.Retry != nil,
+		"cancel_action":             in.Cancel != nil,
+		"grant_approval":            in.Grant != nil,
+		"begin_dispatch":            in.Dispatch != nil,
+		"record_outcome":            in.Outcome != nil,
+		"record_backup_upload":      in.Upload != nil,
+		"record_optout":             in.OptOut != nil,
+		"takeover":                  in.Takeover != nil,
+		"record_response":           in.Response != nil,
+		"create_experiment":         in.Experiment != nil,
+		"assign_variant":            in.Assign != nil,
+		"decide_experiment":         in.Decide != nil,
+		"save_review":               in.Review != nil,
+		"record_nps":                in.NPS != nil,
+		"capture_lead":              in.Capture != nil,
+		"record_touches":            in.Touches != nil,
+		"record_spend":              in.Spend != nil,
+		"record_economics":          in.Economics != nil,
+		"record_economics_evidence": in.EconomicsEvidence != nil,
+		"save_segment":              in.Segment != nil,
+		"save_journey":              in.Journey != nil,
+		"enroll_journey":            in.Enroll != nil,
+		"advance_journey":           in.Advance != nil,
+		"save_quote":                in.Quote != nil,
+		"decide_quote":              in.QuoteDecision != nil,
+		"update_quote":              in.QuoteUpdate != nil,
+		"snapshot_forecast":         in.Snapshot != nil,
+		"merge_entities":            in.Merge != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
@@ -389,6 +391,10 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_touches":
 		value, e = recordTouches(tx, c, *in.Touches, time.Now().UTC())
 		id = "touches"
+	case "record_economics_evidence":
+		var out EvidenceReceipt
+		out, e = recordEconomicsEvidence(tx, actor, *in.EconomicsEvidence, time.Now().UTC())
+		value, id = out, out.ID
 	case "record_economics":
 		var out EconomicsSnapshot
 		out, e = recordEconomics(tx, actor, *in.Economics, time.Now().UTC())

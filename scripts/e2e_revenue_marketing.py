@@ -79,6 +79,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     assert manager_report['economics'][0]['cac']['value'] is None and manager_report['economics'][0]['ltv']['value'] is None
 
     economics_ids=[]
+    evidence_ids=[]
     economics_input={
         'period_start':'2026-01-01','period_end':'2026-02-01','currency':'USD',
         'coverage_complete':True,'acquired_customers':2,'census_ref':'synthetic-census',
@@ -118,10 +119,57 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         assert update['cac']['value']==500 and update['id']!=saved['id'],update
         assert ok(call('crm_reports',{'kind':'unit_economics','snapshot_id':saved['id']}))['cac']['value']==1000
         checks.append(label+': complete declared CAC, finite LTV, immutable corrections, retry and access controls')
+        close={'period_start':payload['period_start'],'period_end':payload['period_end'],'currency':'USD',
+               'complete':True,'first_ever_only':True,'costs':payload['costs'],
+               'category_totals_minor':{'advertising':1000,'payroll':2000,'commissions':0,'agencies':0,'tools':0,'events':0,'other':0},
+               'census_total':2,'census':[{'day':(datetime.date(2026,1,1)+datetime.timedelta(days=i)).isoformat(),'customers':2 if i==0 else 0} for i in range(31)]}
+        imported={'source_ref':'synthetic-accounting-'+label,'revision':'1','cac':close}
+        args={'op':'economics_evidence','key':'evidence-'+label,'evidence':imported}
+        evidence=ok(call('crm_marketing',args))['value']
+        evidence_ids.append(evidence['id'])
+        assert ok(call('crm_marketing',args))['replayed']
+        reconciled=ok(call('crm_reports',{'kind':'cac_reconciliation','evidence_id':evidence['id'],'snapshot_id':saved['id']}))
+        assert reconciled['status']=='import_reconciled' and reconciled['imported_cac']['value']==1000 and reconciled['differences']==[],reconciled
+        differences=ok(call('crm_reports',{'kind':'cac_reconciliation','evidence_id':evidence['id'],'snapshot_id':update['id']}))
+        assert differences['status']=='mismatch' and differences['differences']==['acquired_customers_mismatch'],differences
+        bad=json.loads(json.dumps(imported));bad['revision']='bad';bad['cac']['category_totals_minor']['payroll']=1
+        denied(call('crm_marketing',{'op':'economics_evidence','key':'bad-control-'+label,'evidence':bad}),'invalid_input')
+        null_control=json.loads(json.dumps(imported));null_control['revision']='null';null_control['cac']['category_totals_minor']['other']=None
+        denied(call('crm_marketing',{'op':'economics_evidence','key':'null-control-'+label,'evidence':null_control}),'invalid_input')
+        changed=json.loads(json.dumps(imported));changed['cac']['census_total']=3;changed['cac']['census'][0]['customers']=3
+        denied(call('crm_marketing',{'op':'economics_evidence','key':'changed-source-'+label,'evidence':changed}),'idempotency_conflict')
+        today=datetime.datetime.now(datetime.timezone.utc).date()
+        date=lambda days:(today+datetime.timedelta(days=days)).isoformat()
+        history={'currency':'USD','population_ref':'synthetic-generic-population','horizon_days':30,'observed_through':date(0),
+                 'train_before':date(-120),'calibrate_before':date(-60),'complete':True,'disjoint_customers':True,
+                 'feature_known_at_acquisition':True,'customer_total':70,'cells':[]}
+        for fold,day in enumerate((-180,-100,-50)):
+            for i in range(10):
+                x=(i+1)*100
+                noise=(20//fold)*(-1 if i%2==0 else 1) if fold else 0
+                history['cells'].append({'acquired_on':date(day),'initial_value_minor':x,'contribution_minor':2*x+500+noise,'customers':2 if fold else 3})
+        import_history={'source_ref':'synthetic-outcomes-'+label,'revision':'1','ltv':history}
+        dataset=ok(call('crm_marketing',{'op':'economics_evidence','key':'history-'+label,'evidence':import_history}))['value']
+        evidence_ids.append(dataset['id'])
+        forecast=ok(call('crm_reports',{'kind':'ltv_forecast','evidence_id':dataset['id'],'initial_value_minor':550}))
+        assert forecast['status']=='calibrated_holdout' and forecast['value_minor']==1600 and forecast['lower_minor']==1580 and forecast['upper_minor']==1620,forecast
+        assert forecast['test_coverage']==1 and forecast['test_mae_minor']==10 and forecast['train_customers']==30 and forecast['test_customers']==20,forecast
+        outside=ok(call('crm_reports',{'kind':'ltv_forecast','evidence_id':dataset['id'],'initial_value_minor':1001}))
+        assert outside['status']=='outside_feature_support' and outside['value_minor'] is None,outside
+        drift=json.loads(json.dumps(import_history));drift['revision']='drift'
+        for cell in drift['ltv']['cells'][20:]: cell['contribution_minor']+=100000
+        changed=ok(call('crm_marketing',{'op':'economics_evidence','key':'drift-'+label,'evidence':drift}))['value']
+        failed=ok(call('crm_reports',{'kind':'ltv_forecast','evidence_id':changed['id'],'initial_value_minor':550}))
+        assert failed['status']=='calibration_failed' and failed['value_minor'] is None,failed
+        denied(cli('north','crm_reports',{'kind':'ltv_forecast','evidence_id':dataset['id'],'initial_value_minor':550}),'forbidden')
+        checks.append(label+': automatic CAC reconciliation, immutable source revisions, temporal LTV calibration and drift abstention')
+
 
     economics_journey('CLI',lambda tool,args:cli('manager',tool,args))
 
     def journey(label, call):
+        denied(call("crm_reports",{"kind":"cac_reconciliation","evidence_id":evidence_ids[0]}),"forbidden")
+        denied(call("crm_reports",{"kind":"ltv_forecast","evidence_id":evidence_ids[1],"initial_value_minor":550}),"forbidden")
         denied(call("crm_reports",{"kind":"unit_economics","snapshot_id":economics_ids[0]}),"forbidden")
         denied(call("crm_marketing",{"op":"economics_snapshot","key":"denied-econ-"+label,"economics":economics_input}),"forbidden")
         def invoke(tool, args):
@@ -355,6 +403,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     disabled=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
     assert disabled['ads_status']=='module_disabled' and disabled['ads']==[],disabled
     denied(cli('manager','crm_reports',{'kind':'unit_economics','snapshot_id':economics_ids[0]}),'module_disabled')
+    denied(cli('manager','crm_reports',{'kind':'cac_reconciliation','evidence_id':evidence_ids[0]}),'module_disabled')
     config['modules']['marketing']=True
     config_path.write_text(json.dumps(config))
     manager=next(p for p in policy['principals'] if p['id']=='manager')
@@ -363,11 +412,12 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     denied(cli('manager','crm_reports',{'kind':'commercial','customer':cohort[0]}),'not_found')
     denied(cli('manager','crm_reports',{'kind':'unit_economics','snapshot_id':economics_ids[0]}),'forbidden')
     denied(cli('manager','crm_marketing',{'op':'economics_snapshot','key':'economics-CLI','economics':dict(economics_input,census_ref='synthetic-census-CLI')}),'forbidden')
+    denied(cli('manager','crm_reports',{'kind':'ltv_forecast','evidence_id':evidence_ids[1],'initial_value_minor':550}),'forbidden')
     projected=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
     assert projected['ads_status']=='unavailable_partial_visibility' and projected['ads']==[],projected
     assert sum(e['customers'] for e in projected['economics'])==4,projected
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 23, checks
+assert len(checks) == 26, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

@@ -57,3 +57,21 @@ The CRM has no connectors. You read the outside world with your own tools and re
    Use existing authority gates for any proposed budget or outreach change.
 6. Validate implementation changes with `python3 scripts/verify.py`; its revenue
    and marketing E2E covers snapshots through CLI, MCP and HTTP using synthetic data.
+
+## Reconcile closes and evaluate LTV
+
+1. Read [the evidence contract](../../docs/RECONCILIATION-AND-LTV-FORECAST.md).
+   Export complete aggregates and independent control headers with your authorized
+   provider tools. Never derive missing controls from a partial download, include
+   customer identities, or reuse a source revision for changed content.
+2. Import `crm_marketing op=economics_evidence`. Query
+   `crm_reports kind=cac_reconciliation evidence_id=... snapshot_id=...` to obtain
+   source-derived CAC and any discrepancies. Preserve the original snapshot.
+3. For predictions, export disjoint aggregate cells with acquisition-time features,
+   mature net contributions and explicit censored counts. Fix temporal boundaries
+   before evaluating. Query `kind=ltv_forecast` with evidence ID and initial value.
+4. Report the status, horizon, population, held-out error/coverage and interval.
+   Never replace abstention with an invented prediction or silently tune against
+   the test fold. Reconcile source problems and acquire new outcomes instead.
+5. Run `python3 scripts/verify.py` after changes; synthetic transport acceptance
+   proves execution and gates, not live customer forecast quality.

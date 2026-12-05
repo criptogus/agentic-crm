@@ -223,6 +223,14 @@ func auditRecordIDs(value any, ids map[string]bool) {
 		add(v.Entity.ID)
 	case crm.Entity:
 		add(v.ID)
+	case crm.CACReconciliation:
+		add(v.EvidenceID)
+		add(v.SnapshotID)
+	case crm.LTVForecast:
+		add(v.EvidenceID)
+		add(v.ModelID)
+	case crm.EvidenceReceipt:
+		add(v.ID)
 	case crm.EconomicsSnapshot:
 		add(v.ID)
 	case crm.CommercialAnalytics:
