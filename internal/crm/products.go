@@ -14,13 +14,16 @@ import (
 )
 
 type Product struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Category  string `json:"category,omitempty"`
-	PriceMin  int64  `json:"price_minor,omitempty"`
-	Currency  string `json:"currency,omitempty"`
-	Recurring bool   `json:"recurring,omitempty" jsonschema:"Subscription-like products are offered again only through renewal"`
-	Interval  string `json:"interval,omitempty" jsonschema:"For recurring products: month (default) or year; the price is per interval"`
+	ID         string            `json:"id"`
+	Family     string            `json:"family,omitempty"`
+	Format     string            `json:"format,omitempty"`
+	Attributes map[string]string `json:"attributes,omitempty" jsonschema:"Industry-neutral catalog attributes; not customer data"`
+	Name       string            `json:"name"`
+	Category   string            `json:"category,omitempty"`
+	PriceMin   int64             `json:"price_minor,omitempty"`
+	Currency   string            `json:"currency,omitempty"`
+	Recurring  bool              `json:"recurring,omitempty" jsonschema:"Subscription-like products are offered again only through renewal"`
+	Interval   string            `json:"interval,omitempty" jsonschema:"For recurring products: month (default) or year; the price is per interval"`
 }
 
 func validateProducts(ps []Product) error {
@@ -37,6 +40,14 @@ func validateProducts(ps []Product) error {
 		}
 		if p.Currency != "" && (len(p.Currency) != 3 || strings.ToUpper(p.Currency) != p.Currency) {
 			return fmt.Errorf("product %s: currency must be 3 uppercase letters", p.ID)
+		}
+		if len(p.Family) > 100 || len(p.Format) > 100 || len(p.Attributes) > 30 {
+			return errors.New("catalog metadata exceeds limits")
+		}
+		for k, v := range p.Attributes {
+			if !idPattern.MatchString(k) || len(k) > 100 || strings.TrimSpace(v) == "" || len(v) > 500 {
+				return errors.New("invalid product attribute")
+			}
 		}
 		seen[p.ID] = true
 	}
@@ -119,15 +130,19 @@ type OfferRule struct {
 }
 
 type Offer struct {
-	Customer string   `json:"customer" jsonschema:"Entity ID, or opportunity:<id> when no entity is linked"`
-	Product  string   `json:"product"`
-	Name     string   `json:"name"`
-	Score    int      `json:"score" jsonschema:"0..100, confidence of the best rule"`
-	Ready    bool     `json:"ready" jsonschema:"Enough time passed since the related purchase (median gap)"`
-	Reasons  []string `json:"reasons"`
-	Owner    string   `json:"owner,omitempty"`
-	LastNPS  *int     `json:"last_nps,omitempty"`
-	Blocked  string   `json:"blocked,omitempty" jsonschema:"detractor or open_opportunity when the offer should not be made now"`
+	Customer            string   `json:"customer" jsonschema:"Entity ID, or opportunity:<id> when no entity is linked"`
+	Product             string   `json:"product"`
+	Name                string   `json:"name"`
+	Score               int      `json:"score" jsonschema:"0..100 heuristic ranking, including NPS adjustment; not purchase probability"`
+	ScoreBasis          string   `json:"score_basis"`
+	PurchaseProbability *float64 `json:"purchase_probability"`
+	SupportingCustomers int      `json:"supporting_customers"`
+	EligibleCustomers   int      `json:"eligible_customers"`
+	Ready               bool     `json:"ready" jsonschema:"Enough time passed since the related purchase (median gap)"`
+	Reasons             []string `json:"reasons"`
+	Owner               string   `json:"owner,omitempty"`
+	LastNPS             *int     `json:"last_nps,omitempty"`
+	Blocked             string   `json:"blocked,omitempty" jsonschema:"detractor or open_opportunity when the offer should not be made now"`
 }
 
 type OffersReport struct {
@@ -149,7 +164,17 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 	if minSupport <= 0 {
 		minSupport = 5
 	}
-	ps, e := s.purchases(allow)
+	visibleDeal := func(id string) bool {
+		if allow != nil && !allow(id) {
+			return false
+		}
+		if len(views) > 0 && views[0] != nil {
+			d, e := dealFrom(s.DB, id)
+			return e == nil && (d.EntityID == "" || views[0](d.EntityID))
+		}
+		return true
+	}
+	ps, e := s.purchases(visibleDeal)
 	if e != nil {
 		return r, e
 	}
@@ -223,7 +248,7 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 	openByCustomer := map[string]bool{}
 	deals, _ := s.Deals()
 	for _, d := range deals {
-		if categoryOf(d) == "open" {
+		if categoryOf(d) == "open" && visibleDeal(d.ID) {
 			openByCustomer[customerOf(d)] = true
 		}
 	}
@@ -247,7 +272,7 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 				if score <= o.Score {
 					continue
 				}
-				o = Offer{Customer: cust, Product: p.ID, Name: p.Name, Score: score, Owner: owners[cust], Ready: true}
+				o = Offer{Customer: cust, Product: p.ID, Name: p.Name, Score: score, Owner: owners[cust], Ready: true, ScoreBasis: "co_purchase_association_with_nps_adjustment", SupportingCustomers: rule.AlsoBought, EligibleCustomers: rule.Customers}
 				reason := fmt.Sprintf("%d of %d customers with %s also bought %s (lift %.1f)", rule.AlsoBought, rule.Customers, a, p.ID, rule.Lift)
 				if rule.MedianDays != nil {
 					since := int(now.Sub(ta).Hours() / 24)
