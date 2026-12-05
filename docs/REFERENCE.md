@@ -3229,7 +3229,9 @@ Discover capabilities, caller identity/scopes, provider readiness, pipeline/fiel
 | Argument | Type | Description |
 | --- | --- | --- |
 | `output` | null object | Optional read output controls |
-| `section` | string | Optional filter: session (default), all, capabilities, whoami, readiness, coverage, schema, rules, roles or directory |
+| `section` | string | Optional filter: session (default), all, capabilities, whoami, readiness, coverage, usage, schema, rules, roles or directory |
+| `usage_all` | boolean | Workspace usage requires audit:read; default is caller only |
+| `usage_hours` | integer | Usage window in hour buckets, 1..720, default 24 |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -3261,8 +3263,16 @@ Discover capabilities, caller identity/scopes, provider readiness, pipeline/fiel
       ]
     },
     "section": {
-      "description": "Optional filter: session (default), all, capabilities, whoami, readiness, coverage, schema, rules, roles or directory",
+      "description": "Optional filter: session (default), all, capabilities, whoami, readiness, coverage, usage, schema, rules, roles or directory",
       "type": "string"
+    },
+    "usage_all": {
+      "description": "Workspace usage requires audit:read; default is caller only",
+      "type": "boolean"
+    },
+    "usage_hours": {
+      "description": "Usage window in hour buckets, 1..720, default 24",
+      "type": "integer"
     }
   },
   "type": "object"

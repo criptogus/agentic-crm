@@ -245,6 +245,7 @@ tied to one industry.
 | People, teams, visibility | [PEOPLE-AND-TEAMS](docs/PEOPLE-AND-TEAMS.md) |
 | Duplicates, merges, headquarters and branches | [ACCOUNTS](docs/ACCOUNTS.md) |
 | Privacy, LGPD, isolated mode | [PRIVACY-AND-ISOLATION](docs/PRIVACY-AND-ISOLATION.md) |
+| Usage metrics and adoption evidence (development) | [USAGE-OBSERVABILITY](docs/USAGE-OBSERVABILITY.md) |
 | Import, shadow mode, coexistence | [ADOPTION](docs/ADOPTION.md) |
 | Outbound rules and learning | [OUTBOUND-AND-LEARNING](docs/OUTBOUND-AND-LEARNING.md) |
 | Forecast, quotes, attribution, journeys | [REVENUE-AND-MARKETING](docs/REVENUE-AND-MARKETING.md) |

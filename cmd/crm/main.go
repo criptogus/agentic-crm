@@ -242,7 +242,7 @@ func run() error {
 		svc := agent.Service{Store: s, Brain: c, Principal: principal}
 		httpClient := &http.Client{Timeout: 5 * time.Second}
 		for {
-			result := svc.Cycle(agent.CycleInput{MaxActions: *maxActions})
+			result := svc.WorkerCycle(agent.CycleInput{MaxActions: *maxActions})
 			if result.OK {
 				backup := svc.ScheduledBackup(time.Now().UTC())
 				if !backup.OK {

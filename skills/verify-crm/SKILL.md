@@ -72,3 +72,11 @@ Release work must run the full source verifier before tagging, then
 `python3 scripts/verify_release.py --version VERSION` against the published artifacts.
 This reuses the E2E batch with `--binary` and never invokes Go. Distinguish source
 checks, packaged Linux CI, native-host installation and untested target execution.
+
+Usage observability changes must run `scripts/e2e_usage.py` through the batch
+verifier. Check completed outcomes (including response-budget errors), caller-only
+isolation, audit-scoped workspace export, concurrent processes, worker execution,
+retention, unavailable storage and payload exclusion. Use `scripts/export_usage.py`
+for private operational evidence; exit 2 means empty/truncated, not full success.
+Never infer call counts from per-record audits or receipts, or usage from scheduled
+routines alone. Keep production reports and identifiers out of Git.

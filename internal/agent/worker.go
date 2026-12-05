@@ -23,6 +23,14 @@ type CycleReport struct {
 	At        string            `json:"at"`
 }
 
+// WorkerCycle records direct CLI worker executions separately from tool calls.
+func (s Service) WorkerCycle(in CycleInput) Result {
+	started := time.Now()
+	result := s.Cycle(in)
+	s.persistUsage("worker_cycle", "default", result, time.Since(started))
+	return result
+}
+
 func (s Service) Cycle(in CycleInput) Result {
 	scopes := []string{"automation:write"}
 	if s.Brain.ModuleOn("intelligence") || s.Brain.ModuleOn("outbound") {

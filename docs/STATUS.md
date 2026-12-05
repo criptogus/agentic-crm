@@ -62,3 +62,11 @@ Figures depend on hardware and fixture contents. Rerun on the deployment host.
 - Learning findings are associations within your own data and need minimum samples.
 - Win scores are heuristic estimates, not calibrated forecasts.
 - A merge repoints this CRM's references; it does not edit brain notes.
+
+## Development after v0.19.0
+
+`crm_status section=usage` adds caller-scoped usage, audit-scoped workspace aliases,
+allowlisted outcome/operation counts, mean/max processing latency, worker cycles
+and observed tool adoption. No payloads are recorded. Private collection is
+available through `scripts/export_usage.py`; see [usage observability](USAGE-OBSERVABILITY.md).
+This requires a new binary and does not backfill v0.19.0 activity.
