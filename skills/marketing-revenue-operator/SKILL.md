@@ -39,3 +39,21 @@ The CRM has no connectors. You read the outside world with your own tools and re
 - Never enroll people without recorded marketing consent, or anyone opted out.
 - Never store emails in campaign names, URLs or free text you send as touches.
 - Never invent attribution: record only what the analytics or ad tool returned.
+
+## Period close: CAC and LTV
+
+1. Use authorized accounting and sales sources to reconcile a closed UTC period,
+   one reporting currency and a deduplicated first-ever acquired customer census.
+2. Follow [unit economics](../../docs/UNIT-ECONOMICS.md): include all seven expense
+   categories, explicit zero rows, acquisition allocations and opaque evidence IDs.
+   Never attest complete coverage if a source is missing. Do not add the CRM ad
+   spend a second time. Keep personal data and source text out of ledger references.
+3. Record `crm_marketing op=economics_snapshot` with a stable key. Optionally include
+   documented LTV assumptions for the same population; never invent retention.
+4. Read `crm_reports kind=unit_economics snapshot_id=...`. Report statuses, period,
+   currency and model assumptions with the values. Declared complete is not audited;
+   scenario LTV is not a prediction. Null is unknown, not zero.
+5. Correct with `supersedes`, preserving period/currency. Never sum versions.
+   Use existing authority gates for any proposed budget or outreach change.
+6. Validate implementation changes with `python3 scripts/verify.py`; its revenue
+   and marketing E2E covers snapshots through CLI, MCP and HTTP using synthetic data.

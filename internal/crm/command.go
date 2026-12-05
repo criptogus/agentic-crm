@@ -15,6 +15,7 @@ var ErrOwnership = errors.New("opportunity is owned by another agent")
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
+	Economics     *EconomicsInput         `json:"economics,omitempty"`
 	Key           string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
 	Operation     string                  `json:"operation"`
 	Entity        *SaveEntityInput        `json:"entity,omitempty"`
@@ -103,7 +104,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	count := 0
 	for _, present := range []bool{
-		in.Entity != nil, in.Opportunity != nil, in.Task != nil,
+		in.Economics != nil, in.Entity != nil, in.Opportunity != nil, in.Task != nil,
 		in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil,
 		in.Source != nil, in.Commitments != nil, in.Resolve != nil,
 		in.Action != nil, in.Claim != nil, in.Activate != nil, in.Retry != nil, in.Cancel != nil,
@@ -147,6 +148,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		"capture_lead":         in.Capture != nil,
 		"record_touches":       in.Touches != nil,
 		"record_spend":         in.Spend != nil,
+		"record_economics":     in.Economics != nil,
 		"save_segment":         in.Segment != nil,
 		"save_journey":         in.Journey != nil,
 		"enroll_journey":       in.Enroll != nil,
@@ -387,6 +389,10 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_touches":
 		value, e = recordTouches(tx, c, *in.Touches, time.Now().UTC())
 		id = "touches"
+	case "record_economics":
+		var out EconomicsSnapshot
+		out, e = recordEconomics(tx, actor, *in.Economics, time.Now().UTC())
+		value, id = out, out.ID
 	case "record_spend":
 		value, e = recordSpend(tx, *in.Spend)
 		id = "ad_spend"
