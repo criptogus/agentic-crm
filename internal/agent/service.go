@@ -184,8 +184,9 @@ type ContactsInput struct {
 }
 
 type RevenueInput struct {
+	Customer string `json:"customer,omitempty" jsonschema:"product_history: required customer entity ID"`
 	ResponseOptions
-	Op            string                  `json:"op,omitempty" jsonschema:"forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes"`
+	Op            string                  `json:"op,omitempty" jsonschema:"forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history"`
 	Key           string                  `json:"key,omitempty"`
 	Months        int                     `json:"months,omitempty" jsonschema:"forecast/snapshot: current month plus the next ones (default 3, max 12)"`
 	Owner         string                  `json:"owner,omitempty" jsonschema:"forecast: one owner (me = yourself)"`
@@ -217,8 +218,9 @@ type MarketingInput struct {
 }
 
 type LearningInput struct {
+	EntityID string `json:"entity_id,omitempty" jsonschema:"relationship: required visible entity ID"`
 	ResponseOptions
-	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly"`
+	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly, relationship"`
 	NPS           *crm.NPSInput        `json:"nps,omitempty"`
 	GroupBy       string               `json:"group_by,omitempty" jsonschema:"nps: product, owner or month"`
 	Customer      string               `json:"customer,omitempty" jsonschema:"offers: entity ID (or opportunity:<id>) to get offers for one customer"`
@@ -1669,6 +1671,28 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			return e == nil && (allow == nil || allow(q.OpportunityID))
 		}
 		switch firstNonEmpty(a.Op, "forecast") {
+		case "catalog", "product_history":
+			if denied := s.authorize("revenue:read"); denied != nil {
+				return *denied
+			}
+			if a.Op == "catalog" {
+				data = map[string]any{"products": s.Brain.Products}
+				break
+			}
+			if a.Customer == "" {
+				return invalid(errors.New("customer required"))
+			}
+			if denied := s.authorize("brain:read"); denied != nil {
+				return *denied
+			}
+			if !s.entityVisible(a.Customer) {
+				return hidden
+			}
+			v, e := s.Store.ProductHistory(a.Customer, allow, sourceAllowed)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
 		case "forecast":
 			if denied := s.authorize("revenue:read"); denied != nil {
 				return *denied
@@ -1733,7 +1757,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = map[string]any{"quotes": v}
 		default:
-			return invalid(errors.New("op must be forecast, accuracy, snapshot, quote, decide_quote, quote_status or quotes"))
+			return invalid(errors.New("op must be forecast, accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog or product_history"))
 		}
 
 	case "crm_marketing":
@@ -1942,6 +1966,45 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			return *denied
 		}
 		switch op {
+		case "relationship":
+			if denied := s.authorizeAll("brain:read", "sources:read"); denied != nil {
+				return *denied
+			}
+			if a.EntityID == "" {
+				return invalid(errors.New("entity_id required"))
+			}
+			scan, e := crm.ScanBrain(s.Brain)
+			if e != nil {
+				return storage(e)
+			}
+			found := false
+			for _, entity := range scan.Entities {
+				if entity.ID == a.EntityID {
+					found = true
+					break
+				}
+			}
+			if !found || !s.entityVisible(a.EntityID) {
+				return failure("not_found", "entity not found", "Use crm_search to find a visible entity.")
+			}
+			if a.Days < 0 || a.Days > 730 {
+				return invalid(errors.New("days 1..730, or 0 for default 90"))
+			}
+			v, e := s.Store.RelationshipBrief(a.EntityID, a.Days, now(), func(src crm.Source) bool {
+				if !sourceAllowed(src.ID) {
+					return false
+				}
+				for _, id := range src.EntityIDs {
+					if !s.entityVisible(id) {
+						return false
+					}
+				}
+				return true
+			})
+			if e != nil {
+				return storage(e)
+			}
+			data = v
 		case "messages":
 			days := a.Days
 			if days == 0 {
@@ -2028,7 +2091,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		default:
-			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach or weekly"))
+			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly or relationship"))
 		}
 
 	case "crm_backups":

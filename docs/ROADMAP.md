@@ -1,6 +1,6 @@
 # Roadmap: trustworthy commercial operations by AI agents
 
-Updated 2026-12-04. This is the delivery roadmap; [STATUS](STATUS.md) describes
+Updated 2026-12-05. This is the delivery roadmap; [STATUS](STATUS.md) describes
 implemented capabilities and [PRD](PRD.md) retains the original requirements.
 Phases below are ordered by dependency, not promised calendar dates. The owner
 controls deployment, spending, data access and outbound authority.
@@ -51,6 +51,15 @@ empty memory is provisioned successfully but remains unready until its first ent
 The profile does not rewrite an existing workspace or change an existing brain's IDs.
 
 ## Next increments
+
+The [relationship and product intelligence design](RELATIONSHIP-AND-PRODUCT-INTELLIGENCE.md)
+details the requested expansion of R4/R7: evidence-backed person briefs, richer
+catalog and customer product history, explainable next-product recommendations,
+then calibrated prediction when sufficient outcomes exist. I1/I2 establish the
+data foundations; I3/I4 retain the R3 evaluation gates. An initial development increment now provides catalog metadata, visible quote/product
+history, relationship source summaries and explicit association evidence. The rest
+remains planned work; none is an installed v0.20.0 capability. Start with immutable product history and useful
+relationship observations rather than promising unsupported purchase probabilities.
 
 1. Complete R1 live acceptance using [Complete agent profile](AGENT-FULL-PROFILE.md).
 2. Turn the three R2 journeys into labeled R3 scenarios, retaining failures and costs.

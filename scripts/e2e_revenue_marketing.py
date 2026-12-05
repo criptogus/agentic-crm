@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     config.setdefault('execution', {})['auto_approve'] = ['*']
     config['modules'] = {'learning': True, 'revenue': True, 'marketing': True}
     config['execution']['require_separate_approver'] = True
-    config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD', 'recurring': True, 'interval': 'month'}]
+    config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD', 'recurring': True, 'interval': 'month', 'family': 'software', 'format': 'subscription', 'attributes': {'deployment': 'cloud'}}, {'id': 'diagnostic', 'name': 'Diagnostic service'}, {'id': 'implementation', 'name': 'Implementation project'}, {'id': 'equipment', 'name': 'Equipment'}]
     config_path.write_text(json.dumps(config))
     tokens = {name: 'synthetic-growth-' + name for name in ('north', 'south', 'manager')}
     policy = {'principals': [{'id': name, 'role': 'crm_manager' if name == 'manager' else 'sales', 'person': name,
@@ -63,12 +63,39 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         'kind': 'message', 'external_ref': 'synthetic-private-proof', 'visibility': 'private',
         'occurred_at': '2026-12-01T10:00:00Z', 'text': 'Synthetic private acceptance proof.'}}))['value']
 
+    cohort=[]
+    for i in range(5):
+        customer=ok(cli('north','crm_save_entity',{'key':'cohort-'+str(i),'entity':{'kind':'organization','name':'Synthetic cohort '+str(i)}}))['value']['id']
+        cohort.append(customer)
+        products=['diagnostic','implementation'] if i<2 else ['diagnostic'] if i==2 else ['equipment']
+        ok(cli('north','crm_save_opportunity',{'key':'purchase-'+str(i),'opportunity':{'title':'Synthetic purchase','entity_id':customer,'stage':'won','currency':'USD','products':products}}))
+    ok(cli('south','crm_save_opportunity',{'key':'hidden-cohort-open','opportunity':{'title':'Hidden coordination','entity_id':cohort[2],'stage':'lead','currency':'USD'}}))
+
     def journey(label, call):
         def invoke(tool, args):
             args = dict(args)
             if 'key' in args:
                 args['key'] = label + '-' + args['key']
             return call(tool, args)
+        catalog = ok(invoke('crm_revenue', {'op': 'catalog'}))['products']
+        assert catalog[0]['attributes']['deployment'] == 'cloud'
+        person = ok(invoke('crm_save_entity', {'key':'person','entity':{'kind':'person','name':'Synthetic '+label}}))['value']
+        entity_id = person['id']
+        stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        src = ok(invoke('crm_sources', {'op':'record','key':'relationship-source','source':{
+            'kind':'email','external_ref':label+'-email','entity_ids':[entity_id],
+            'occurred_at':stamp,'text':'Synthetic message. Please send an agenda.','visibility':'shared'}}))['value']
+        secret_src = ok(cli('south','crm_sources',{'op':'record','key':label+'-secret-source','source':{
+            'kind':'meeting','external_ref':label+'-private','entity_ids':[entity_id],
+            'occurred_at':stamp,'text':'PRIVATE RELATIONSHIP SECRET','visibility':'private'}}))['value']
+        brief = ok(invoke('crm_learning', {'op':'relationship','entity_id':entity_id}))
+        assert brief['by_channel']=={'email':1} and brief['observed_sources']==1 and brief['preferred_channel'] is None, brief
+        assert brief['evidence'][0]['source_id']==src['id'] and brief['evidence'][0]['revision'], brief
+        assert secret_src['id'] not in json.dumps(brief) and 'SECRET' not in json.dumps(brief)
+        denied(invoke('crm_learning', {'op':'relationship','entity_id':'native:missing'}),'not_found')
+        denied(invoke('crm_learning', {'op':'relationship','entity_id':entity_id,'days':-1}),'invalid_input')
+        assert ok(invoke('crm_revenue', {'op':'product_history','customer':entity_id}))['rows']==[]
+        checks.append(label+': generic catalog, relationship evidence, private source isolation and missing entity')
         recipient = label.lower() + '@example.test'
         capture = {'recipient': recipient, 'title': 'Synthetic ' + label, 'currency': 'USD',
             'external_ids': [{'platform': 'ga4', 'id': 'synthetic-device-' + label}],
@@ -110,7 +137,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         checks.append(label + ': capture replay, URL privacy, consent and journey lifecycle')
 
         priced = ok(invoke('crm_save_opportunity', {'key': 'priced', 'opportunity': dict(opp,
-            line_items=[{'product': 'seat', 'quantity': 2, 'discount_bps': 2000}],
+            entity_id=entity_id, line_items=[{'product': 'seat', 'quantity': 2, 'discount_bps': 2000}],
             close_date=time.strftime('%Y-%m-%d', time.gmtime()), forecast_category='commit')}))['value']
         assert priced['amount_minor'] == 16000, priced
         quote = ok(invoke('crm_revenue', {'op': 'quote', 'key': 'quote-v1', 'quote': {'opportunity_id': opp['id']}}))['value']
@@ -133,6 +160,19 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         assert accepted['state'] == 'accepted', accepted
         versions = ok(invoke('crm_revenue', {'op': 'quotes', 'opportunity_id': opp['id']}))['quotes']
         assert [v['state'] for v in versions] == ['superseded', 'accepted'], versions
+        history = ok(invoke('crm_revenue', {'op':'product_history','customer':entity_id}))
+        assert len(history['rows'])==3 and not history['truncated'], history
+        assert {r['state'] for r in history['rows']}=={'open','superseded','accepted'}, history
+        assert all(r['products']==['seat'] for r in history['rows']), history
+        assert len([r for r in history['rows'] if r['basis']=='quote_version_snapshot'])==2
+        assert ok(cli('south','crm_revenue',{'op':'product_history','customer':entity_id}))['rows']==[]
+        offers = ok(invoke('crm_learning', {'op':'offers','customer':entity_id}))
+        assert offers['offers']==[], offers
+        ranked=ok(invoke('crm_learning',{'op':'offers','customer':cohort[2],'min_support':2}))['offers']
+        assert len(ranked)==1 and ranked[0]['product']=='implementation', ranked
+        offer=ranked[0]
+        assert offer['purchase_probability'] is None and offer['score_basis']=='co_purchase_association_with_nps_adjustment',offer
+        assert offer['supporting_customers']==2 and offer['eligible_customers']==3 and not offer.get('blocked'),offer
         checks.append(label + ': priced MRR, approval separation/hash, versions and receipt-bound status')
 
         denied(invoke('crm_revenue', {'op': 'quotes', 'opportunity_id': hidden['id']}), 'not_found')
@@ -234,5 +274,5 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     assert unrelated.get('touches') and unrelated.get('consents') and unrelated.get('journey_enrollments'), unrelated
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 13, checks
+assert len(checks) == 16, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

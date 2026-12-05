@@ -11,6 +11,14 @@
 
 ## Unreleased
 
+- Add generic catalog metadata and scoped catalog/customer product history reads,
+  preserving quote-version prices and distinguishing opportunity state from delivery.
+- Add an evidence-linked relationship summary with permission-filtered channel
+  counts, source revisions, time windows and explicit unknown preferences.
+- Expose recommendation sample counts and heuristic score basis with null purchase
+  probabilities; isolate offer cohorts and coordination blocks by visibility.
+- Extend the existing CLI/MCP/HTTP E2E journey for these foundations.
+
 - Add owner-only mapped-folder coverage diagnostics and on-demand caller-scoped agent coverage. Preserve hidden data boundaries and keep session discovery free of coverage scans; migration verification remains unknown until owner source reconciliation.
 
 - Default opportunity lists to compact summaries, retaining explicit full-record reads and priority recommendations.
