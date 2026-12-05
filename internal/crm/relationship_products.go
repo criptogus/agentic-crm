@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"errors"
 	"sort"
 	"time"
 )
@@ -29,6 +30,10 @@ func (s *Store) RelationshipBrief(entity string, days int, now time.Time, visibl
 	if days == 0 {
 		days = 90
 	}
+	if days < 1 || days > 730 {
+		return RelationshipReport{}, errors.New("days 1..730")
+	}
+	now = now.UTC()
 	start := now.AddDate(0, 0, -days)
 	r := RelationshipReport{EntityID: entity, WindowStart: start.Format(time.RFC3339Nano), WindowEnd: now.Format(time.RFC3339Nano), ByChannel: map[string]int{}, Evidence: []RelationshipEvidence{}, Note: "Counts describe visible recorded sources, not preferred channels, response rates, personality or relationship strength. Missing sources mean unknown coverage. No permission to contact is implied."}
 	sources, e := s.Sources()
@@ -36,9 +41,6 @@ func (s *Store) RelationshipBrief(entity string, days int, now time.Time, visibl
 		return r, e
 	}
 	for _, src := range sources {
-		if visible != nil && !visible(src) {
-			continue
-		}
 		linked := false
 		for _, id := range src.EntityIDs {
 			if id == entity {
@@ -51,6 +53,9 @@ func (s *Store) RelationshipBrief(entity string, days int, now time.Time, visibl
 		}
 		at, e := time.Parse(time.RFC3339Nano, src.OccurredAt)
 		if e != nil || at.Before(start) || at.After(now) {
+			continue
+		}
+		if visible != nil && !visible(src) {
 			continue
 		}
 		r.ObservedSources++

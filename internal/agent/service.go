@@ -2033,10 +2033,11 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			found := false
+			visibleEntities := map[string]bool{}
 			for _, entity := range scan.Entities {
+				visibleEntities[entity.ID] = true
 				if entity.ID == a.EntityID {
 					found = true
-					break
 				}
 			}
 			if !found || !s.entityVisible(a.EntityID) {
@@ -2046,11 +2047,11 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return invalid(errors.New("days 1..730, or 0 for default 90"))
 			}
 			v, e := s.Store.RelationshipBrief(a.EntityID, a.Days, now(), func(src crm.Source) bool {
-				if !sourceAllowed(src.ID) {
+				if !s.canSeeSource(src) || (src.OpportunityID != "" && allow != nil && !allow(src.OpportunityID)) {
 					return false
 				}
 				for _, id := range src.EntityIDs {
-					if !s.entityVisible(id) {
+					if !visibleEntities[id] {
 						return false
 					}
 				}

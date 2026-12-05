@@ -205,10 +205,10 @@ func (s *Store) CommercialReport(customer string, days int, now time.Time, allow
 			if !h.won.Before(start) {
 				a.WindowWonRevenue = arithmetic.add(a.WindowWonRevenue, d.Amount)
 			}
-			if t := firstWin[d.EntityID]; !t.IsZero() && !t.Before(start) {
+			if t := firstWin[d.EntityID]; !t.IsZero() && h.won.Equal(t) && !t.Before(start) {
 				a.new[d.EntityID] = true
 			}
-			if t := firstWin[d.EntityID]; !t.IsZero() && t.Format("2006-01-02") >= start.Format("2006-01-02") && t.Format("2006-01-02") < end.Format("2006-01-02") {
+			if t := firstWin[d.EntityID]; !t.IsZero() && h.won.Equal(t) && t.Format("2006-01-02") >= start.Format("2006-01-02") && t.Format("2006-01-02") < end.Format("2006-01-02") {
 				a.paidNew[d.EntityID] = true
 			}
 		}

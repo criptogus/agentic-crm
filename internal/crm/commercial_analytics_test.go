@@ -134,3 +134,32 @@ func TestCommercialStageConversionDeduplicatesAndExcludesFuture(t *testing.T) {
 		}
 	}
 }
+
+func TestAcquisitionCurrencyUsesFirstWinEvent(t *testing.T) {
+	s, c, _ := ftStore(t)
+	now := time.Now().UTC()
+	for i, cur := range []string{"USD", "EUR"} {
+		d, e := s.SaveWith(c.Effective(), Deal{Title: "Multi currency", EntityID: "native:customer", Stage: "won", Currency: cur, Amount: 100})
+		if e != nil {
+			t.Fatal(e)
+		}
+		at := now.AddDate(0, 0, -2+i)
+		if _, e = s.DB.Exec("UPDATE stage_history SET at=? WHERE deal_id=?", at.Format(time.RFC3339Nano), d.ID); e != nil {
+			t.Fatal(e)
+		}
+	}
+	_, err := s.DB.Exec("INSERT INTO ad_spend(id,day,platform,campaign,ad_id,currency,amount) VALUES('synthetic',?,'meta','','','EUR',100)", now.AddDate(0, 0, -1).Format("2006-01-02"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, e := s.CommercialReport("", 30, now, nil, "available")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if r.Economics[0].PaidAcquisitionCost.Value != nil || r.Economics[0].PaidAcquisitionCost.Denominator != 0 {
+		t.Fatal(r.Economics)
+	}
+	if len(r.Economics) != 2 || r.Economics[0].NewCustomers != 0 || r.Economics[1].NewCustomers != 1 {
+		t.Fatal(r.Economics)
+	}
+}

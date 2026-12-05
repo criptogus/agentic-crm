@@ -114,3 +114,5 @@ field-selected responses, own/all/brain-projected isolation, disabled marketing,
 missing denominators, multi-currency sums, first vs repeat customers, complete UTC
 day cost windows, stage re-entry deduplication, future-event exclusion and overflow.
 Fixtures are synthetic. These checks do not deploy or validate the user's live CRM.
+
+Acquisition counts are assigned only to currencies of the customer’s earliest recorded win, not later purchases in other currencies. Historical currency changes cannot be reconstructed from the current opportunity projection.
