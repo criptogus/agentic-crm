@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Refresh PRODUCT.md download links to the latest release and pin its install
+  example to v0.21.1.
+- Document the generic core versus private instance configuration, the six
+  unbreakable operating rules for agents, and an adoption path for any
+  relationship-based business (AGENTS.md, docs/AGENT-OPERATIONS.md,
+  docs/ADOPTION.md). Examples are fictional; no deployment-specific data,
+  names or schedules are included.
+
 - Add private weekly operational pilot reports from pinned commitment captures:
   explicit census, due-date denominators, exclusions, unresolved/cancelled outcomes,
   policy reviews, incidents, interventions, latency and currency-separated costs.

@@ -5,6 +5,62 @@ and enabled modules alone do not activate it. A deployment needs actual identiti
 authorized source bindings, a scheduler/trigger, a routed agent and recorded results.
 No new model, channel connector, authority or recurring timer is created by this guide.
 
+## Generic core, instance configuration
+
+The product core is the same for every business; everything that differs
+between deployments is instance configuration and stays in the operator's
+private workspace, never in this repository.
+
+| Capability or operating requirement | Instance configuration (private to the operator) |
+|---|---|
+| Existing core: people/company entities, opportunities, source-backed commitments, actions and receipts | Brain mappings, identity fields, stages and vocabulary |
+| Existing core: worker wake digest and owner report; host delivery must be configured separately | Digest time, timezone, audience, delivery channel and minimal summary projection |
+| Existing core: worker heartbeat; a host monitor must detect missed execution and route alerts | Deadline, monitor, authorized alert recipient and delivery evidence |
+| Existing core: explicit commitment/action transitions, approval and outcome receipts; agents must record reasons when resolving or cancelling work | Cadence, queue owners and evidence/reason capture |
+| Host workflow requirement: uncertain identity/profile cases need a named owner, question and deadline; no dedicated triage engine is installed by this guide | Existing canonical task system, triage vocabulary and review rhythm |
+| Privacy operating requirement: minimal operational summaries; scoped source evidence and authorized structured contact data remain supported | Intake authority, retention and sanitization of each host export |
+| Existing core: owner-selected approval mode, contact rules and outcome receipts | `always_ask` channels, contact hours and caps |
+
+For a host workflow that uses priority tiers, keep their meaning private and make
+changes to owner-assigned highest priority explicit owner decisions. This is an
+operating requirement, not a claim that the CRM implements a protected tier engine.
+Each host must verify its summary projection and alert path; these requirements do
+not imply automatic redaction, scheduled delivery or same-day alerting by the core.
+
+## Six unbreakable rules
+
+1. Do not delete operational records without a per-item recorded reason.
+   Prefer supersession with a canonical reference for redundant records. Explicitly
+   authorized privacy erasure remains supported; retain only permitted audit data,
+   never personal data that must be erased. External sources remain read-only.
+2. Never merge identities on a similar name alone. Verify that source evidence
+   identifies the same person or company; matching email or phone is supporting
+   evidence, not proof when shared or conflicting. Use the explicit audited merge.
+3. Respect the owner-selected approval mode. In approval mode the owner approves
+   the exact payload; in autonomous mode agents act only within configured contact
+   rules, and `always_ask` channels still wait. An agent never approves its own work
+   or receives the owner credential.
+4. Keep message excerpts, phone numbers and conversation bodies out of operational
+   digests, heartbeats and summary mirrors; use authorized counts, dates and safe
+   references. Authorized structured contact fields and exact-quote evidence stay
+   in their scoped CRM/source records under privacy and retention policy. Do not
+   copy raw conversations into canonical notes merely to produce a summary.
+5. Never invent numbers. Label unverified results with the reason; unknown outcomes
+   remain unknown until reconciled and block blind resends.
+6. Never hide operational failure. Configure a host-owned deadline and authorized
+   alert route for each required digest/heartbeat, and report a missed run the same
+   day. Without that route, report monitoring as not configured. Missing required
+   data is an error or explicit unknown, not fabricated zeros; a verified empty
+   result may legitimately contain zero counts.
+
+A fictional example: a services agency configures its digest for 07:00 in
+its timezone, an alert at 08:00, messaging and email as intake channels, two
+agent roles (one for the commercial queue, one for data quality) and a
+seven-day triage deadline. A consultancy, a B2B sales team or a clinic swaps
+channels, roles, times and vocabulary without changing the core above. No
+data, person, company or schedule from a real deployment belongs in this
+document.
+
 ## Two independent loops
 
 - **CRM worker**: `crm work` monitors existing CRM state, activates due scheduled
