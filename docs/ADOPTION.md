@@ -137,3 +137,44 @@ history cannot be inferred from record counts. Never claim a complete migration
 without that reconciliation and acceptance of intentional exclusions. Session
 discovery provides a static reminder and does not scan the brain for coverage.
 Do not change external notes, broaden scopes or import data without source authority.
+
+## Adopting for any relationship-based business
+
+The CRM fits any business that runs on relationships — services, consulting,
+B2B sales, agencies, clinics. Adoption is the same sequence everywhere; only
+the instance configuration changes.
+
+1. **Prerequisites.** One host for the binary and workspace, an agent runtime
+   with MCP (or the CLI/HTTP surface), and the instance's channels decided:
+   where conversations, meetings and email enter, and who may send.
+2. **Install and choose the approval mode.** Run setup, keep the owner
+   approval key with the owner, create one identity per agent role, and
+   start in approval mode. Autonomous mode is an explicit later decision by
+   the owner, channel by channel.
+3. **Connect what exists.** Map the existing brain folders read-only or start
+   with the native brain; import the pipeline with a suggested schema and run
+   in shadow until the divergence rate is understood (sections 1–2 above).
+   Nothing is migrated by itself.
+4. **Configure the instance, privately.** Timezone and digest/alert times,
+   intake channels, agent roles, the owner of identity decisions, the triage
+   deadline and priority-tier vocabulary live in the operator's private
+   configuration — not in this repository and not in the generic core. See
+   the core/configuration split in [AGENT-OPERATIONS](AGENT-OPERATIONS.md).
+5. **First digest and heartbeat.** Generate the first owner report from
+   priority contacts and open follow-ups, confirm the worker heartbeat
+   proves execution with verified counts only, then schedule the daily host
+   routine. If a digest ever misses its deadline, the alert goes out the
+   same day — no silent failure.
+6. **Operate.** Review the triage queue weekly with its named owner, watch
+   the follow-up metric (commitments closed with evidence over commitments
+   due, unknowns reported separately), and use the owner report as the
+   single entry point. Enable the optional modules (`learning`, `revenue`,
+   `marketing`) only when the workspace has the data they need.
+
+Worked example, fictional: a small services agency maps its existing
+people/company notes, imports its open deals in shadow mode for two weeks,
+runs approval mode with a morning digest and a seven-day triage deadline,
+and only then enables the revenue module. A solo consultant runs the same
+core with one agent role, email-only intake and no optional modules. The
+six unbreakable rules in [AGENT-OPERATIONS](AGENT-OPERATIONS.md) hold in
+both cases.
