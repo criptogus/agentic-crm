@@ -10,23 +10,24 @@ import (
 // Panel is the single read that aggregates the operational picture — owner
 // digest, pipeline, relationship tiers, follow-up closure and the identity
 // triage queue — computed from the canonical records at read time. It stores
-// nothing of its own, so it can never drift from the underlying data.
+// nothing of its own, sources may change between reads; this is not an atomic cross-source snapshot.
 type Panel struct {
-	GeneratedAt     string           `json:"generated_at"`
-	WindowDays      int              `json:"window_days"`
-	VisibilityScope string           `json:"visibility_scope"`
-	Digest          OwnerReport      `json:"digest" jsonschema:"The owner report: waiting approvals, sent outcomes, late promises, open pipeline, next actions due"`
-	FollowUps       PanelFollowUps   `json:"follow_ups"`
-	Triage          crm.TriageStats  `json:"triage"`
-	TriageQueue     []crm.TriageItem `json:"triage_queue" jsonschema:"Open triage items, oldest first (max 50); full queue via crm_contacts op=triage_list"`
-	Tiers           []PanelTier      `json:"tiers" jsonschema:"Visible people/organizations by metadata tier; untiered counted separately"`
-	Untiered        int              `json:"untiered_entities"`
-	Basis           string           `json:"basis"`
+	GeneratedAt          string           `json:"generated_at"`
+	WindowDays           int              `json:"window_days"`
+	VisibilityScope      string           `json:"visibility_scope"`
+	Digest               OwnerReport      `json:"digest" jsonschema:"The owner report: waiting approvals, sent outcomes, late promises, open pipeline, next actions due"`
+	FollowUps            PanelFollowUps   `json:"follow_ups"`
+	Triage               crm.TriageStats  `json:"triage"`
+	TriageQueueTruncated bool             `json:"triage_queue_truncated"`
+	TriageQueue          []crm.TriageItem `json:"triage_queue" jsonschema:"Open triage items, oldest first (max 50); full queue via crm_contacts op=triage_list"`
+	Tiers                []PanelTier      `json:"tiers" jsonschema:"Visible people/organizations by metadata tier; untiered counted separately"`
+	Untiered             int              `json:"untiered_entities"`
+	Basis                string           `json:"basis"`
 }
 
 type PanelFollowUps struct {
 	Status string `json:"status" jsonschema:"ok, or unavailable when no canonical task provider is configured"`
-	crm.FollowUpStats
+	*crm.FollowUpStats
 }
 
 type PanelTier struct {
@@ -47,20 +48,24 @@ func (s Service) panel(days int, allow func(string) bool) (Panel, error) {
 		GeneratedAt: at.Format(time.RFC3339), WindowDays: days,
 		VisibilityScope: digest.VisibilityScope, Digest: digest,
 		TriageQueue: []crm.TriageItem{}, Tiers: []PanelTier{},
-		Basis: "computed on read from canonical records; nothing is duplicated or cached in the panel",
+		Basis: "computed on read from visible canonical records; no panel cache; not an atomic cross-source snapshot",
 	}
 	// Follow-ups come from the canonical task provider; when none is
 	// configured the panel says so instead of inventing an empty queue.
 	if tasks, e := s.Store.Tasks(s.Brain); e == nil {
-		p.FollowUps = PanelFollowUps{Status: "ok", FollowUpStats: crm.SummarizeFollowUps(tasks, at, days)}
+		tasks = keep(tasks, func(t crm.Task) bool { return s.taskVisible(t, allow) })
+		stats := crm.SummarizeFollowUps(tasks, at, days)
+		p.FollowUps = PanelFollowUps{Status: "ok", FollowUpStats: &stats}
 	} else {
-		p.FollowUps = PanelFollowUps{Status: "unavailable: " + e.Error()}
+		p.FollowUps = PanelFollowUps{Status: "unavailable"}
 	}
 	items, e := s.Store.TriageItems("", at)
 	if e != nil {
 		return Panel{}, e
 	}
+	items = keep(items, s.triageVisible)
 	p.Triage = crm.SummarizeTriage(items, s.Brain.TriageSLAHours())
+	p.TriageQueueTruncated = p.Triage.Open > 50
 	for _, it := range items {
 		if it.State == "open" && len(p.TriageQueue) < 50 {
 			// The panel is a summary surface: keep the actionable queue

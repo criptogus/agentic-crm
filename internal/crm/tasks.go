@@ -94,6 +94,12 @@ func validTask(t Task) error {
 			if _, e := time.Parse(time.RFC3339Nano, ts.value); e != nil {
 				return errors.New("task " + ts.name + " must be RFC3339")
 			}
+			if ts.name != "due" {
+				at, _ := time.Parse(time.RFC3339Nano, ts.value)
+				if at.After(time.Now().UTC()) {
+					return errors.New("task closure cannot be in the future")
+				}
+			}
 		}
 	}
 	if t.Kind == "follow_up" {
@@ -153,18 +159,20 @@ func SummarizeFollowUps(tasks []Task, at time.Time, windowDays int) FollowUpStat
 				if due, e := time.Parse(time.RFC3339Nano, t.Due); e == nil && due.Before(at) {
 					st.OverdueOpen++
 				}
-				if st.OldestOpenDue == "" || t.Due < st.OldestOpenDue {
+				oldest, _ := time.Parse(time.RFC3339Nano, st.OldestOpenDue)
+				current, _ := time.Parse(time.RFC3339Nano, t.Due)
+				if st.OldestOpenDue == "" || current.Before(oldest) {
 					st.OldestOpenDue = t.Due
 				}
 			}
 		case "done":
 			st.Done++
-			if ts, e := time.Parse(time.RFC3339Nano, t.CompletedAt); e == nil && !ts.Before(since) {
+			if ts, e := time.Parse(time.RFC3339Nano, t.CompletedAt); e == nil && !ts.Before(since) && !ts.After(at) {
 				st.DoneInWindow++
 			}
 		case "archived":
 			st.Archived++
-			if ts, e := time.Parse(time.RFC3339Nano, t.ArchivedAt); e == nil && !ts.Before(since) {
+			if ts, e := time.Parse(time.RFC3339Nano, t.ArchivedAt); e == nil && !ts.Before(since) && !ts.After(at) {
 				st.ArchivedInWin++
 			}
 		}
@@ -253,11 +261,13 @@ func saveTask(tx *sql.Tx, c Config, t Task) (Task, error) {
 	if e := validTask(t); e != nil {
 		return t, e
 	}
-	for _, ts := range []string{t.CompletedAt, t.ArchivedAt} {
-		if ts != "" {
-			if at, e := time.Parse(time.RFC3339Nano, ts); e == nil && at.After(time.Now().UTC().Add(5*time.Minute)) {
-				return t, errors.New("task completed_at/archived_at cannot be in the future")
-			}
+	if t.ID != "" {
+		previous, err := taskFrom(tx, t.ID)
+		if err != nil {
+			return t, err
+		}
+		if previous.Kind == "follow_up" && t.Kind != "follow_up" {
+			return t, errors.New("follow_up task kind cannot be removed")
 		}
 	}
 	fresh := t.ID == ""

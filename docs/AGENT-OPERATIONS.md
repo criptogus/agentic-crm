@@ -17,7 +17,7 @@ private workspace, never in this repository.
 | Existing core: worker wake digest and owner report; host delivery must be configured separately | Digest time, timezone, audience, delivery channel and minimal summary projection |
 | Existing core: worker heartbeat; a host monitor must detect missed execution and route alerts | Deadline, monitor, authorized alert recipient and delivery evidence |
 | Existing core: explicit commitment/action transitions, approval and outcome receipts; agents must record reasons when resolving or cancelling work | Cadence, queue owners and evidence/reason capture |
-| Host workflow requirement: uncertain identity/profile cases need a named owner, question and deadline; no dedicated triage engine is installed by this guide | Existing canonical task system, triage vocabulary and review rhythm |
+| Core triage queue: explicit contact triage with owner, question, SLA, scoped reads and resolution without automatic merging; host intake decides when to enqueue | Existing canonical task system, triage vocabulary and review rhythm |
 | Privacy operating requirement: minimal operational summaries; scoped source evidence and authorized structured contact data remain supported | Intake authority, retention and sanitization of each host export |
 | Existing core: owner-selected approval mode, contact rules and outcome receipts | `always_ask` channels, contact hours and caps |
 

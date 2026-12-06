@@ -23,7 +23,9 @@ stricter closure rules than a general task:
 Follow-ups never close as `canceled`, and general tasks never use `archived`
 (they keep `open`/`done`/`canceled`). Closing is one `crm_tasks op=save` per
 item with the current `revision`, so a stale update cannot silently close or
-reopen someone else's follow-up.
+reopen someone else's follow-up. An existing follow-up cannot be downgraded to
+a general task by removing `kind`. Native and external providers reject future
+closure timestamps. `evidence_ref` is host-reported, not provider verification.
 
 ```json
 {"op": "save", "key": "fu-ana-1", "task": {
@@ -35,7 +37,8 @@ reopen someone else's follow-up.
 Completion is measured, not asserted: the panel reports open/overdue/done/
 archived counts and `completion_rate = done / (done + archived)` over closed
 follow-ups (`null` when none closed yet, so an empty queue never reads as
-0% or 100%).
+0% or 100%). This closed-item ratio is not the due-cohort on-time pilot metric;
+open/overdue obligations remain separately visible.
 
 ## Identity triage queue
 
@@ -61,7 +64,8 @@ goes to the triage queue instead of being merged or dropped:
 - One open item per `ref`: re-adding the same unmatched contact returns the
   existing item with `deduped: true` instead of forking the queue.
 - `op=triage_list` (state `open` by default; `resolved`, `dismissed`, `all`)
-  returns items oldest-first with a summary (open, breached, open by owner).
+  returns visible items oldest-first with `limit`/`offset` pagination and
+  `next_offset`, plus a summary over all visible matching items.
 - `op=triage_assign` changes owner and/or question with `expected_version`.
 - `op=triage_resolve` records the decision: `outcome` is `matched`,
   `created`, `duplicate` (all require `resolved_entity_id`) or `dismissed`,
@@ -79,13 +83,17 @@ questions, not conclusions.
 ```
 
 Triage writes need `contacts:write`; listing needs `contacts:read`. Subject
-export/erasure covers triage items like other derived records.
+export/erasure covers triage items like other derived records. Owners follow the
+caller's own/team/all policy; candidate/resolved identities must exist in the
+caller's brain projection. Reads, dedupe, mutations, events and cached replay all
+recheck these boundaries. Task links also recheck ownership and entity projection.
 
 ## The single panel
 
 `crm_reports kind=panel` (optional `days`, 1–90, default 7) is the one read
 that aggregates the operational picture, computed from the canonical records
-at read time — it stores and caches nothing, so it cannot drift:
+at read time without a separate panel cache. Concurrent changes between sources
+are possible; the panel is not an atomic cross-source snapshot:
 
 - `digest`: the owner report (waiting approvals, sent outcomes, late
   promises, next actions due) in the workspace language;
@@ -94,10 +102,10 @@ at read time — it stores and caches nothing, so it cannot drift:
 - `tiers`: visible people/organizations counted by metadata `tier`
   (`profile_tier` also read), with `untiered_entities` counted separately;
 - `follow_ups`: the follow-up counts and completion rate above, or
-  `status: "unavailable: ..."` when no canonical task provider is configured
+  `status: "unavailable"` with all numeric task statistics omitted when no canonical task provider is configured
   — the panel says so instead of inventing an empty queue;
 - `triage` summary plus `triage_queue`: open items oldest-first (max 50;
-  the full queue is `op=triage_list`).
+  `triage_queue_truncated` flags more entries; use paginated `op=triage_list`).
 
 The panel requires `opportunities:read`, `actions:read`,
 `commitments:read`, `contacts:read`, `tasks:read` and `brain:read`, and
@@ -109,4 +117,13 @@ aggregates.
 `python3 scripts/verify.py` runs the unit tests plus
 `scripts/e2e_followup_triage_panel.py`, which drives the real binary through
 follow-up closure guards, triage owner/SLA/question/dedupe/resolve, and the
-panel aggregate in a synthetic workspace.
+panel aggregate, ownership/projection and replay isolation, subject erasure,
+external future timestamps and unknown-versus-zero counts through CLI, HTTP and
+actual stdio MCP in a synthetic workspace.
+
+## Upgrade boundary
+
+This increment migrates schema 18 to 19. Back up the database and configuration
+before upgrading. Older binaries cannot open schema 19: rollback requires the
+matching pre-upgrade database/configuration backup, not just an older executable.
+No live workspace migration is performed by the synthetic suite.

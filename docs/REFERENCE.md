@@ -689,7 +689,9 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
 | `assign` | null object | For op=triage_assign: id, expected_version, owner and/or question |
 | `contacts` | null array | For check_list: up to 500 contacts from Apollo, Clay or any list |
 | `key` | string |  |
+| `limit` | integer | Maximum records, default 20, range 1 to 100 |
 | `merge` | null object | For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage |
+| `offset` | integer | Zero-based offset; pagination is not a consistent snapshot across concurrent writes |
 | `op` | string | rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor), merges (merge history), triage_add/triage_list/triage_resolve/triage_assign (identity triage queue for unmatched contacts) |
 | `optout` | null object |  |
 | `output` | null object | Optional read output controls |
@@ -768,6 +770,10 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
     "key": {
       "type": "string"
     },
+    "limit": {
+      "description": "Maximum records, default 20, range 1 to 100",
+      "type": "integer"
+    },
     "merge": {
       "additionalProperties": false,
       "description": "For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage",
@@ -794,6 +800,10 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
         "null",
         "object"
       ]
+    },
+    "offset": {
+      "description": "Zero-based offset; pagination is not a consistent snapshot across concurrent writes",
+      "type": "integer"
     },
     "op": {
       "description": "rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor), merges (merge history), triage_add/triage_list/triage_resolve/triage_assign (identity triage queue for unmatched contacts)",

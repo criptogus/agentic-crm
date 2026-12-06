@@ -175,6 +175,7 @@ type InsightsInput struct {
 
 type ContactsInput struct {
 	ResponseOptions
+	Page
 	Op       string                  `json:"op,omitempty" jsonschema:"rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor), merges (merge history), triage_add/triage_list/triage_resolve/triage_assign (identity triage queue for unmatched contacts)"`
 	Key      string                  `json:"key,omitempty"`
 	Contacts []crm.ListContact       `json:"contacts,omitempty" jsonschema:"For check_list: up to 500 contacts from Apollo, Clay or any list"`
@@ -1284,6 +1285,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if e != nil {
 				return storage(e)
 			}
+			v = keep(v, func(t crm.Task) bool { return s.taskVisible(t, allow) })
 			start, end, e := bounds(Page{a.Limit, a.Offset}, len(v))
 			if e != nil {
 				return invalid(e)
@@ -1802,7 +1804,13 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if e != nil {
 				return storage(e)
 			}
-			data = map[string]any{"items": v, "total": len(v), "summary": crm.SummarizeTriage(v, s.Brain.TriageSLAHours()), "instruction": "Uncertain identity stays in triage with its question recorded. Never merge by similar name; resolve with evidence, then merge explicitly if warranted."}
+			v = keep(v, s.triageVisible)
+			start, end, e := bounds(a.Page, len(v))
+			if e != nil {
+				return invalid(e)
+			}
+			paged := page(v[start:end], len(v), end)
+			data = map[string]any{"items": paged.Items, "total": len(v), "next_offset": paged.NextOffset, "summary": crm.SummarizeTriage(v, s.Brain.TriageSLAHours()), "instruction": "Uncertain identity stays in triage with its question recorded. Never merge by similar name; resolve with evidence, then merge explicitly if warranted."}
 		case "triage_resolve":
 			if a.Resolve == nil {
 				return invalid(errors.New("resolve payload required"))

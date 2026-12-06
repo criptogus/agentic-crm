@@ -63,13 +63,25 @@ func TestFollowUpTaskClosureRequiresEvidenceOrReason(t *testing.T) {
 func TestTriageQueueOwnerSLAAndNoSilentMerge(t *testing.T) {
 	s, c, _ := ftStore(t)
 	c.Triage = &TriagePolicy{SLAHours: 24, DefaultOwner: "ops"}
+	c.Mode = "native"
+	c.Root = t.TempDir()
+	c.Namespace = "native"
+	c.Mappings = []Mapping{{Folder: "people", Kind: "person", NameField: "title", IDField: "id"}}
+	first, err := SaveEntity(c, SaveEntityInput{Kind: "person", Name: "Alex First"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := SaveEntity(c, SaveEntityInput{Kind: "person", Name: "Alex Second"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	add := func(key string, in TriageInput) (TriageItem, error) {
 		return exec[TriageItem](t, s, "sdr", c, Command{Key: key, Operation: "add_triage", Triage: &in})
 	}
 	if _, e := add("no-question", TriageInput{Ref: "src:1", Name: "Alex Example"}); e == nil || !strings.Contains(e.Error(), "question") {
 		t.Fatal("uncertain identity without a recorded question accepted", e)
 	}
-	item, e := add("t1", TriageInput{Ref: "src:1", Name: "Alex Example", Hint: "Acme, met at a fair", CandidateEntityIDs: []string{"native:alex-1", "native:alex-2"}, Question: "Is this the Alex from Acme or the Alex from Beta?"})
+	item, e := add("t1", TriageInput{Ref: "src:1", Name: "Alex Example", Hint: "Acme, met at a fair", CandidateEntityIDs: []string{first.ID, second.ID}, Question: "Is this the Alex from Acme or the Alex from Beta?"})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -93,7 +105,7 @@ func TestTriageQueueOwnerSLAAndNoSilentMerge(t *testing.T) {
 	if _, e := exec[TriageItem](t, s, "sales", c, Command{Key: "resolve-bad", Operation: "resolve_triage", TriageResolve: &TriageResolveInput{ID: item.ID, ExpectedVersion: assigned.Version, Outcome: "duplicate", Resolution: "same person"}}); e == nil {
 		t.Fatal("duplicate outcome without resolved_entity_id accepted")
 	}
-	resolved, e := exec[TriageItem](t, s, "sales", c, Command{Key: "resolve", Operation: "resolve_triage", TriageResolve: &TriageResolveInput{ID: item.ID, ExpectedVersion: assigned.Version, Outcome: "duplicate", ResolvedEntityID: "native:alex-1", Resolution: "Confirmed by work email domain and company"}})
+	resolved, e := exec[TriageItem](t, s, "sales", c, Command{Key: "resolve", Operation: "resolve_triage", TriageResolve: &TriageResolveInput{ID: item.ID, ExpectedVersion: assigned.Version, Outcome: "duplicate", ResolvedEntityID: first.ID, Resolution: "Confirmed by work email domain and company"}})
 	if e != nil || resolved.State != "resolved" || resolved.ResolvedAt == "" {
 		t.Fatal(resolved, e)
 	}

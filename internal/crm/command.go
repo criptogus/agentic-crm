@@ -221,6 +221,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if _, e = tx.Exec("UPDATE commands SET key=key WHERE 0"); e != nil {
 		return result, e
 	}
+	if e = taskTriageCommandAccess(tx, c, actor, in, access); e != nil {
+		return result, e
+	}
 	if in.Observation != nil {
 		if e = checkObservationAccess(tx, c, *in.Observation, access, true, 0); e != nil {
 			return result, e
@@ -251,6 +254,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if e == nil {
 		if oldHash != hash {
 			return result, ErrKeyReuse
+		}
+		if e = taskTriageReplayAccess(tx, c, in, cached, access); e != nil {
+			return result, e
 		}
 		if in.Capture != nil && access != nil && access.canSeeOwner != nil {
 			var prior struct {
