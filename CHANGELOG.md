@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refresh PRODUCT.md download links to the latest release and pin its install
+  example to v0.21.1.
 - Document the generic core versus private instance configuration, the six
   unbreakable operating rules for agents, and an adoption path for any
   relationship-based business (AGENTS.md, docs/AGENT-OPERATIONS.md,

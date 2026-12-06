@@ -33,22 +33,29 @@ deployment. The full operating contract is in
 [docs/AGENT-OPERATIONS.md](docs/AGENT-OPERATIONS.md); adoption guidance for a
 new business is in [docs/ADOPTION.md](docs/ADOPTION.md).
 
-1. Nothing is deleted without a per-item recorded reason; redundant records
-   become superseded with a link to the canonical record, never disappear.
-2. No identity merge on a similar name alone — only when email, phone or
-   source content proves it is the same person or company, through the
-   explicit audited merge.
-3. No outbound send outside the owner-selected approval mode: in approval
-   mode the owner approves the exact text; in autonomous mode agents send
-   only within the configured contact rules, and `always_ask` channels still
-   wait for the owner. An agent never approves its own work.
-4. Message excerpts, phone numbers and conversation bodies stay out of
-   canonical notes, digests and heartbeats — counts, dates and paths only.
-5. No invented numbers: anything unverified is reported as unverified, with
-   the reason. Unknown outcomes stay unknown until reconciled.
-6. No silent failure: if the digest or heartbeat did not happen, the alert
-   goes out the same day. A tool without a valid base fails with a clear
-   error, never returns zeros as success.
+1. Do not delete operational records without a per-item recorded reason.
+   Prefer supersession with a canonical reference for redundant records. Explicitly
+   authorized privacy erasure remains supported; retain only permitted audit data,
+   never personal data that must be erased. External sources remain read-only.
+2. Never merge identities on a similar name alone. Verify that source evidence
+   identifies the same person or company; matching email or phone is supporting
+   evidence, not proof when shared or conflicting. Use the explicit audited merge.
+3. Respect the owner-selected approval mode. In approval mode the owner approves
+   the exact payload; in autonomous mode agents act only within configured contact
+   rules, and `always_ask` channels still wait. An agent never approves its own work
+   or receives the owner credential.
+4. Keep message excerpts, phone numbers and conversation bodies out of operational
+   digests, heartbeats and summary mirrors; use authorized counts, dates and safe
+   references. Authorized structured contact fields and exact-quote evidence stay
+   in their scoped CRM/source records under privacy and retention policy. Do not
+   copy raw conversations into canonical notes merely to produce a summary.
+5. Never invent numbers. Label unverified results with the reason; unknown outcomes
+   remain unknown until reconciled and block blind resends.
+6. Never hide operational failure. Configure a host-owned deadline and authorized
+   alert route for each required digest/heartbeat, and report a missed run the same
+   day. Without that route, report monitoring as not configured. Missing required
+   data is an error or explicit unknown, not fabricated zeros; a verified empty
+   result may legitimately contain zero counts.
 
 Nothing specific to one deployment — its people, companies, agent names,
 schedules or folder layout — belongs in this repository. Examples are

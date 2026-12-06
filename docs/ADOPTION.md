@@ -161,15 +161,19 @@ the instance configuration changes.
    configuration — not in this repository and not in the generic core. See
    the core/configuration split in [AGENT-OPERATIONS](AGENT-OPERATIONS.md).
 5. **First digest and heartbeat.** Generate the first owner report from
-   priority contacts and open follow-ups, confirm the worker heartbeat
-   proves execution with verified counts only, then schedule the daily host
-   routine. If a digest ever misses its deadline, the alert goes out the
-   same day — no silent failure.
+   authorized CRM records and open follow-ups. Verify worker execution and
+   report contents separately, then configure
+   the authorized host routine and test its missed-run alert route. A heartbeat
+   alone does not prove digest delivery. Report missing monitoring as not
+   configured; same-day alerts require the host integration.
 6. **Operate.** Review the triage queue weekly with its named owner, watch
-   the follow-up metric (commitments closed with evidence over commitments
-   due, unknowns reported separately), and use the owner report as the
-   single entry point. Enable the optional modules (`learning`, `revenue`,
-   `marketing`) only when the workspace has the data they need.
+   the [pilot metric](OPERATIONAL-PILOT.md) (policy-compliant commitments
+   fulfilled on time over all confirmed actionable commitments due in the same
+   period, keeping unknown outcomes in the denominator), and use the owner report as the
+   single entry point. Select optional modules (`learning`, `revenue`,
+   `marketing`) or the explicit
+   `agent-full` profile as the owner requests. Enabled modules still need their
+   source data; report missing prerequisites rather than inventing results.
 
 Worked example, fictional: a small services agency maps its existing
 people/company notes, imports its open deals in shadow mode for two weeks,

@@ -11,39 +11,47 @@ The product core is the same for every business; everything that differs
 between deployments is instance configuration and stays in the operator's
 private workspace, never in this repository.
 
-| Generic core (this product) | Instance configuration (private to the operator) |
+| Capability or operating requirement | Instance configuration (private to the operator) |
 |---|---|
-| Data model: people and companies as brain entities with stable IDs, opportunities in SQLite, sources/commitments/actions with evidence and receipts | Which folders are mapped, which fields identify a person, pipeline stages and vocabulary |
-| Daily digest: worker wake digest plus the owner report — priority contacts gone quiet, actionable and overdue follow-ups, suggested actions awaiting approval. The digest never sends | Digest time, timezone and delivery channel chosen by the instance |
-| Heartbeat: the worker proves execution; only verified counts are reported | Alert deadline and who receives the alert when no digest appears |
-| Follow-up with state: commitments and actions move through planned, awaiting approval, dispatched and closed with a receipt; closing needs evidence, archiving or cancelling needs a recorded reason, per item, never in bulk without a reason | Follow-up cadence, priority tiers and who owns each queue |
-| Triage: a contact that matches no profile, or an uncertain identity, goes to a queue with a named owner and a deadline; the open question is recorded with it | Triage owner, deadline and review rhythm |
-| Privacy: message excerpts, phone numbers and conversation bodies stay out of canonical notes, digests and heartbeats; mirrors to external systems are sanitized | Which channels are ingested and their retention rules |
-| Human approval: the agent prepares, the owner approves and the send is recorded back with its receipt (or the owner explicitly selects autonomous mode within contact rules) | Approval mode, `always_ask` channels, contact hours and caps |
+| Existing core: people/company entities, opportunities, source-backed commitments, actions and receipts | Brain mappings, identity fields, stages and vocabulary |
+| Existing core: worker wake digest and owner report; host delivery must be configured separately | Digest time, timezone, audience, delivery channel and minimal summary projection |
+| Existing core: worker heartbeat; a host monitor must detect missed execution and route alerts | Deadline, monitor, authorized alert recipient and delivery evidence |
+| Existing core: explicit commitment/action transitions, approval and outcome receipts; agents must record reasons when resolving or cancelling work | Cadence, queue owners and evidence/reason capture |
+| Host workflow requirement: uncertain identity/profile cases need a named owner, question and deadline; no dedicated triage engine is installed by this guide | Existing canonical task system, triage vocabulary and review rhythm |
+| Privacy operating requirement: minimal operational summaries; scoped source evidence and authorized structured contact data remain supported | Intake authority, retention and sanitization of each host export |
+| Existing core: owner-selected approval mode, contact rules and outcome receipts | `always_ask` channels, contact hours and caps |
 
-Priority tiers follow the same split: the mechanism is generic, the highest
-tier is assigned manually by the owner and is never downgraded by an
-algorithm, and the meaning of each tier is instance vocabulary.
+For a host workflow that uses priority tiers, keep their meaning private and make
+changes to owner-assigned highest priority explicit owner decisions. This is an
+operating requirement, not a claim that the CRM implements a protected tier engine.
+Each host must verify its summary projection and alert path; these requirements do
+not imply automatic redaction, scheduled delivery or same-day alerting by the core.
 
 ## Six unbreakable rules
 
-1. Nothing is deleted without a per-item recorded reason; redundant records
-   become superseded with a link to the canonical record, never disappear.
-2. No identity merge on a similar name alone — only when email, phone or
-   source content proves it is the same person or company, through the
-   explicit audited merge.
-3. No outbound send outside the owner-selected approval mode. In approval
-   mode the owner approves the exact text with a key no agent holds; in
-   autonomous mode agents send only within the configured contact rules and
-   `always_ask` channels still wait. An agent never approves its own work.
-4. Message excerpts, phone numbers and conversation bodies stay out of
-   canonical notes, digests and heartbeats — counts, dates and paths only.
-5. No invented numbers: anything unverified is reported as unverified, with
-   the reason. An `unknown` dispatch outcome blocks blind resends until it
-   is reconciled.
-6. No silent failure: if the digest or heartbeat did not happen, the alert
-   goes out the same day. A tool without a valid base fails with a clear
-   error, never returns zeros as success.
+1. Do not delete operational records without a per-item recorded reason.
+   Prefer supersession with a canonical reference for redundant records. Explicitly
+   authorized privacy erasure remains supported; retain only permitted audit data,
+   never personal data that must be erased. External sources remain read-only.
+2. Never merge identities on a similar name alone. Verify that source evidence
+   identifies the same person or company; matching email or phone is supporting
+   evidence, not proof when shared or conflicting. Use the explicit audited merge.
+3. Respect the owner-selected approval mode. In approval mode the owner approves
+   the exact payload; in autonomous mode agents act only within configured contact
+   rules, and `always_ask` channels still wait. An agent never approves its own work
+   or receives the owner credential.
+4. Keep message excerpts, phone numbers and conversation bodies out of operational
+   digests, heartbeats and summary mirrors; use authorized counts, dates and safe
+   references. Authorized structured contact fields and exact-quote evidence stay
+   in their scoped CRM/source records under privacy and retention policy. Do not
+   copy raw conversations into canonical notes merely to produce a summary.
+5. Never invent numbers. Label unverified results with the reason; unknown outcomes
+   remain unknown until reconciled and block blind resends.
+6. Never hide operational failure. Configure a host-owned deadline and authorized
+   alert route for each required digest/heartbeat, and report a missed run the same
+   day. Without that route, report monitoring as not configured. Missing required
+   data is an error or explicit unknown, not fabricated zeros; a verified empty
+   result may legitimately contain zero counts.
 
 A fictional example: a services agency configures its digest for 07:00 in
 its timezone, an alert at 08:00, messaging and email as intake channels, two

@@ -7,11 +7,11 @@
 A self-hosted, open-source CRM for AI sales teams, with evidence-backed follow-through,
 owner-controlled approvals and bounded communication over MCP, CLI and HTTP.
 
-[![Version](https://img.shields.io/badge/release-v0.18.0-00796B)](https://github.com/criptogus/agentic-crm/releases/tag/v0.18.0)
+[![Version](https://img.shields.io/badge/release-v0.21.1-00796B)](https://github.com/criptogus/agentic-crm/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Read budget](https://img.shields.io/badge/default%20read%20budget-16%20KiB-111111)](docs/COMMUNICATION.md)
 
-[Download v0.18.0](https://github.com/criptogus/agentic-crm/releases/tag/v0.18.0) ·
+[Download latest release](https://github.com/criptogus/agentic-crm/releases/latest) ·
 [Install](#start-with-your-agent) · [Communication protocol](docs/COMMUNICATION.md) ·
 [Source and guides](README.md)
 
@@ -28,7 +28,7 @@ Repeatedly polling an empty queue adds calls without advancing a task.
 Agentic CRM starts with a compact session, serves selected fields and bounds read
 responses. Agents work one item, keep the receipt, and stop until the next wake.
 
-| Built into v0.18 | What it does |
+| Available in v0.21.1 | What it does |
 | --- | --- |
 | Compact session discovery | Returns identity, tool names, approval policy and operating rules; detailed schemas are requested when needed |
 | Focused reads | Select data with `output.fields`, IDs, filters and small pages |
@@ -87,15 +87,15 @@ evidence and rules; it does not send messages through its own email connector.
 Linux and macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.18.0/scripts/install.sh \
-  | CRM_VERSION=v0.18.0 sh -s -- --workspace "$HOME/agentic-crm" --mode approval --language en
+curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.21.1/scripts/install.sh \
+  | CRM_VERSION=v0.21.1 sh -s -- --workspace "$HOME/agentic-crm" --mode approval --language en
 ```
 
 The installer verifies the release checksum and runs setup. Register the generated
 per-agent MCP configuration in your runtime. Keep `tokens/owner.token` with the
 owner; it must never become an agent credential.
 
-Windows: download the ZIP from the [release assets](https://github.com/criptogus/agentic-crm/releases/tag/v0.18.0).
+Windows: download the ZIP from the [release assets](https://github.com/criptogus/agentic-crm/releases/latest).
 GrokBot: use the [install-and-validate prompt](prompts/GROKBOT-INSTALL-AND-VALIDATE.md).
 Other MCP clients: see the [adapters](adapters/README.md).
 
@@ -132,7 +132,7 @@ byte overrides do not remove that cap. Interfaces can change between alpha relea
 
 | Next step | Link |
 | --- | --- |
-| Release changes and upgrade notes | [v0.18.0 notes](docs/releases/v0.18.0.md) |
+| Release changes and upgrade notes | [Latest release notes](https://github.com/criptogus/agentic-crm/releases/latest) |
 | What is implemented today | [Status](docs/STATUS.md) |
 | Communication contract and limits | [Communication](docs/COMMUNICATION.md) |
 | Tool arguments and scopes | [Generated reference](docs/REFERENCE.md) |
