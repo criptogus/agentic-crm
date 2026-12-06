@@ -34,7 +34,12 @@ Already merged records are left out. Requires `brain:read` and `contacts:read`.
 - `op=merges` lists the merge history with who merged, when and why. A data-subject
   erasure removes merge records for that subject.
 
-Merges are explicit and audited; there is no automatic merge.
+Merges are explicit and audited; there is no automatic merge. A contact that
+does not confidently match any profile — including a `possible` group that is
+only a similar name — waits in the identity triage queue with an owner, an
+SLA deadline and the open question recorded (`crm_contacts` `op=triage_add`);
+resolving triage records the decision and still merges nothing by itself.
+See [FOLLOWUP-TRIAGE-PANEL](FOLLOWUP-TRIAGE-PANEL.md).
 
 ## Headquarters and branches
 

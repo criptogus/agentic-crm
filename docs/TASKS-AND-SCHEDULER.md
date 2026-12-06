@@ -16,6 +16,12 @@ Native brain workspaces default to native SQLite tasks. Create or update one wit
 An explicit update with the current revision can reopen it. `owner` is task
 metadata, not authentication.
 
+A task with `kind: "follow_up"` is a follow-up obligation with stricter
+closure: `done` requires `completed_at` + `evidence_ref`, `archived` requires
+`archived_at` + a per-item `archive_reason` (there is no bulk archive), and
+follow-ups never close as `canceled`. See
+[FOLLOWUP-TRIAGE-PANEL](FOLLOWUP-TRIAGE-PANEL.md).
+
 `crm_tasks` `op=list` returns canonical IDs and revisions. An action stores only a
 task reference `{provider, id, revision}`; it never owns an external task's state.
 Activating an action leaves the canonical task unchanged.

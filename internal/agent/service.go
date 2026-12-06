@@ -175,12 +175,16 @@ type InsightsInput struct {
 
 type ContactsInput struct {
 	ResponseOptions
-	Op       string             `json:"op,omitempty" jsonschema:"rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor) or merges (merge history)"`
-	Key      string             `json:"key,omitempty"`
-	Contacts []crm.ListContact  `json:"contacts,omitempty" jsonschema:"For check_list: up to 500 contacts from Apollo, Clay or any list"`
-	OptOut   *crm.OptOutInput   `json:"optout,omitempty"`
-	Takeover *crm.TakeoverInput `json:"takeover,omitempty"`
-	Merge    *crm.MergeInput    `json:"merge,omitempty" jsonschema:"For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage"`
+	Op       string                  `json:"op,omitempty" jsonschema:"rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor), merges (merge history), triage_add/triage_list/triage_resolve/triage_assign (identity triage queue for unmatched contacts)"`
+	Key      string                  `json:"key,omitempty"`
+	Contacts []crm.ListContact       `json:"contacts,omitempty" jsonschema:"For check_list: up to 500 contacts from Apollo, Clay or any list"`
+	OptOut   *crm.OptOutInput        `json:"optout,omitempty"`
+	Takeover *crm.TakeoverInput      `json:"takeover,omitempty"`
+	Merge    *crm.MergeInput         `json:"merge,omitempty" jsonschema:"For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage"`
+	Triage   *crm.TriageInput        `json:"triage,omitempty" jsonschema:"For op=triage_add: ref, name, question, optional owner/candidates"`
+	Resolve  *crm.TriageResolveInput `json:"resolve,omitempty" jsonschema:"For op=triage_resolve: id, expected_version, outcome, resolution"`
+	Assign   *crm.TriageAssignInput  `json:"assign,omitempty" jsonschema:"For op=triage_assign: id, expected_version, owner and/or question"`
+	State    string                  `json:"state,omitempty" jsonschema:"For op=triage_list: open (default), resolved, dismissed or all"`
 }
 
 type RevenueInput struct {
@@ -251,9 +255,9 @@ type ReportsInput struct {
 	Customer             string `json:"customer,omitempty" jsonschema:"commercial: optional visible entity ID for a customer-specific brief"`
 	IncludeAds           bool   `json:"include_ads,omitempty" jsonschema:"commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view"`
 	ResponseOptions
-	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"`
+	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"`
 	GroupBy string          `json:"group_by,omitempty" jsonschema:"For scoreboard: agent, person (default) or team"`
-	Days    int             `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7"`
+	Days    int             `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90); for owner and panel: 1..90, default 7"`
 	Audit   crm.AuditFilter `json:"audit,omitempty" jsonschema:"For access_audit (requires audit:read): filter by actor, record_id, decision or since"`
 }
 
@@ -354,6 +358,9 @@ var CommandScopes = map[string][]string{
 	"update_quote":              {"revenue:write"},
 	"snapshot_forecast":         {"revenue:write", "analytics:read"},
 	"merge_entities":            {"opportunities:manage", "brain:read"},
+	"add_triage":                {"contacts:write"},
+	"resolve_triage":            {"contacts:write"},
+	"assign_triage":             {"contacts:write"},
 }
 
 var CommandNames = []string{
@@ -367,7 +374,7 @@ var CommandNames = []string{
 	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps", "record_observation",
 	"capture_lead", "record_touches", "record_spend", "record_economics", "record_economics_evidence", "save_segment", "save_journey", "enroll_journey", "advance_journey",
 	"save_quote", "decide_quote", "update_quote", "snapshot_forecast", "record_commercial_event",
-	"merge_entities",
+	"merge_entities", "add_triage", "resolve_triage", "assign_triage",
 }
 
 func failure(code, message, recovery string) Result {
@@ -1522,6 +1529,18 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			data = v
+		case "panel":
+			if denied := s.authorizeAll("opportunities:read", "actions:read", "commitments:read", "contacts:read", "tasks:read", "brain:read"); denied != nil {
+				return *denied
+			}
+			if a.Days < 0 || a.Days > 90 {
+				return invalid(errors.New("days must be 1..90 for kind=panel (default 7)"))
+			}
+			v, e := s.panel(a.Days, allow)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
 		case "summary":
 			if denied := s.authorizeAll("analytics:read", "commitments:read"); denied != nil {
 				return *denied
@@ -1588,7 +1607,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = map[string]any{"entries": v, "retention_days": s.Brain.Access.AuditDays(), "note": "Who read which record and every refusal; no content or queries are stored."}
 		default:
-			return invalid(errors.New("kind must be summary, analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"))
+			return invalid(errors.New("kind must be summary, owner, panel, analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"))
 		}
 
 	case "crm_events":
@@ -1759,8 +1778,51 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return Result{Error: f}
 			}
 			data = res
+		case "triage_add":
+			if a.Triage == nil {
+				return invalid(errors.New("triage payload required"))
+			}
+			res, f := s.executeCommand(crm.Command{Key: a.Key, Operation: "add_triage", Triage: a.Triage})
+			if f != nil {
+				return Result{Error: f}
+			}
+			data = res
+		case "triage_list":
+			if denied := s.authorize("contacts:read"); denied != nil {
+				return *denied
+			}
+			state := firstNonEmpty(a.State, "open")
+			if state == "all" {
+				state = ""
+			}
+			if state != "" && state != "open" && state != "resolved" && state != "dismissed" {
+				return invalid(errors.New("state must be open, resolved, dismissed or all"))
+			}
+			v, e := s.Store.TriageItems(state, now())
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"items": v, "total": len(v), "summary": crm.SummarizeTriage(v, s.Brain.TriageSLAHours()), "instruction": "Uncertain identity stays in triage with its question recorded. Never merge by similar name; resolve with evidence, then merge explicitly if warranted."}
+		case "triage_resolve":
+			if a.Resolve == nil {
+				return invalid(errors.New("resolve payload required"))
+			}
+			res, f := s.executeCommand(crm.Command{Key: a.Key, Operation: "resolve_triage", TriageResolve: a.Resolve})
+			if f != nil {
+				return Result{Error: f}
+			}
+			data = res
+		case "triage_assign":
+			if a.Assign == nil {
+				return invalid(errors.New("assign payload required"))
+			}
+			res, f := s.executeCommand(crm.Command{Key: a.Key, Operation: "assign_triage", TriageAssign: a.Assign})
+			if f != nil {
+				return Result{Error: f}
+			}
+			data = res
 		default:
-			return invalid(errors.New("op must be rules, check_list, optout or takeover"))
+			return invalid(errors.New("op must be rules, check_list, optout, takeover, duplicates, merge, merges, triage_add, triage_list, triage_resolve or triage_assign"))
 		}
 
 	case "crm_revenue":

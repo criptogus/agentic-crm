@@ -41,6 +41,7 @@ type Config struct {
 	Marketing     MarketingPolicy `json:"marketing,omitempty"`
 	Language      string          `json:"language,omitempty" jsonschema:"en (default) or pt-BR for agent-facing recovery guidance and the owner console"`
 	Contact       *ContactPolicy  `json:"contact,omitempty"`
+	Triage        *TriagePolicy   `json:"triage,omitempty" jsonschema:"Identity triage queue: sla_hours and default_owner"`
 	Learning      LearningPolicy  `json:"learning,omitempty"`
 	// View is set per caller by the agent layer: it hides or projects entities.
 	View        func(Entity) (Entity, bool) `json:"-"`
@@ -281,6 +282,9 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if c.Language != "" && c.Language != "en" && c.Language != "pt-BR" {
 		return c, errors.New("language must be en or pt-BR")
+	}
+	if e = validateTriage(c.Triage); e != nil {
+		return c, e
 	}
 	if e = validateContact(c.Contact); e != nil {
 		return c, e
@@ -545,7 +549,7 @@ func ScanBrain(c Config) (Scan, error) {
 
 var allowedEntityMeta = map[string]bool{
 	"email": true, "phone": true, "role": true, "company": true, "website": true,
-	"linkedin": true, "x": true, "telegram": true, "status": true, "parent_id": true,
+	"linkedin": true, "x": true, "telegram": true, "status": true, "parent_id": true, "tier": true,
 	"owner_approved_at": true, "version": true, "doc_kind": true,
 }
 

@@ -17,7 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const SchemaVersion = 18
+const SchemaVersion = 19
 
 var ErrConflict = errors.New("conflict: record changed; reload before retrying")
 
@@ -425,9 +425,11 @@ func migrate(db *sql.DB) error {
  CREATE INDEX IF NOT EXISTS commercial_events_related ON commercial_events(related_id);
  CREATE UNIQUE INDEX IF NOT EXISTS commercial_events_correction ON commercial_events(supersedes) WHERE supersedes!='';
  CREATE TABLE IF NOT EXISTS relationship_observations(id TEXT PRIMARY KEY,subject_id TEXT NOT NULL,supersedes TEXT NOT NULL,payload BLOB NOT NULL);
+ CREATE TABLE IF NOT EXISTS triage_items(id TEXT PRIMARY KEY,ref TEXT NOT NULL,payload BLOB NOT NULL,state TEXT NOT NULL);
+ CREATE UNIQUE INDEX IF NOT EXISTS triage_open_ref ON triage_items(ref) WHERE state='open';
  CREATE INDEX IF NOT EXISTS relationship_observations_subject ON relationship_observations(subject_id);
  CREATE UNIQUE INDEX IF NOT EXISTS relationship_observations_correction ON relationship_observations(supersedes) WHERE supersedes!='';
- PRAGMA user_version=18;`)
+ PRAGMA user_version=19;`)
 	if e != nil {
 		return e
 	}

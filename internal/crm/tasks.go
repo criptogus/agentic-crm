@@ -21,13 +21,26 @@ type TaskProvider struct {
 	Namespace     string `json:"namespace,omitempty"`
 	MaxAgeSeconds int    `json:"max_age_seconds,omitempty"`
 }
+
+// Task is one canonical task. A task with Kind "follow_up" is a follow-up
+// obligation (call, send, check back) and carries stricter closure rules
+// than a general task: done requires CompletedAt plus EvidenceRef, archived
+// requires ArchivedAt plus ArchiveReason, and each item is closed on its own
+// record — there is no bulk archive. General tasks keep the legacy states.
 type Task struct {
-	ID       string `json:"id,omitempty"`
-	Title    string `json:"title"`
-	State    string `json:"state"`
-	Owner    string `json:"owner"`
-	Due      string `json:"due,omitempty"`
-	Revision string `json:"revision,omitempty"`
+	ID            string `json:"id,omitempty"`
+	Title         string `json:"title"`
+	State         string `json:"state" jsonschema:"open, done, canceled, or archived (follow_up tasks)"`
+	Owner         string `json:"owner"`
+	Due           string `json:"due,omitempty"`
+	Revision      string `json:"revision,omitempty"`
+	Kind          string `json:"kind,omitempty" jsonschema:"follow_up for a follow-up obligation; omit for a general task"`
+	EntityID      string `json:"entity_id,omitempty" jsonschema:"Optional person/organization the follow-up is about"`
+	OpportunityID string `json:"opportunity_id,omitempty" jsonschema:"Optional opportunity the follow-up is about"`
+	CompletedAt   string `json:"completed_at,omitempty" jsonschema:"RFC3339; required with evidence_ref when a follow_up task is done"`
+	EvidenceRef   string `json:"evidence_ref,omitempty" jsonschema:"Where the completion evidence lives (source ID, receipt, message ID); required when a follow_up task is done"`
+	ArchivedAt    string `json:"archived_at,omitempty" jsonschema:"RFC3339; required with archive_reason when a follow_up task is archived"`
+	ArchiveReason string `json:"archive_reason,omitempty" jsonschema:"Why this single follow-up will not be done; required when archived, never a bulk reason"`
 }
 type TaskRef struct {
 	Provider string `json:"provider"`
@@ -61,15 +74,106 @@ func validTask(t Task) error {
 	if strings.TrimSpace(t.Title) == "" || len(t.Title) > 300 || strings.TrimSpace(t.Owner) == "" || len(t.Owner) > 200 || len(t.ID) > 300 || len(t.Revision) > 300 {
 		return errors.New("task title and owner required; fields exceed limits")
 	}
-	if t.State != "open" && t.State != "done" && t.State != "canceled" {
-		return errors.New("task state must be open, done or canceled")
+	if t.Kind != "" && t.Kind != "follow_up" {
+		return errors.New("task kind must be follow_up or omitted")
 	}
-	if t.Due != "" {
-		if _, e := time.Parse(time.RFC3339Nano, t.Due); e != nil {
-			return errors.New("task due must be RFC3339")
+	if len(t.EntityID) > 300 || len(t.OpportunityID) > 300 || len(t.EvidenceRef) > 500 || len(t.ArchiveReason) > 500 {
+		return errors.New("task link, evidence_ref and archive_reason fields exceed limits")
+	}
+	switch t.State {
+	case "open", "done", "canceled":
+	case "archived":
+		if t.Kind != "follow_up" {
+			return errors.New("only follow_up tasks can be archived; general tasks use canceled")
+		}
+	default:
+		return errors.New("task state must be open, done, canceled or archived")
+	}
+	for _, ts := range []struct{ name, value string }{{"due", t.Due}, {"completed_at", t.CompletedAt}, {"archived_at", t.ArchivedAt}} {
+		if ts.value != "" {
+			if _, e := time.Parse(time.RFC3339Nano, ts.value); e != nil {
+				return errors.New("task " + ts.name + " must be RFC3339")
+			}
+		}
+	}
+	if t.Kind == "follow_up" {
+		// Closure is evidence-bearing and per item: a follow-up cannot be
+		// marked done without when + proof, nor archived without when + why.
+		switch t.State {
+		case "done":
+			if t.CompletedAt == "" || strings.TrimSpace(t.EvidenceRef) == "" {
+				return errors.New("done follow_up task requires completed_at and evidence_ref")
+			}
+			if t.ArchivedAt != "" || t.ArchiveReason != "" {
+				return errors.New("done follow_up task must not carry archived_at or archive_reason")
+			}
+		case "archived":
+			if t.ArchivedAt == "" || strings.TrimSpace(t.ArchiveReason) == "" {
+				return errors.New("archived follow_up task requires archived_at and archive_reason for this item")
+			}
+			if t.CompletedAt != "" || t.EvidenceRef != "" {
+				return errors.New("archived follow_up task must not carry completed_at or evidence_ref")
+			}
+		case "open":
+			if t.CompletedAt != "" || t.EvidenceRef != "" || t.ArchivedAt != "" || t.ArchiveReason != "" {
+				return errors.New("open follow_up task must not carry closure fields; clear them when reopening")
+			}
+		case "canceled":
+			return errors.New("follow_up tasks close as done (with evidence) or archived (with reason), not canceled")
 		}
 	}
 	return nil
+}
+
+// FollowUpStats summarizes follow_up tasks only. CompletionRate is
+// done/(done+archived) over closed follow-ups and is nil when none closed,
+// so an empty queue never reads as 0% or 100%.
+type FollowUpStats struct {
+	Open           int      `json:"open"`
+	OverdueOpen    int      `json:"overdue_open"`
+	Done           int      `json:"done"`
+	Archived       int      `json:"archived"`
+	DoneInWindow   int      `json:"done_in_window"`
+	ArchivedInWin  int      `json:"archived_in_window"`
+	CompletionRate *float64 `json:"completion_rate"`
+	OldestOpenDue  string   `json:"oldest_open_due,omitempty"`
+}
+
+func SummarizeFollowUps(tasks []Task, at time.Time, windowDays int) FollowUpStats {
+	var st FollowUpStats
+	since := at.AddDate(0, 0, -windowDays)
+	for _, t := range tasks {
+		if t.Kind != "follow_up" {
+			continue
+		}
+		switch t.State {
+		case "open":
+			st.Open++
+			if t.Due != "" {
+				if due, e := time.Parse(time.RFC3339Nano, t.Due); e == nil && due.Before(at) {
+					st.OverdueOpen++
+				}
+				if st.OldestOpenDue == "" || t.Due < st.OldestOpenDue {
+					st.OldestOpenDue = t.Due
+				}
+			}
+		case "done":
+			st.Done++
+			if ts, e := time.Parse(time.RFC3339Nano, t.CompletedAt); e == nil && !ts.Before(since) {
+				st.DoneInWindow++
+			}
+		case "archived":
+			st.Archived++
+			if ts, e := time.Parse(time.RFC3339Nano, t.ArchivedAt); e == nil && !ts.Before(since) {
+				st.ArchivedInWin++
+			}
+		}
+	}
+	if closed := st.Done + st.Archived; closed > 0 {
+		rate := float64(st.Done) / float64(closed)
+		st.CompletionRate = &rate
+	}
+	return st
 }
 func externalSnapshot(c Config, now time.Time) (TaskSnapshot, error) {
 	f, e := os.Open(c.Tasks.Path)
@@ -148,6 +252,13 @@ func saveTask(tx *sql.Tx, c Config, t Task) (Task, error) {
 	}
 	if e := validTask(t); e != nil {
 		return t, e
+	}
+	for _, ts := range []string{t.CompletedAt, t.ArchivedAt} {
+		if ts != "" {
+			if at, e := time.Parse(time.RFC3339Nano, ts); e == nil && at.After(time.Now().UTC().Add(5*time.Minute)) {
+				return t, errors.New("task completed_at/archived_at cannot be in the future")
+			}
+		}
 	}
 	fresh := t.ID == ""
 	old := t.Revision
