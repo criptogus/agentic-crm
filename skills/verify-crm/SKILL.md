@@ -87,3 +87,10 @@ Retain missing/failed/unknown runs, model/runtime/prompt/skill versions, reporte
 costs and sampled human reviews. Exit 2 is incomplete or synthetic, never live
 acceptance. This helper executes no model and grants no spending/outbound authority.
 Run the existing batch E2E, including `e2e_agent_evaluation.py`, after scorer changes.
+
+For R2 pilot reporting, run `scripts/pilot_report.py --input PRIVATE_MANIFEST
+--output NEW_PRIVATE_REPORT` following `docs/OPERATIONAL-PILOT.md`. Use a complete
+authorized census and pinned commitment captures, preserve failures/unknowns and
+report unknown costs as null. Exit 2 is incomplete/attention/synthetic, never a
+completed live pilot. Keep each weekly input/report immutable. The standard batch
+runs `e2e_pilot_report.py`; it does not contact a provider or verify real customers.

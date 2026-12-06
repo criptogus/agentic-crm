@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "pilot_id": "replace-with-pilot-id",
+  "owner_ref": "replace-with-owner-reference",
+  "kind": "host_reported",
+  "start": "2026-12-01",
+  "end": "2026-12-08",
+  "as_of": "2026-12-08T00:00:00Z",
+  "census_complete": false,
+  "census_ref": "replace-with-private-census-reference",
+  "records": []
+}
