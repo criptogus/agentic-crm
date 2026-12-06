@@ -45,6 +45,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
   run('revenue-marketing-security-e2e',[sys.executable,'scripts/e2e_revenue_marketing.py',binary])
   run('installer-e2e',[sys.executable,'scripts/e2e_install.py',binary])
   run('accounts-duplicates-e2e',[sys.executable,'scripts/e2e_accounts.py',binary])
+  run('followup-triage-panel-e2e',[sys.executable,'scripts/e2e_followup_triage_panel.py',binary])
   if sys.platform=='darwin' and not a.binary:
    env=os.environ.copy();env.update(GOOS='linux',GOARCH='amd64',CGO_ENABLED='0')
    start=time.monotonic();r=subprocess.run(['go','build','-o',tmp+'/crm-linux','./cmd/crm'],cwd=root,env=env,capture_output=True,text=True)

@@ -42,6 +42,9 @@ type Command struct {
 	Upload            *UploadInput            `json:"upload,omitempty"`
 	OptOut            *OptOutInput            `json:"optout,omitempty"`
 	Merge             *MergeInput             `json:"merge,omitempty"`
+	Triage            *TriageInput            `json:"triage,omitempty"`
+	TriageResolve     *TriageResolveInput     `json:"triage_resolve,omitempty"`
+	TriageAssign      *TriageAssignInput      `json:"triage_assign,omitempty"`
 	Takeover          *TakeoverInput          `json:"takeover,omitempty"`
 	Response          *ResponseInput          `json:"response,omitempty"`
 	Experiment        *ExperimentInput        `json:"experiment,omitempty"`
@@ -115,6 +118,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		in.OptOut != nil, in.Takeover != nil, in.Response != nil, in.Experiment != nil, in.Assign != nil, in.Decide != nil, in.Review != nil, in.NPS != nil,
 		in.Capture != nil, in.Touches != nil, in.Spend != nil, in.Segment != nil, in.Journey != nil, in.Enroll != nil, in.Advance != nil,
 		in.Quote != nil, in.QuoteDecision != nil, in.QuoteUpdate != nil, in.Snapshot != nil, in.Merge != nil,
+		in.Triage != nil, in.TriageResolve != nil, in.TriageAssign != nil,
 	} {
 		if present {
 			count++
@@ -164,6 +168,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		"update_quote":              in.QuoteUpdate != nil,
 		"snapshot_forecast":         in.Snapshot != nil,
 		"merge_entities":            in.Merge != nil,
+		"add_triage":                in.Triage != nil,
+		"resolve_triage":            in.TriageResolve != nil,
+		"assign_triage":             in.TriageAssign != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
@@ -214,6 +221,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if _, e = tx.Exec("UPDATE commands SET key=key WHERE 0"); e != nil {
 		return result, e
 	}
+	if e = taskTriageCommandAccess(tx, c, actor, in, access); e != nil {
+		return result, e
+	}
 	if in.Observation != nil {
 		if e = checkObservationAccess(tx, c, *in.Observation, access, true, 0); e != nil {
 			return result, e
@@ -244,6 +254,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if e == nil {
 		if oldHash != hash {
 			return result, ErrKeyReuse
+		}
+		if e = taskTriageReplayAccess(tx, c, in, cached, access); e != nil {
+			return result, e
 		}
 		if in.Capture != nil && access != nil && access.canSeeOwner != nil {
 			var prior struct {
@@ -367,6 +380,18 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "merge_entities":
 		value, e = mergeEntities(tx, actor, mergeKind, *in.Merge, time.Now().UTC())
 		id = in.Merge.DuplicateID
+	case "add_triage":
+		var out TriageItem
+		out, e = addTriage(tx, c, actor, *in.Triage, time.Now().UTC())
+		value, id = out, out.ID
+	case "resolve_triage":
+		var out TriageItem
+		out, e = resolveTriage(tx, actor, *in.TriageResolve, time.Now().UTC())
+		value, id = out, out.ID
+	case "assign_triage":
+		var out TriageItem
+		out, e = assignTriage(tx, actor, *in.TriageAssign, time.Now().UTC())
+		value, id = out, out.ID
 	case "takeover":
 		value, e = recordTakeover(tx, actor, *in.Takeover, time.Now().UTC())
 		id = in.Takeover.OpportunityID

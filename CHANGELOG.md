@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add evidence-bearing follow-up closure, scoped identity triage with SLA and
+  a combined operational panel. Current visibility applies before summaries,
+  deduplication, mutation and cached replay; unavailable task counts are omitted.
+- Migrate schema 18 to 19 for triage. Rollback to an older binary requires the
+  matching pre-upgrade database/configuration backup.
+
 - Refresh PRODUCT.md download links to the latest release and pin its install
   example to v0.21.1.
 - Document the generic core versus private instance configuration, the six

@@ -144,3 +144,11 @@ host census records and hash-pinned CRM captures. It retains unknown/cancelled
 commitments in due denominators, separates policy compliance and missing metrics,
 and never treats tool counts or fixtures as commercial success. See
 [operational pilot](OPERATIONAL-PILOT.md). No live four-week pilot is claimed.
+
+## Follow-up closure and identity triage
+
+[Follow-up tasks, triage and panel](FOLLOWUP-TRIAGE-PANEL.md) add explicit
+per-item closure evidence/reasons, a scoped identity queue and a computed
+operational report. Unavailable task statistics are omitted. Schema 19 requires
+a matching pre-upgrade backup for rollback to older binaries. These changes do
+not activate host ingestion, daily digest delivery or provider confirmation.

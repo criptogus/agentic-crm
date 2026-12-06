@@ -24,6 +24,7 @@ Skill installation grants no scopes, spending authority or connector permission.
 5. Plan authorized follow-up or hand off using existing directory identities. Acknowledge signals only after recording a resolution or durable next action. Do not acknowledge away unresolved failures.
 6. Compare a play's outcomes over a stated window and sample size. Propose changes with evidence; do not relax guardrails, edit policy, or enable auto-approval.
 7. Weekly, read `crm_contacts` (`op: "duplicates"`). Merge only `likely` groups whose records clearly describe the same person or company, with `op: "merge"` and the group's reason; list `possible` groups for a human to decide. Never merge to make a number look better. See docs/ACCOUNTS.md.
+8. Read the single panel (`crm_reports`, `kind: "panel"`) for digest, pipeline, tiers, follow-up completion and the triage queue in one read. Work the oldest and SLA-breached triage items first (`crm_contacts`, `op: "triage_list"`); an unmatched contact stays in triage with its question recorded — never merge by similar name. Close follow-ups one by one: `done` only with `completed_at` + `evidence_ref`, `archived` only with `archived_at` + a per-item reason; never bulk-archive to improve the rate. See docs/FOLLOWUP-TRIAGE-PANEL.md.
 
 ## Completion
 

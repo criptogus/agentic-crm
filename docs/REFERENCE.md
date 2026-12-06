@@ -682,17 +682,23 @@ List promises (op=list), extract exact-quote commitments (op=save), or resolve/c
 
 ## crm_contacts
 
-Responsible outbound: read contact rules (op=rules), check a prospect list before outreach (op=check_list: opted_out, customer, open_opportunity, recently_contacted, ok), record an opt-out (op=optout) or a human takeover/release (op=takeover). Opt-outs and takeovers block every agent.
+Responsible outbound: read contact rules (op=rules), check a prospect list before outreach (op=check_list: opted_out, customer, open_opportunity, recently_contacted, ok), record an opt-out (op=optout) or a human takeover/release (op=takeover). Identity triage for unmatched contacts: triage_add (owner, SLA, recorded question), triage_list, triage_assign, triage_resolve; resolving never merges — merges stay explicit (op=duplicates, op=merge, op=merges). Opt-outs and takeovers block every agent.
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `assign` | null object | For op=triage_assign: id, expected_version, owner and/or question |
 | `contacts` | null array | For check_list: up to 500 contacts from Apollo, Clay or any list |
 | `key` | string |  |
+| `limit` | integer | Maximum records, default 20, range 1 to 100 |
 | `merge` | null object | For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage |
-| `op` | string | rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor) or merges (merge history) |
+| `offset` | integer | Zero-based offset; pagination is not a consistent snapshot across concurrent writes |
+| `op` | string | rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor), merges (merge history), triage_add/triage_list/triage_resolve/triage_assign (identity triage queue for unmatched contacts) |
 | `optout` | null object |  |
 | `output` | null object | Optional read output controls |
+| `resolve` | null object | For op=triage_resolve: id, expected_version, outcome, resolution |
+| `state` | string | For op=triage_list: open (default), resolved, dismissed or all |
 | `takeover` | null object |  |
+| `triage` | null object | For op=triage_add: ref, name, question, optional owner/candidates |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -701,6 +707,34 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
 {
   "additionalProperties": false,
   "properties": {
+    "assign": {
+      "additionalProperties": false,
+      "description": "For op=triage_assign: id, expected_version, owner and/or question",
+      "properties": {
+        "expected_version": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "owner": {
+          "description": "New owner; omit to keep",
+          "type": "string"
+        },
+        "question": {
+          "description": "Replacement open question; omit to keep",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_version"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "contacts": {
       "description": "For check_list: up to 500 contacts from Apollo, Clay or any list",
       "items": {
@@ -736,6 +770,10 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
     "key": {
       "type": "string"
     },
+    "limit": {
+      "description": "Maximum records, default 20, range 1 to 100",
+      "type": "integer"
+    },
     "merge": {
       "additionalProperties": false,
       "description": "For op=merge: survivor_id, duplicate_id and reason; needs opportunities:manage",
@@ -763,8 +801,12 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
         "object"
       ]
     },
+    "offset": {
+      "description": "Zero-based offset; pagination is not a consistent snapshot across concurrent writes",
+      "type": "integer"
+    },
     "op": {
-      "description": "rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor) or merges (merge history)",
+      "description": "rules (default), check_list, optout, takeover, duplicates (find likely duplicate people/organizations), merge (merge one duplicate into a survivor), merges (merge history), triage_add/triage_list/triage_resolve/triage_assign (identity triage queue for unmatched contacts)",
       "type": "string"
     },
     "optout": {
@@ -812,6 +854,44 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
         "object"
       ]
     },
+    "resolve": {
+      "additionalProperties": false,
+      "description": "For op=triage_resolve: id, expected_version, outcome, resolution",
+      "properties": {
+        "expected_version": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "outcome": {
+          "description": "matched (existing profile), created (new profile), duplicate (same as resolved_entity_id; merge separately) or dismissed (not a real contact)",
+          "type": "string"
+        },
+        "resolution": {
+          "description": "How the recorded question was answered; required for every outcome",
+          "type": "string"
+        },
+        "resolved_entity_id": {
+          "description": "Required for matched, created and duplicate",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_version",
+        "outcome",
+        "resolution"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "state": {
+      "description": "For op=triage_list: open (default), resolved, dismissed or all",
+      "type": "string"
+    },
     "takeover": {
       "additionalProperties": false,
       "properties": {
@@ -832,6 +912,51 @@ Responsible outbound: read contact rules (op=rules), check a prospect list befor
       },
       "required": [
         "opportunity_id"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "triage": {
+      "additionalProperties": false,
+      "description": "For op=triage_add: ref, name, question, optional owner/candidates",
+      "properties": {
+        "candidate_entity_ids": {
+          "description": "Profiles this contact might be; candidates only, never auto-merged",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "hint": {
+          "description": "Bounded matching hint (company, channel, partial identifier); no secrets",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name as seen in the source; not proof of identity",
+          "type": "string"
+        },
+        "owner": {
+          "description": "Who owns resolving it; defaults to triage.default_owner, then the caller",
+          "type": "string"
+        },
+        "question": {
+          "description": "The exact identity question that must be answered to resolve this item",
+          "type": "string"
+        },
+        "ref": {
+          "description": "Stable reference for this unmatched contact in the source system; one open item per ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "name",
+        "question"
       ],
       "type": [
         "null",
@@ -2901,19 +3026,19 @@ Import immutable financial evidence with economics_evidence. Record an immutable
 
 ## crm_reports
 
-Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence_id and evaluation_evidence_id; reports drift and abstention without refitting. Automatically reconcile imported CAC controls (kind=cac_reconciliation) and forecast finite-horizon contribution with temporal calibration gates (kind=ltv_forecast). Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
+Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence_id and evaluation_evidence_id; reports drift and abstention without refitting. Automatically reconcile imported CAC controls (kind=cac_reconciliation) and forecast finite-horizon contribution with temporal calibration gates (kind=ltv_forecast). Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), panel (single aggregate: digest, pipeline, tiers, follow-up closure rate, identity triage queue), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `audit` | object | For access_audit (requires audit:read): filter by actor, record_id, decision or since |
 | `customer` | string | commercial: optional visible entity ID for a customer-specific brief |
-| `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7 |
+| `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner and panel: 1..90, default 7 |
 | `evaluation_evidence_id` | string | ltv_monitor: later immutable LTV history import; evaluated without retraining |
 | `evidence_id` | string | cac_reconciliation, ltv_forecast or ltv_monitor: immutable evidence import ID |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
 | `include_ads` | boolean | commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view |
 | `initial_value_minor` | null integer | ltv_forecast: known initial purchase value for a new customer in the imported population |
-| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit |
+| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit |
 | `output` | null object | Optional read output controls |
 | `snapshot_id` | string | unit_economics: required immutable economics snapshot ID |
 
@@ -2953,7 +3078,7 @@ Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence
       "type": "string"
     },
     "days": {
-      "description": "For pipeline_history: look-back window in days (1..730, default 90); for owner: 1..90, default 7",
+      "description": "For pipeline_history: look-back window in days (1..730, default 90); for owner and panel: 1..90, default 7",
       "type": "integer"
     },
     "evaluation_evidence_id": {
@@ -2980,7 +3105,7 @@ Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence
       ]
     },
     "kind": {
-      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit",
+      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit",
       "type": "string"
     },
     "output": {
@@ -3922,7 +4047,7 @@ Discover capabilities, caller identity/scopes, provider readiness, pipeline/fiel
 
 ## crm_tasks
 
-List canonical tasks from native or external JSON snapshot provider (op=list), or create/update native tasks (op=save).
+List canonical tasks from native or external JSON snapshot provider (op=list), or create/update native tasks (op=save). kind=follow_up tasks close as done only with completed_at + evidence_ref, or archived only with archived_at + a per-item archive_reason; there is no bulk archive.
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -3979,10 +4104,38 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
     "task": {
       "additionalProperties": false,
       "properties": {
+        "archive_reason": {
+          "description": "Why this single follow-up will not be done; required when archived, never a bulk reason",
+          "type": "string"
+        },
+        "archived_at": {
+          "description": "RFC3339; required with archive_reason when a follow_up task is archived",
+          "type": "string"
+        },
+        "completed_at": {
+          "description": "RFC3339; required with evidence_ref when a follow_up task is done",
+          "type": "string"
+        },
         "due": {
           "type": "string"
         },
+        "entity_id": {
+          "description": "Optional person/organization the follow-up is about",
+          "type": "string"
+        },
+        "evidence_ref": {
+          "description": "Where the completion evidence lives (source ID, receipt, message ID); required when a follow_up task is done",
+          "type": "string"
+        },
         "id": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "follow_up for a follow-up obligation; omit for a general task",
+          "type": "string"
+        },
+        "opportunity_id": {
+          "description": "Optional opportunity the follow-up is about",
           "type": "string"
         },
         "owner": {
@@ -3992,6 +4145,7 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
           "type": "string"
         },
         "state": {
+          "description": "open, done, canceled, or archived (follow_up tasks)",
           "type": "string"
         },
         "title": {
@@ -4062,3 +4216,6 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `snapshot_forecast` | revenue:write, analytics:read |
 | `record_commercial_event` | revenue:write, revenue:read, sources:read, brain:read, opportunities:read |
 | `merge_entities` | opportunities:manage, brain:read |
+| `add_triage` | contacts:write |
+| `resolve_triage` | contacts:write |
+| `assign_triage` | contacts:write |

@@ -15,6 +15,7 @@ single-attempt tokens and honest outcomes (`delivered`, `failed`, `unknown`).
 | Open single send attempt | Host agent | `crm_actions` (`op="dispatch"`) → `dispatch_token` |
 | Deliver via connector & report receipt | Host agent | `crm_actions` (`op="outcome"`, `receipt_ref` or `unknown`) |
 | Measure follow-through | Any reader | `crm_reports` (`kind="fulfillment"` or `"summary"`) |
+| Track follow-up obligations, triage unmatched contacts, read the single panel | Any agent | `crm_tasks` (`kind="follow_up"`), `crm_contacts` (`op="triage_add"`/`"triage_list"`), `crm_reports` (`kind="panel"`) — see [FOLLOWUP-TRIAGE-PANEL](FOLLOWUP-TRIAGE-PANEL.md) |
 
 ## Channels & approval modes
 

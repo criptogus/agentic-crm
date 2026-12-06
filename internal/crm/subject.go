@@ -612,7 +612,7 @@ func dealsTx(tx *sql.Tx) ([]Deal, error) {
 // eraseRelated removes derived evidence and invalidates cached replies while
 // preserving command keys: replaying an erased command must never recreate it.
 func eraseRelated(tx *sql.Tx, ids map[string]bool, idents []string, records map[string]bool, res *ErasureResult, now string) error {
-	for _, table := range []string{"commitments", "insights", "tasks", "signals", "reasoning_runs"} {
+	for _, table := range []string{"commitments", "insights", "tasks", "signals", "reasoning_runs", "triage_items"} {
 		rows, e := tx.Query("SELECT id,payload FROM " + table)
 		if e != nil {
 			return e
@@ -664,6 +664,18 @@ func eraseRelated(tx *sql.Tx, ids map[string]bool, idents []string, records map[
 					obj["state"] = "cancelled"
 				}
 			}
+			if table == "triage_items" {
+				for _, key := range []string{"name", "hint", "question", "resolution", "ref"} {
+					if _, ok := obj[key]; ok {
+						obj[key] = erased
+					}
+				}
+				obj["candidate_entity_ids"] = []any{}
+				if obj["state"] == "open" {
+					obj["state"] = "dismissed"
+					obj["outcome"] = "dismissed"
+				}
+			}
 			if table == "insights" {
 				for _, key := range []string{"summary", "rationale", "recommendation", "content", "text", "body"} {
 					if _, ok := obj[key]; ok {
@@ -683,13 +695,17 @@ func eraseRelated(tx *sql.Tx, ids map[string]bool, idents []string, records map[
 		for _, u := range updates {
 			query := "UPDATE " + table + " SET payload=? WHERE id=?"
 			args := []any{u.raw, u.id}
-			if table == "commitments" || table == "signals" {
+			if table == "commitments" || table == "signals" || table == "triage_items" {
 				query = "UPDATE " + table + " SET payload=?,state=json_extract(?,'$.state') WHERE id=?"
 				args = []any{u.raw, u.raw, u.id}
 			}
 			if table == "tasks" {
 				query = "UPDATE tasks SET payload=?,revision=? WHERE id=?"
 				args = []any{u.raw, digest(string(u.raw)), u.id}
+			}
+			if table == "triage_items" {
+				query = "UPDATE triage_items SET payload=?,state=json_extract(?,'$.state'),ref=? WHERE id=?"
+				args = []any{u.raw, u.raw, erased + ":" + u.id, u.id}
 			}
 			if _, e = tx.Exec(query, args...); e != nil {
 				return e
@@ -762,7 +778,7 @@ func scrubSubjectJSON(v any, idents []string) {
 }
 
 func exportRelated(s *Store, r *SubjectReport, idents []string, records map[string]bool) error {
-	for _, table := range []string{"insights", "tasks", "signals", "reasoning_runs", "commands"} {
+	for _, table := range []string{"insights", "tasks", "signals", "reasoning_runs", "triage_items", "commands"} {
 		query := "SELECT id,payload FROM " + table
 		if table == "commands" {
 			query = "SELECT '',result FROM commands"

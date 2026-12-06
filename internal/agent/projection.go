@@ -303,6 +303,18 @@ func auditRecordIDs(value any, ids map[string]bool) {
 		add(v.ID)
 	case crm.Action:
 		add(v.ID)
+	case OwnerReport:
+		auditRecordIDs(v.WaitingForYou, ids)
+		auditRecordIDs(v.LatePromises, ids)
+		auditRecordIDs(v.NextActionsDue, ids)
+	case OwnerReportItem:
+		add(v.ID)
+		add(v.Opportunity)
+	case Panel:
+		auditRecordIDs(v.Digest, ids)
+		auditRecordIDs(v.TriageQueue, ids)
+	case crm.TriageItem:
+		add(v.ID)
 	case crm.Task:
 		add(v.ID)
 	case crm.Signal:
@@ -335,6 +347,14 @@ func auditRecordIDs(value any, ids map[string]bool) {
 }
 
 func (s Service) eventVisible(ev crm.Event, allow func(string) bool) bool {
+	if ev.Operation == "save_task" {
+		task, err := s.Store.Task(ev.RecordID)
+		return err == nil && s.taskVisible(task, allow)
+	}
+	if ev.Operation == "add_triage" || ev.Operation == "assign_triage" || ev.Operation == "resolve_triage" {
+		item, err := s.Store.TriageItem(ev.RecordID)
+		return err == nil && s.triageVisible(item)
+	}
 	if ev.Operation == "save_entity" {
 		return s.entityVisible(ev.RecordID)
 	}
