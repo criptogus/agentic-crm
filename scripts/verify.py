@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
  if a.binary and (not pathlib.Path(binary).is_file() or not os.access(binary,os.X_OK)):
   p.error('--binary must name an existing executable')
  if a.binary or build.returncode==0:
+  run('pilot-report-e2e',[sys.executable,'scripts/e2e_pilot_report.py',binary])
   run('agent-evaluation-e2e',[sys.executable,'scripts/e2e_agent_evaluation.py',binary])
   run('usage-observability-e2e',[sys.executable,'scripts/e2e_usage.py',binary])
   run('coverage-isolation-e2e',[sys.executable,'scripts/e2e_coverage.py',binary])

@@ -1,6 +1,6 @@
 # Roadmap: trustworthy commercial operations by AI agents
 
-Updated 2026-12-05. This is the delivery roadmap; [STATUS](STATUS.md) describes
+Updated 2026-12-06. This is the delivery roadmap; [STATUS](STATUS.md) describes
 implemented capabilities and [PRD](PRD.md) retains the original requirements.
 Phases below are ordered by dependency, not promised calendar dates. The owner
 controls deployment, spending, data access and outbound authority.
@@ -18,8 +18,8 @@ model/provider cost per verified result. Never substitute tool-call counts for v
 | Phase | Deliverable | Acceptance evidence | State |
 | --- | --- | --- | --- |
 | R1: Complete agent profile | Explicit all-module setup, existing-brain mapping, canonical task authority, strict readiness, generated MCP config and owner separation | Native and two external layouts through real CLI/MCP/HTTP; immutable external fixtures; missing/stale sources fail | First increment implemented; live host acceptance pending |
-| R2: Four-week operational pilot | Three journeys: lead to meeting; meeting to proposal/decision; closed-won to follow-up/NPS. Named owner, approved recipients and bounded budget | Weekly denominator-based report; record every intervention, failure, unknown outcome and actual cost | Planned; depends on R1 host acceptance |
-| R3: Agent evaluation harness | Versioned commercial scenarios, expected state/evidence and prohibited actions; model/prompt/skill versions; repeated trials | Compare at least two runtime/model configurations; deterministic state graders plus sampled human judgments; publish synthetic results and variance | Planned; start with R2 failure cases |
+| R2: Four-week operational pilot | Three journeys: lead to meeting; meeting to proposal/decision; closed-won to follow-up/NPS. Named owner, approved recipients and bounded budget | Weekly denominator-based report; record every intervention, failure, unknown outcome and actual cost | Reporting foundation implemented; four-week live acceptance pending |
+| R3: Agent evaluation harness | Versioned commercial scenarios, expected state/evidence and prohibited actions; model/prompt/skill versions; repeated trials | Compare at least two runtime/model configurations; deterministic state graders plus sampled human judgments; publish synthetic results and variance | Offline records foundation implemented; real model/runtime trials pending |
 | R4: Goal-driven proactive planning | Goals become bounded plans with dependencies, priorities, evidence, expiry and stop conditions; replan when source state changes | Stalled deal, conflicting commitments, revoked authority and budget exhaustion journeys; no action based on stale evidence | Planned; depends on R3 regression gates |
 | R5: Provider-confirmed execution | Host-side receipt/reconciliation adapters for one selected channel first; no mandatory connector in CRM core | Simulate provider timeout after success, duplicate webhook and revocation; distinguish agent-reported from provider-confirmed receipts | Planned; channel chosen from pilot demand |
 | R6: Portable second-brain contracts | Versioned adapter conformance: namespaced IDs, revisions, incremental cursors, rename/delete reconciliation, freshness and explicit writer authority | Same journey on native memory, two Markdown layouts and one independently implemented adapter; no implicit task duplication | Planned beyond existing Markdown mappings |
@@ -163,3 +163,14 @@ pilot-derived commercial scenarios are evaluated.
 The [v0.21.1 patch upgrade prompt](../prompts/upgrade-v0.21.1-and-validate.md)
 adds exact local/proxy MCP version acceptance and distinguishes a binary update
 from activation of an owner-requested complete profile.
+
+## R2 operational pilot reporting foundation
+
+Implemented: [private pilot reporting](OPERATIONAL-PILOT.md) from a bounded host
+census and pinned CRM commitment captures, with weekly/journey denominators,
+unknown and cancelled outcomes, exclusions, policy reviews, incidents, interventions,
+latency and separate-currency costs. The helper reuses evaluation artifact validation
+and is included in the real-binary E2E batch. Confirmation and cost completeness
+remain host-reported; empty/synthetic/incomplete input cannot claim live acceptance.
+This does not close the four-week pilot, native runtime isolation, provider receipt
+confirmation, independent adapters or the remaining financial/model data gates.

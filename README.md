@@ -246,6 +246,7 @@ tied to one industry.
 | Duplicates, merges, headquarters and branches | [ACCOUNTS](docs/ACCOUNTS.md) |
 | Privacy, LGPD, isolated mode | [PRIVACY-AND-ISOLATION](docs/PRIVACY-AND-ISOLATION.md) |
 | Usage metrics and adoption evidence | [USAGE-OBSERVABILITY](docs/USAGE-OBSERVABILITY.md) |
+| Weekly operational pilot evidence | [OPERATIONAL-PILOT](docs/OPERATIONAL-PILOT.md) |
 | Import, shadow mode, coexistence | [ADOPTION](docs/ADOPTION.md) |
 | Outbound rules and learning | [OUTBOUND-AND-LEARNING](docs/OUTBOUND-AND-LEARNING.md) |
 | Forecast, quotes, attribution, journeys | [REVENUE-AND-MARKETING](docs/REVENUE-AND-MARKETING.md) |

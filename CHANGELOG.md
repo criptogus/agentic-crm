@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add private weekly operational pilot reports from pinned commitment captures:
+  explicit census, due-date denominators, exclusions, unresolved/cancelled outcomes,
+  policy reviews, incidents, interventions, latency and currency-separated costs.
+- Add real-binary pilot reporting E2E, strict artifact/time validation and reusable
+  verification guidance; no claims of elapsed live pilot or provider confirmation.
+
 ## v0.21.1 — runtime version and evaluation records
 
 - Fix local and remote MCP server version reporting; release builds inject the exact tag and packaged/public-install E2E enforce it. Development builds report their build provenance.

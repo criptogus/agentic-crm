@@ -136,3 +136,11 @@ checks. Real live-model comparison remains pending.
 
 MCP local and isolated proxy servers now report the build version instead of a
 stale alpha constant. Tagged packages are checked against the release version.
+
+## Operational pilot reporting
+
+`scripts/pilot_report.py` builds private weekly and journey reports from explicit
+host census records and hash-pinned CRM captures. It retains unknown/cancelled
+commitments in due denominators, separates policy compliance and missing metrics,
+and never treats tool counts or fixtures as commercial success. See
+[operational pilot](OPERATIONAL-PILOT.md). No live four-week pilot is claimed.
