@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add opt-in read-only routine deadline monitoring to the existing host
+  coordinator; missed runs produce stable alert IDs without sending or scheduling.
+- Reject missing workspace/brain roots before creating runtime storage, preserve
+  recovery discovery in running services, and prevent native writers rebuilding
+  missing roots. Add synthetic runtime/metadata/monitoring regression journeys.
+
 - Add evidence-bearing follow-up closure, scoped identity triage with SLA and
   a combined operational panel. Current visibility applies before summaries,
   deduplication, mutation and cached replay; unavailable task counts are omitted.

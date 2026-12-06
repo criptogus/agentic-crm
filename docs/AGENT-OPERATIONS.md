@@ -233,3 +233,64 @@ On network failure, rate limiting or no stable release, retain the installed
 version, record the blocker and respect `Retry-After`/host backoff; never busy-poll.
 This check requires no CRM owner approval credential and does not authorize an
 agent to change production policy or grant itself extra scopes.
+
+## Deadline monitoring (explicit host configuration)
+
+The same coordinator supports a read-only latest-deadline check:
+
+```sh
+python3 scripts/agent_ops.py health --manifest /private/crm-operations.json \
+  --state /private/crm-operations-state.json
+```
+
+For each enabled routine to monitor, add an explicit `monitoring` object:
+
+```json
+{"monitoring": {
+  "enabled": true,
+  "since": "2026-12-06T12:00:00Z",
+  "max_delay_seconds": 600,
+  "alert_route_ref": "owner-operations-alerts"
+}}
+```
+
+Use the actual activation time, approved delay (60..86400 seconds) and an opaque
+reference to the host's authorized alert route. The example is not installed.
+The host must invoke this check independently of the monitored routine, route each
+`alerts` entry, deduplicate by `alert_id`, and retain the actual delivery receipt.
+Choose a delay and monitor frequency that meet the instance's same-day alert rule.
+The CRM does not send the alert or install a timer. A worker heartbeat by itself
+is still not proof that a digest was generated or delivered.
+
+The check supports existing interval and timezone-aware daily/weekly schedules.
+It looks back across midnight for the latest deadline that has elapsed since
+activation; `poll` keeps its separate no-backfill execution behavior. A missing
+state file is treated as no completion evidence and is **not created**. Successful
+reads leave coordinator state unchanged. The report contains IDs, dates and route
+references, never the source content or stored result references.
+
+Exit 0 means that all checked latest deadlines have host-reported completion;
+exit 2 means `attention`, `not_configured` or `awaiting_first_deadline`; exit 1
+means invalid input/state. Before the first deadline, or with no enabled monitors,
+the command cannot report healthy work. An owner-report routine requires a worked
+outcome and durable result references; idle or a lease alone does not prove digest
+completion. All evidence remains host-reported, not independently authenticated.
+This is a current latest-deadline assessment, **not a historical missed-run ledger**;
+a later completion may clear current attention. Keep the reports/alert receipts if
+historical uptime is needed. The existing native worker heartbeat is separate; this
+command does not inspect the worker process or register its monitoring automatically.
+
+## Missing storage is not a new installation
+
+Operational CLI commands require an existing workspace directory and configured
+brain root before opening a database. A running service refuses business reads and
+writes if its brain root disappears. Minimal session/identity/capability/schema
+recovery discovery remains available in an already-running service and does not
+claim source readiness. Restore the original storage; do not run setup to conceal
+an outage. Native entity creation opens the existing root before making children,
+so it cannot silently recreate the root. External brains remain read-only.
+
+Native metadata remains explicitly allowlisted, with owner-configured `profile_`
+fields. No new algorithm-derived fields are introduced by this increment. These
+checks do not make arbitrary note bodies safe or authorize automatic classification;
+the host still owns evidence interpretation and approved projections.

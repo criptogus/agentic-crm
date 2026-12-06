@@ -32,6 +32,9 @@ func (s Service) WorkerCycle(in CycleInput) Result {
 }
 
 func (s Service) Cycle(in CycleInput) Result {
+	if err := s.Brain.ValidateRoot(); err != nil {
+		return failure("source_unavailable", err.Error(), "Restore the configured brain directory before resuming worker operations.")
+	}
 	scopes := []string{"automation:write"}
 	if s.Brain.ModuleOn("intelligence") || s.Brain.ModuleOn("outbound") {
 		scopes = append(scopes, "opportunities:read")

@@ -94,3 +94,11 @@ authorized census and pinned commitment captures, preserve failures/unknowns and
 report unknown costs as null. Exit 2 is incomplete/attention/synthetic, never a
 completed live pilot. Keep each weekly input/report immutable. The standard batch
 runs `e2e_pilot_report.py`; it does not contact a provider or verify real customers.
+
+Operations-health changes must preserve `agent_ops.py health` as a read-only check:
+no coordinator state creation/overwrite, no model calls, no alert sends or implicit
+host scheduling. Test first deadlines, missed runs across midnight, stable alert
+IDs, missing completion evidence, malformed inputs and verified empty sources.
+Run `e2e_operations_health.py` through the standard batch. Exercise missing brain
+and workspace roots before DB creation, loss of a root in a running HTTP service,
+recovery, external read-only writes and rejection of unapproved derived fields.

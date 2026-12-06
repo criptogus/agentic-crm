@@ -152,3 +152,11 @@ per-item closure evidence/reasons, a scoped identity queue and a computed
 operational report. Unavailable task statistics are omitted. Schema 19 requires
 a matching pre-upgrade backup for rollback to older binaries. These changes do
 not activate host ingestion, daily digest delivery or provider confirmation.
+
+## Operational deadline checks and storage failures
+
+The existing host coordinator now has explicit read-only deadline monitoring via
+`agent_ops.py health`, with stable alert IDs and unknown/not-configured statuses.
+Host scheduling and alert delivery still require configuration and receipts.
+Missing workspace/brain roots fail rather than creating replacement storage or
+returning successful empty business results. See [operating contract](AGENT-OPERATIONS.md).

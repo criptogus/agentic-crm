@@ -232,6 +232,9 @@ func LoadConfig(path string) (Config, error) {
 	if e != nil {
 		return c, e
 	}
+	if err := c.ValidateRoot(); err != nil {
+		return c, err
+	}
 	for _, m := range c.Mappings {
 		if !fs.ValidPath(m.Folder) || m.Folder == "." || strings.HasPrefix(m.Folder, ".") || strings.Contains(m.Folder, "SECRETS") || !validMappingKind(m.Kind) {
 			return c, errors.New("invalid mapping")
@@ -557,7 +560,23 @@ func CreateEntity(c Config, kind, name string) (Entity, error) {
 	return SaveEntity(c, SaveEntityInput{Kind: kind, Name: name})
 }
 
+// ValidateRoot never initializes storage. Runtime reads and writes must not
+// silently turn an unavailable brain into a new empty instance.
+func (c Config) ValidateRoot() error {
+	if strings.TrimSpace(c.Root) == "" {
+		return errors.New("brain root unavailable: configure an existing directory")
+	}
+	info, err := os.Stat(c.Root)
+	if err != nil || !info.IsDir() {
+		return errors.New("brain root unavailable: restore the configured directory; setup is explicit")
+	}
+	return nil
+}
+
 func SaveEntity(c Config, in SaveEntityInput) (Entity, error) {
+	if err := c.ValidateRoot(); err != nil {
+		return Entity{}, err
+	}
 	if c.Mode != "native" {
 		return Entity{}, errors.New("read_only: external brains cannot be modified")
 	}
@@ -611,14 +630,14 @@ func SaveEntity(c Config, in SaveEntityInput) (Entity, error) {
 			bodyText = strings.TrimSpace(in.Body)
 		}
 		content := "---\n" + string(b) + "---\n\n" + bodyText + "\n"
-		if e = os.MkdirAll(filepath.Join(c.Root, mapping.Folder), 0700); e != nil {
-			return Entity{}, e
-		}
 		root, e := os.OpenRoot(c.Root)
 		if e != nil {
 			return Entity{}, e
 		}
 		defer root.Close()
+		if e = root.MkdirAll(mapping.Folder, 0700); e != nil {
+			return Entity{}, e
+		}
 		path := mapping.Folder + "/" + rawID + ".md"
 		f, e := root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if e != nil {

@@ -14,7 +14,7 @@ func TestOriginAndJSONProtection(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer s.DB.Close()
-	h := Handler(s, crm.Config{})
+	h := Handler(s, crm.Config{Root: t.TempDir()})
 	for _, c := range []struct {
 		host, origin, ct string
 		want             int
@@ -36,7 +36,7 @@ func TestLegacyRoutesRemoved(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer s.DB.Close()
-	h := Handler(s, crm.Config{})
+	h := Handler(s, crm.Config{Root: t.TempDir()})
 	for _, path := range []string{"/api/deals", "/api/brain", "/api/actions", "/api/schema", "/api/export"} {
 		r := httptest.NewRequest("GET", "http://127.0.0.1:7331"+path, nil)
 		w := httptest.NewRecorder()

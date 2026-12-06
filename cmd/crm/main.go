@@ -227,6 +227,10 @@ func run() error {
 		}
 		return encode(filtered)
 	}
+	workspaceInfo, workspaceErr := os.Stat(*dir)
+	if workspaceErr != nil || !workspaceInfo.IsDir() {
+		return errors.New("workspace unavailable: initialize explicitly or restore the configured directory")
+	}
 	s, e := crm.Open(filepath.Join(*dir, "crm.db"))
 	if e != nil {
 		return e
