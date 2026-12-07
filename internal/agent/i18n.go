@@ -23,6 +23,7 @@ var recoveryPT = map[string]string{
 	"not_configured":       "Recurso não configurado. Peça ao dono para configurá-lo em config.json.",
 	"not_found":            "Registro inexistente ou fora da sua visibilidade. Trabalhe com o que sua identidade enxerga.",
 	"operation_failed":     "Falha inesperada. Repita com a mesma key e o mesmo conteúdo; se persistir, avise o dono.",
+	"outcome_unknown":      "Verifique no provedor ou com o destinatário e reconcilie o resultado unknown anterior para delivered ou failed; não planeje nem despache substituta antes disso.",
 	"opted_out":            "Essa pessoa pediu para não ser contatada. Nunca mais a contate, por nenhum canal, e retire-a das listas.",
 	"read_only":            "Esta fonte é somente leitura. Altere-a pelo sistema de origem.",
 	"source_unavailable":   "A fonte de dados está indisponível. Restaure o acesso; não crie uma fonte substituta.",

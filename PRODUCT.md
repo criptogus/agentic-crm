@@ -13,7 +13,7 @@ owner-controlled approvals and bounded communication over MCP, CLI and HTTP.
 
 [Download latest release](https://github.com/criptogus/agentic-crm/releases/latest) ·
 [Install](#start-with-your-agent) · [Communication protocol](docs/COMMUNICATION.md) ·
-[Source and guides](README.md)
+[Source and guides](README.md) · [Commercial overview (PDF)](https://github.com/criptogus/agentic-crm/releases/download/v0.22.0/agentic-crm-overview.pdf)
 
 </div>
 

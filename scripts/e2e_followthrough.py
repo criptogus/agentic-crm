@@ -93,6 +93,12 @@ with tempfile.TemporaryDirectory(prefix='crm-followthrough-') as tmp:
     config_path.write_text(json.dumps(config))
     auto = call('closer', 'crm_actions', {'op': 'plan', 'key': 'auto-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'email', 'recipient': 'marina@example.test', 'body': 'Autonomous check'}})['value']
     assert auto['state'] == 'ready' and not auto['needs_approval'], auto
+    assert auto['approval']['basis'] == 'rule' and auto['approval']['rule_ref'] == 'execution.mode=autonomous' and auto['approval']['payload_hash'] == auto['payload_hash'], auto
+    auto_disp = call('closer', 'crm_actions', {'op': 'dispatch', 'key': 'auto-go', 'dispatch': {'action_id': auto['id'], 'payload_hash': auto['payload_hash']}})['value']
+    call('closer', 'crm_actions', {'op': 'outcome', 'key': 'auto-unk', 'outcome': {'action_id': auto['id'], 'dispatch_token': auto_disp['dispatch_token'], 'outcome': 'unknown', 'detail': 'provider timeout'}})
+    blocked = call('closer', 'crm_actions', {'op': 'plan', 'key': 'auto-replacement', 'plan': {'opportunity_id': deal['id'], 'channel': 'email', 'recipient': 'marina@example.test', 'body': 'Autonomous check'}}, ok=False)
+    assert blocked['code'] == 'outcome_unknown', blocked
+    call('closer', 'crm_actions', {'op': 'outcome', 'key': 'auto-reconcile', 'outcome': {'action_id': auto['id'], 'dispatch_token': auto_disp['dispatch_token'], 'outcome': 'failed', 'detail': 'provider confirms not sent'}})
     asked = call('closer', 'crm_actions', {'op': 'plan', 'key': 'ask-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'linkedin', 'recipient': 'marina', 'body': 'Always ask check'}})['value']
     assert asked['state'] == 'awaiting_approval', asked
     assert call('closer', 'crm_status', {'section': 'capabilities'})['approval_policy']['mode'] == 'autonomous'
@@ -102,6 +108,21 @@ with tempfile.TemporaryDirectory(prefix='crm-followthrough-') as tmp:
                               input='{}', capture_output=True, text=True, timeout=30)
     assert bad_mode.returncode != 0 and 'execution.mode' in (bad_mode.stdout + bad_mode.stderr), bad_mode
     checks.append('autonomous mode skips approval except always_ask channels; invalid modes are rejected')
+
+    # Rule approvals must describe the policy used at dispatch, not a revoked rule.
+    config['execution'] = {'auto_approve': ['email']}
+    config_path.write_text(json.dumps(config))
+    rule_act = call('closer', 'crm_actions', {'op': 'plan', 'key': 'rule-switch-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'email', 'recipient': 'rule@example.test', 'body': 'Changed rule fixture'}})['value']
+    assert rule_act['approval']['rule_ref'] == 'execution.auto_approve=email'
+    config['execution'] = {'mode': 'autonomous'}
+    config_path.write_text(json.dumps(config))
+    result = call('closer', 'crm_actions', {'op': 'dispatch', 'key': 'rule-switch-dispatch', 'dispatch': {'action_id': rule_act['id'], 'payload_hash': rule_act['payload_hash']}})['value']
+    assert result['send_authorized']
+    with sqlite3.connect(ws/'crm.db') as db:
+        stored = json.loads(db.execute('SELECT payload FROM actions WHERE id=?', (rule_act['id'],)).fetchone()[0])
+    assert stored['approval']['rule_ref'] == 'execution.mode=autonomous'
+    assert stored['approval']['payload_hash'] == rule_act['payload_hash']
+    checks.append('dispatch records the currently applicable rule after policy changes')
 
     # Legacy opt-in: an agent relays the human's yes from chat with a note.
     config['execution'] = {'allow_chat_approval': True}

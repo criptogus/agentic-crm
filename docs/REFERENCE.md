@@ -38,10 +38,11 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
 | `claim` | null object |  |
 | `dispatch` | null object |  |
 | `historical` | null object |  |
+| `historical_outcome` | null object |  |
 | `key` | string | Idempotency key for mutating operations |
 | `limit` | integer |  |
 | `offset` | integer |  |
-| `op` | string | list (default), plan, approve, dispatch, outcome, cancel, claim, activate, retry or record_historical |
+| `op` | string | list (default), plan, approve, dispatch, outcome, cancel, claim, activate, retry record_historical or reconcile_historical |
 | `opportunity_id` | string |  |
 | `outcome` | null object |  |
 | `output` | null object | Optional read output controls |
@@ -175,6 +176,10 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
         "detail": {
           "type": "string"
         },
+        "external_ref": {
+          "description": "Stable namespaced source record ID; unique across historical records",
+          "type": "string"
+        },
         "occurred_at": {
           "description": "RFC3339 timestamp when the message was already sent",
           "type": "string"
@@ -236,12 +241,46 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
         }
       },
       "required": [
+        "external_ref",
         "opportunity_id",
         "channel",
         "recipient",
         "body",
         "occurred_at",
         "outcome"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "historical_outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "expected_updated_at": {
+          "type": "string"
+        },
+        "outcome": {
+          "description": "delivered or failed",
+          "type": "string"
+        },
+        "receipt_ref": {
+          "description": "Evidence reference supporting reconciliation, required for either outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "expected_updated_at",
+        "outcome",
+        "receipt_ref",
+        "detail"
       ],
       "type": [
         "null",
@@ -259,7 +298,7 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
       "type": "integer"
     },
     "op": {
-      "description": "list (default), plan, approve, dispatch, outcome, cancel, claim, activate, retry or record_historical",
+      "description": "list (default), plan, approve, dispatch, outcome, cancel, claim, activate, retry record_historical or reconcile_historical",
       "type": "string"
     },
     "opportunity_id": {
@@ -4280,6 +4319,7 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `begin_dispatch` | actions:dispatch |
 | `record_outcome` | actions:dispatch |
 | `record_historical_action` | actions:plan, opportunities:read |
+| `reconcile_historical_action` | actions:plan, actions:read, opportunities:read |
 | `record_backup_upload` | backups:write, backups:read |
 | `record_optout` | contacts:write |
 | `takeover` | contacts:write, opportunities:read |

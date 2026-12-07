@@ -18,7 +18,7 @@ small so agents spend context on the work.
 ![Status](https://img.shields.io/badge/status-alpha%200.22-orange)
 [![Read budget](https://img.shields.io/badge/default%20read%20budget-16%20KiB-00796B)](docs/COMMUNICATION.md)
 
-[Product page](PRODUCT.md) · [Latest release](https://github.com/criptogus/agentic-crm/releases/latest) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Compare](#how-it-compares) · [Features](#what-your-agents-get) · [Token efficiency](#agent-communication-cost) · [Guides](#guides) · [Product overview (PDF)](https://zeroagency.ai/files/agentic-crm-overview.pdf) · [Project page](https://zeroagency.ai/products/agentic-crm)
+[Product page](PRODUCT.md) · [Latest release](https://github.com/criptogus/agentic-crm/releases/latest) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Compare](#how-it-compares) · [Features](#what-your-agents-get) · [Token efficiency](#agent-communication-cost) · [Guides](#guides) · [Product overview (PDF)](https://github.com/criptogus/agentic-crm/releases/download/v0.22.0/agentic-crm-overview.pdf) · [Project page](https://zeroagency.ai/products/agentic-crm)
 
 </div>
 

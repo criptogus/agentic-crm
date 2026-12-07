@@ -127,7 +127,7 @@ func TestScopeMatrixNoScopesNoData(t *testing.T) {
 		"crm_revenue":   {"catalog", "product_history", "record_event", "commercial_history"},
 		"crm_marketing": {"economics_snapshot", "economics_evidence"},
 		"crm_sources":   {"list", "record"}, "crm_commitments": {"list", "save", "resolve"},
-		"crm_actions": {"list", "plan", "approve", "dispatch", "outcome", "cancel", "claim", "activate", "retry", "record_historical"},
+		"crm_actions": {"list", "plan", "approve", "dispatch", "outcome", "cancel", "claim", "activate", "retry", "record_historical", "reconcile_historical"},
 		"crm_tasks":   {"list", "save"}, "crm_signals": {"list", "ack", "run_cycle"},
 		"crm_insights": {"list", "reserve", "save"}, "crm_backups": {"status", "run", "record_upload"},
 		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "commercial", "unit_economics", "cac_reconciliation", "ltv_forecast", "ltv_monitor", "access_audit"},

@@ -109,7 +109,7 @@ func (s *Store) EventOpportunity(ev Event) (string, error) {
 			return "", err
 		}
 		return ev.RecordID, nil
-	case "plan_action", "claim_action", "activate_action", "retry_action", "cancel_action", "grant_approval", "begin_dispatch", "record_outcome", "record_historical_action":
+	case "plan_action", "claim_action", "activate_action", "retry_action", "cancel_action", "grant_approval", "begin_dispatch", "record_outcome", "record_historical_action", "reconcile_historical_action":
 		if ev.Operation == "claim_action" && ev.RecordID == "" {
 			return "", nil
 		}

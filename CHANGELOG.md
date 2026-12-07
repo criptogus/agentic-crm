@@ -3,7 +3,36 @@
 ## Unreleased
 
 - Keep a previously stored opportunity amount when an update omits `amount_minor`. Sending `amount_minor` (including 0) still replaces it.
-- Add `crm_actions` `op=record_historical` to record a send that already happened. It writes a final action state only: no dispatch token, and it never sets `send_authorized`.
+- Add record-only `record_historical` and revision-checked `reconcile_historical`,
+  with unique source references, current-scope replay guards, preserved evidence
+  history, privacy erasure and no dispatch token or send authority.
+- Distinguish omitted/explicit-zero amounts in command identity and imports; reject
+  null, duplicate and noncanonical financial fields.
+- Enforce CRP-17 and CRP-7 in the action lifecycle: an `unknown` outcome now
+  blocks planning or dispatching a replacement to the same recipient and
+  channel (equivalent body, or the same linked commitment) with
+  `outcome_unknown` until reconciled, and autonomous/`auto_approve` actions
+  record a `basis: "rule"` approval naming the configured rule and the exact
+  payload hash (owner decisions record `basis: "owner"`/`"external"`).
+  `always_ask` channels still wait for the owner.
+- Fix the installer on restricted root environments: extract the release
+  archive with `tar --no-same-owner` instead of restoring archived ownership.
+- Replace duplicated CRP prose with a mechanical record checker:
+  `scripts/crp_check.py` validates protocol cycle records (exact quote,
+  payload-hash-bound unexpired approval, no self-approval, replay never
+  re-authorizes, `unknown` blocks replacement dispatch and never closes as
+  kept, unknown metrics are null not zero, missed runs are never healthy),
+  `scripts/test_crp_check.py` proves each broken rule fails, and
+  `scripts/verify.py` runs it. The six unbreakable rules now have one
+  canonical text (AGENTS.md); AGENT-OPERATIONS maps each rule to its
+  enforcement instead of repeating it, FOLLOW-THROUGH points to
+  APPROVAL-MODES for mode definitions, and the protocol examples point to
+  the checker instead of restating the checks in prose.
+- Add a private integration-verification batch with source snapshots, SQLite backup,
+  idempotent import replay and shadow reconciliation; explicit apply only.
+- Add a configurable read-only SQLite-to-JSON canonical task bridge, synthetic
+  CLI/HTTP/MCP acceptance and a reusable integration skill. No external-note writes,
+  implicit native task fallback, host scheduling or live production claims.
 
 ## v0.22.0 — 2026-12-07
 

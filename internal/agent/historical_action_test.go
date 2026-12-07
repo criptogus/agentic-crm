@@ -26,7 +26,7 @@ func TestRecordHistoricalIsRecordOnlyAndSkipsDispatchScope(t *testing.T) {
 		t.Fatal(e)
 	}
 
-	body := `{"op":"record_historical","key":"h1","historical":{"opportunity_id":"` + d.ID + `","channel":"email","recipient":"prospect@example.test","subject":"Proposal","body":"Already sent.","occurred_at":"2026-12-01T15:00:00Z","outcome":"delivered","receipt_ref":"msg:synthetic-1"}}`
+	body := `{"op":"record_historical","key":"h1","historical":{"external_ref":"fixture:historical-1","opportunity_id":"` + d.ID + `","channel":"email","recipient":"prospect@example.test","subject":"Proposal","body":"Already sent.","occurred_at":"2026-12-01T15:00:00Z","outcome":"delivered","receipt_ref":"msg:synthetic-1"}}`
 	got := planner.Call("crm_actions", []byte(body))
 	if !got.OK {
 		t.Fatal(got.Error)

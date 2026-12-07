@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -50,6 +51,7 @@ type Deal struct {
 	Updated          string         `json:"updated_at,omitempty"`
 	lastActor        string
 	amountPresent    bool
+	amountDecoded    bool
 }
 
 // UnmarshalJSON records whether amount_minor was present so an omitted value
@@ -57,16 +59,57 @@ type Deal struct {
 func (d *Deal) UnmarshalJSON(b []byte) error {
 	type dealJSON Deal
 	var aux dealJSON
-	if err := json.Unmarshal(b, &aux); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(b))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&aux); err != nil {
 		return err
 	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(b, &raw); err != nil {
+	raw := map[string]json.RawMessage{}
+	scan := json.NewDecoder(bytes.NewReader(b))
+	if _, err := scan.Token(); err != nil {
 		return err
+	}
+	for scan.More() {
+		token, err := scan.Token()
+		if err != nil {
+			return err
+		}
+		key, ok := token.(string)
+		if !ok {
+			return errors.New("opportunity requires an object")
+		}
+		if _, duplicate := raw[key]; duplicate {
+			return errors.New("duplicate opportunity field")
+		}
+		if strings.EqualFold(key, "amount_minor") && key != "amount_minor" {
+			return errors.New("use canonical amount_minor field name")
+		}
+		var value json.RawMessage
+		if err := scan.Decode(&value); err != nil {
+			return err
+		}
+		raw[key] = value
+	}
+	if v, ok := raw["amount_minor"]; ok && bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+		return errors.New("amount_minor must be an integer, not null")
 	}
 	*d = Deal(aux)
+	d.amountDecoded = true
 	_, d.amountPresent = raw["amount_minor"]
 	return nil
+}
+
+// MarshalJSON keeps explicit JSON zero distinct from omission in command identity.
+// Native Go zero values are explicit too, so their identity differs from JSON omission.
+func (d Deal) MarshalJSON() ([]byte, error) {
+	type plain Deal
+	if d.Amount == 0 && (!d.amountDecoded || d.amountPresent) {
+		return json.Marshal(struct {
+			plain
+			Amount int64 `json:"amount_minor"`
+		}{plain(d), 0})
+	}
+	return json.Marshal(plain(d))
 }
 
 func newID() string {

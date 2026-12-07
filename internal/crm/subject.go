@@ -482,6 +482,8 @@ func SubjectErase(s *Store, c Config, q SubjectSelector) (ErasureResult, error) 
 			action.Input.Task = nil
 			action.Input.Tags = nil
 			action.Approval = nil
+			action.HistoricalRef = ""
+			action.HistoricalOutcomeHistory = nil
 			for i := range action.Attempts {
 				action.Attempts[i].ReceiptRef = ""
 				action.Attempts[i].Detail = ""

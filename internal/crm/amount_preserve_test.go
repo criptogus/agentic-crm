@@ -2,6 +2,7 @@ package crm
 
 import (
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -98,5 +99,55 @@ func TestSaveOpportunityOmitsAmountKeepsPrevious(t *testing.T) {
 	var updated Deal
 	if e := json.Unmarshal(out.Value, &updated); e != nil || updated.Amount != 100 {
 		t.Fatalf("explicit amount should replace: %+v %v", updated, e)
+	}
+}
+
+func TestAmountPresenceParticipatesInCommandIdentity(t *testing.T) {
+	s, c, d := ftStore(t)
+	d.Amount = 500
+	saved, err := exec[Deal](t, s, "sales", c, Command{Key: "amount-start", Operation: "save_opportunity", Opportunity: &d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := map[string]any{"id": saved.ID, "version": saved.Version, "title": saved.Title, "stage": saved.Stage, "currency": saved.Currency}
+	decode := func(key string) Command {
+		raw, _ := json.Marshal(map[string]any{"key": key, "operation": "save_opportunity", "opportunity": data})
+		var cmd Command
+		if e := json.Unmarshal(raw, &cmd); e != nil {
+			t.Fatal(e)
+		}
+		return cmd
+	}
+	omitted := decode("presence")
+	kept, err := s.Execute("sales", c, omitted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out Deal
+	if err = json.Unmarshal(kept.Value, &out); err != nil || out.Amount != 500 {
+		t.Fatal(out, err)
+	}
+	native := *omitted.Opportunity
+	native.amountDecoded = false
+	if _, err := s.Execute("sales", c, Command{Key: "presence", Operation: "save_opportunity", Opportunity: &native}); !errors.Is(err, ErrKeyReuse) {
+		t.Fatal("native zero collided with JSON omission", err)
+	}
+	data["amount_minor"] = 0
+	if _, err = s.Execute("sales", c, decode("presence")); !errors.Is(err, ErrKeyReuse) {
+		t.Fatal("omitted and explicit zero shared key", err)
+	}
+	data["version"] = out.Version
+	zero := decode("zero-new")
+	if _, err = s.Execute("sales", c, zero); err != nil {
+		t.Fatal(err)
+	}
+	if replay, err := s.Execute("sales", c, zero); err != nil || !replay.Replayed {
+		t.Fatal(replay, err)
+	}
+	for _, raw := range []string{`{"amount_minor":null}`, `{"amount_minor":1,"unexpected":true}`, `{"AMOUNT_MINOR":0}`, `{"Amount_minor":null}`, `{"amount_minor":1,"amount_minor":0}`} {
+		var invalid Deal
+		if json.Unmarshal([]byte(raw), &invalid) == nil {
+			t.Fatal("invalid financial payload accepted", raw)
+		}
 	}
 }

@@ -125,21 +125,22 @@ type CommitmentsInput struct {
 
 type ActionsInput struct {
 	ResponseOptions
-	Op            string                     `json:"op,omitempty" jsonschema:"list (default), plan, approve, dispatch, outcome, cancel, claim, activate, retry or record_historical"`
-	Key           string                     `json:"key,omitempty" jsonschema:"Idempotency key for mutating operations"`
-	Limit         int                        `json:"limit,omitempty"`
-	Offset        int                        `json:"offset,omitempty"`
-	OpportunityID string                     `json:"opportunity_id,omitempty"`
-	State         string                     `json:"state,omitempty"`
-	Plan          *crm.ActionInput           `json:"plan,omitempty"`
-	Approve       *crm.GrantInput            `json:"approve,omitempty"`
-	Dispatch      *crm.DispatchInput         `json:"dispatch,omitempty"`
-	Outcome       *crm.OutcomeInput          `json:"outcome,omitempty"`
-	Cancel        *crm.CancelInput           `json:"cancel,omitempty"`
-	Claim         *crm.ClaimInput            `json:"claim,omitempty"`
-	Activate      *crm.LeaseInput            `json:"activate,omitempty"`
-	Retry         *crm.RetryInput            `json:"retry,omitempty"`
-	Historical    *crm.HistoricalActionInput `json:"historical,omitempty"`
+	Op                string                      `json:"op,omitempty" jsonschema:"list (default), plan, approve, dispatch, outcome, cancel, claim, activate, retry record_historical or reconcile_historical"`
+	Key               string                      `json:"key,omitempty" jsonschema:"Idempotency key for mutating operations"`
+	Limit             int                         `json:"limit,omitempty"`
+	Offset            int                         `json:"offset,omitempty"`
+	OpportunityID     string                      `json:"opportunity_id,omitempty"`
+	State             string                      `json:"state,omitempty"`
+	Plan              *crm.ActionInput            `json:"plan,omitempty"`
+	Approve           *crm.GrantInput             `json:"approve,omitempty"`
+	Dispatch          *crm.DispatchInput          `json:"dispatch,omitempty"`
+	Outcome           *crm.OutcomeInput           `json:"outcome,omitempty"`
+	Cancel            *crm.CancelInput            `json:"cancel,omitempty"`
+	Claim             *crm.ClaimInput             `json:"claim,omitempty"`
+	Activate          *crm.LeaseInput             `json:"activate,omitempty"`
+	Retry             *crm.RetryInput             `json:"retry,omitempty"`
+	HistoricalOutcome *crm.HistoricalOutcomeInput `json:"historical_outcome,omitempty"`
+	Historical        *crm.HistoricalActionInput  `json:"historical,omitempty"`
 }
 
 type TasksInput struct {
@@ -317,53 +318,54 @@ var Names = []string{
 }
 
 var CommandScopes = map[string][]string{
-	"save_entity":               {"brain:write"},
-	"save_opportunity":          {"opportunities:write"},
-	"save_task":                 {"tasks:write"},
-	"reserve_reasoning":         {"intelligence:write", "opportunities:read"},
-	"save_insight":              {"intelligence:write", "brain:read", "opportunities:read"},
-	"monitor":                   {"automation:write", "opportunities:read"},
-	"ack_signal":                {"automation:write", "signals:read"},
-	"record_source":             {"sources:write"},
-	"save_commitments":          {"commitments:write", "sources:read", "opportunities:read"},
-	"resolve_commitment":        {"commitments:write"},
-	"plan_action":               {"actions:plan", "opportunities:read"},
-	"claim_action":              {"actions:work", "tasks:read"},
-	"activate_action":           {"actions:work", "tasks:read"},
-	"retry_action":              {"actions:work"},
-	"cancel_action":             {"actions:plan", "actions:read"},
-	"grant_approval":            {"approvals:grant", "actions:read"},
-	"begin_dispatch":            {"actions:dispatch"},
-	"record_outcome":            {"actions:dispatch"},
-	"record_historical_action":  {"actions:plan", "opportunities:read"},
-	"record_backup_upload":      {"backups:write", "backups:read"},
-	"record_optout":             {"contacts:write"},
-	"takeover":                  {"contacts:write", "opportunities:read"},
-	"record_response":           {"learning:write", "actions:read"},
-	"create_experiment":         {"learning:write"},
-	"assign_variant":            {"learning:write"},
-	"decide_experiment":         {"learning:write"},
-	"save_review":               {"learning:write", "sources:read"},
-	"record_nps":                {"learning:write"},
-	"capture_lead":              {"marketing:write", "opportunities:write"},
-	"record_touches":            {"marketing:write"},
-	"record_spend":              {"marketing:write"},
-	"record_observation":        {"learning:write", "learning:read", "sources:read", "brain:read", "opportunities:read"},
-	"record_commercial_event":   {"revenue:write", "revenue:read", "sources:read", "brain:read", "opportunities:read"},
-	"record_economics_evidence": {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
-	"record_economics":          {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
-	"save_segment":              {"marketing:write"},
-	"save_journey":              {"marketing:write"},
-	"enroll_journey":            {"marketing:write", "contacts:read"},
-	"advance_journey":           {"marketing:write", "actions:read"},
-	"save_quote":                {"revenue:write", "opportunities:read"},
-	"decide_quote":              {"approvals:grant", "revenue:read"},
-	"update_quote":              {"revenue:write"},
-	"snapshot_forecast":         {"revenue:write", "analytics:read"},
-	"merge_entities":            {"opportunities:manage", "brain:read"},
-	"add_triage":                {"contacts:write"},
-	"resolve_triage":            {"contacts:write"},
-	"assign_triage":             {"contacts:write"},
+	"save_entity":                 {"brain:write"},
+	"save_opportunity":            {"opportunities:write"},
+	"save_task":                   {"tasks:write"},
+	"reserve_reasoning":           {"intelligence:write", "opportunities:read"},
+	"save_insight":                {"intelligence:write", "brain:read", "opportunities:read"},
+	"monitor":                     {"automation:write", "opportunities:read"},
+	"ack_signal":                  {"automation:write", "signals:read"},
+	"record_source":               {"sources:write"},
+	"save_commitments":            {"commitments:write", "sources:read", "opportunities:read"},
+	"resolve_commitment":          {"commitments:write"},
+	"plan_action":                 {"actions:plan", "opportunities:read"},
+	"claim_action":                {"actions:work", "tasks:read"},
+	"activate_action":             {"actions:work", "tasks:read"},
+	"retry_action":                {"actions:work"},
+	"cancel_action":               {"actions:plan", "actions:read"},
+	"grant_approval":              {"approvals:grant", "actions:read"},
+	"begin_dispatch":              {"actions:dispatch"},
+	"record_outcome":              {"actions:dispatch"},
+	"record_historical_action":    {"actions:plan", "opportunities:read"},
+	"reconcile_historical_action": {"actions:plan", "actions:read", "opportunities:read"},
+	"record_backup_upload":        {"backups:write", "backups:read"},
+	"record_optout":               {"contacts:write"},
+	"takeover":                    {"contacts:write", "opportunities:read"},
+	"record_response":             {"learning:write", "actions:read"},
+	"create_experiment":           {"learning:write"},
+	"assign_variant":              {"learning:write"},
+	"decide_experiment":           {"learning:write"},
+	"save_review":                 {"learning:write", "sources:read"},
+	"record_nps":                  {"learning:write"},
+	"capture_lead":                {"marketing:write", "opportunities:write"},
+	"record_touches":              {"marketing:write"},
+	"record_spend":                {"marketing:write"},
+	"record_observation":          {"learning:write", "learning:read", "sources:read", "brain:read", "opportunities:read"},
+	"record_commercial_event":     {"revenue:write", "revenue:read", "sources:read", "brain:read", "opportunities:read"},
+	"record_economics_evidence":   {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
+	"record_economics":            {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
+	"save_segment":                {"marketing:write"},
+	"save_journey":                {"marketing:write"},
+	"enroll_journey":              {"marketing:write", "contacts:read"},
+	"advance_journey":             {"marketing:write", "actions:read"},
+	"save_quote":                  {"revenue:write", "opportunities:read"},
+	"decide_quote":                {"approvals:grant", "revenue:read"},
+	"update_quote":                {"revenue:write"},
+	"snapshot_forecast":           {"revenue:write", "analytics:read"},
+	"merge_entities":              {"opportunities:manage", "brain:read"},
+	"add_triage":                  {"contacts:write"},
+	"resolve_triage":              {"contacts:write"},
+	"assign_triage":               {"contacts:write"},
 }
 
 var CommandNames = []string{
@@ -372,7 +374,7 @@ var CommandNames = []string{
 	"monitor", "ack_signal",
 	"record_source", "save_commitments", "resolve_commitment",
 	"plan_action", "claim_action", "activate_action", "retry_action", "cancel_action",
-	"grant_approval", "begin_dispatch", "record_outcome", "record_historical_action",
+	"grant_approval", "begin_dispatch", "record_outcome", "record_historical_action", "reconcile_historical_action",
 	"record_backup_upload",
 	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps", "record_observation",
 	"capture_lead", "record_touches", "record_spend", "record_economics", "record_economics_evidence", "save_segment", "save_journey", "enroll_journey", "advance_journey",
@@ -490,6 +492,8 @@ func mapStorageError(e error) *Failure {
 		return &Failure{Code: "forbidden", Message: e.Error(), Recovery: "Leave the action awaiting approval and tell the owner to approve the exact text in the owner console (crm serve) or the CLI, then dispatch."}
 	case errors.Is(e, crm.ErrDispatched):
 		return &Failure{Code: "already_dispatched", Message: e.Error(), Recovery: "Check the provider for the message. Record delivered with its receipt or failed; never send again while the outcome is unknown."}
+	case errors.Is(e, crm.ErrUnknownOutcome):
+		return &Failure{Code: "outcome_unknown", Message: e.Error(), Recovery: "Check the provider or recipient and reconcile the earlier unknown outcome to delivered or failed with record_outcome (reconcile_historical for imported history); do not plan or dispatch a replacement until then."}
 	case errors.Is(e, crm.ErrConflict):
 		return &Failure{Code: "conflict", Message: e.Error(), Recovery: "Read the current record and reconcile before submitting its new version."}
 	default:
@@ -1277,6 +1281,15 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return Result{Error: fail}
 			}
 			data = res
+		case "reconcile_historical":
+			if a.HistoricalOutcome == nil {
+				return invalid(errors.New("historical_outcome payload required"))
+			}
+			res, fail := s.executeCommand(crm.Command{Key: a.Key, Operation: "reconcile_historical_action", HistoricalOutcome: a.HistoricalOutcome})
+			if fail != nil {
+				return Result{Error: fail}
+			}
+			data = res
 		case "record_historical":
 			if a.Historical == nil {
 				return invalid(errors.New("historical payload required"))
@@ -1287,7 +1300,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = res
 		default:
-			return invalid(errors.New("op must be list, plan, approve, dispatch, outcome, cancel, claim, activate, retry or record_historical"))
+			return invalid(errors.New("op must be list, plan, approve, dispatch, outcome, cancel, claim, activate, retry record_historical or reconcile_historical"))
 		}
 
 	case "crm_tasks":
