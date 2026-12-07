@@ -22,7 +22,7 @@ func TestPolicyHTTPNoLegacyBypass(t *testing.T) {
 	defer s.DB.Close()
 	h := sha256.Sum256([]byte("synthetic"))
 	policy := &agent.Policy{Principals: []agent.Principal{{ID: "reader", TokenSHA256: hex.EncodeToString(h[:]), Scopes: map[string]string{"opportunities:read": "allow"}}}}
-	handler := HandlerWithPolicy(s, crm.Config{}, policy)
+	handler := HandlerWithPolicy(s, crm.Config{Root: t.TempDir()}, policy)
 	for _, tc := range []struct {
 		path, token, body string
 		status            int

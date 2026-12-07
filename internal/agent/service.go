@@ -644,6 +644,18 @@ func (s Service) audit(name string, raw json.RawMessage, r Result) bool {
 var toolModule = map[string]string{"crm_contacts": "outbound", "crm_learning": "learning", "crm_insights": "intelligence", "crm_signals": "intelligence", "crm_actions": "outbound", "crm_tasks": "tasks", "crm_backups": "backups", "crm_reports": "reports", "crm_revenue": "revenue", "crm_marketing": "marketing"}
 
 func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Result {
+	diagnosticSession := false
+	if name == "crm_status" {
+		var status StatusInput
+		if decode(raw, &status) == nil {
+			diagnosticSession = status.Section == "" || status.Section == "session" || status.Section == "whoami" || status.Section == "capabilities" || status.Section == "schema"
+		}
+	}
+	if !diagnosticSession {
+		if err := s.Brain.ValidateRoot(); err != nil {
+			return failure("source_unavailable", err.Error(), "Restore the configured brain directory; do not initialize a replacement.")
+		}
+	}
 	if m := toolModule[name]; m != "" && !s.Brain.ModuleOn(m) {
 		return failure("module_disabled", "module "+m+" is disabled in config.json", "Ask the owner to enable it under modules, or work without it.")
 	}
