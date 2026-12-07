@@ -2,14 +2,11 @@
 
 ## Unreleased
 
-- Publish the Commitment & Receipt Protocol as an open draft specification
-  (docs/PROTOCOL.md, 1.0.0-draft; name proposed, pending owner decision),
-  separate from the product: numbered MUST/SHOULD requirements for exact-quote
-  commitments, payload-hash-bound approval, rule-bound autonomy, single
-  idempotent dispatch and delivered/failed/unknown receipts, with fictional
-  worked examples in examples/protocol/. The absence alert remains a host
-  contract, not a product mechanism.
-
+- Add evidence-bearing follow-up closure, scoped identity triage with SLA and
+  a combined operational panel. Current visibility applies before summaries,
+  deduplication, mutation and cached replay; unavailable task counts are omitted.
+- Migrate schema 18 to 19 for triage. Rollback to an older binary requires the
+  matching pre-upgrade database/configuration backup.
 - Add a protocol-conformance benchmark (`scripts/protocol_benchmark.py`,
   `examples/protocol-benchmark/`, `docs/PROTOCOL-BENCHMARK.md`): 16 fictional
   scenarios for the Commitment & Receipt Protocol in `docs/PROTOCOL.md`,
@@ -21,11 +18,6 @@
   without declaring a winner, and ships synthetic conforming/nonconforming
   fixtures. Synthetic results are harness self-tests, not evidence about any
   real agent or runtime; no real adapter has been benchmarked yet.
-- Add evidence-bearing follow-up closure, scoped identity triage with SLA and
-  a combined operational panel. Current visibility applies before summaries,
-  deduplication, mutation and cached replay; unavailable task counts are omitted.
-- Migrate schema 18 to 19 for triage. Rollback to an older binary requires the
-  matching pre-upgrade database/configuration backup.
 
 - Refresh PRODUCT.md download links to the latest release and pin its install
   example to v0.21.1.
