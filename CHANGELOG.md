@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add a private integration-verification batch with source snapshots, SQLite backup,
+  idempotent import replay and shadow reconciliation; explicit apply only.
+- Add a configurable read-only SQLite-to-JSON canonical task bridge, synthetic
+  CLI/HTTP/MCP acceptance and a reusable integration skill. No external-note writes,
+  implicit native task fallback, host scheduling or live production claims.
+
 ## v0.22.0 — 2026-12-07
 
 - Add a text-ablation eval (`scripts/text_ablation_eval.py`,
