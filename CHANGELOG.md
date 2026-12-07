@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.23.0 — 2026-12-07
+
 - Keep a previously stored opportunity amount when an update omits `amount_minor`. Sending `amount_minor` (including 0) still replaces it.
 - Add record-only `record_historical` and revision-checked `reconcile_historical`,
   with unique source references, current-scope replay guards, preserved evidence

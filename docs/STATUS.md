@@ -1,4 +1,4 @@
-# Status — alpha 0.22
+# Status — alpha 0.23
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -13,6 +13,14 @@ Host routines have a documented [operating contract](AGENT-OPERATIONS.md) and an
 optional deterministic coordinator. Source connectors, scheduler registration and
 live pilot acceptance must be provided and verified by the host; they are not
 automatically activated by CRM setup.
+
+## v0.23.0
+
+Adds scoped historical recording and reconciliation without send authority,
+explicit-zero financial intent, unknown-outcome replacement guards, and repeatable
+read-only second-brain integration verification. Schema remains 19.
+See [release notes](releases/v0.23.0.md) and the
+[upgrade prompt](../prompts/upgrade-v0.23.0-and-validate.md).
 
 ## v0.22.0
 

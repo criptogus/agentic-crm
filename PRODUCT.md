@@ -7,7 +7,7 @@
 A self-hosted, open-source CRM for AI sales teams, with evidence-backed follow-through,
 owner-controlled approvals and bounded communication over MCP, CLI and HTTP.
 
-[![Version](https://img.shields.io/badge/release-v0.22.0-00796B)](https://github.com/criptogus/agentic-crm/releases/latest)
+[![Version](https://img.shields.io/badge/release-v0.23.0-00796B)](https://github.com/criptogus/agentic-crm/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Read budget](https://img.shields.io/badge/default%20read%20budget-16%20KiB-111111)](docs/COMMUNICATION.md)
 
@@ -28,8 +28,9 @@ Repeatedly polling an empty queue adds calls without advancing a task.
 Agentic CRM starts with a compact session, serves selected fields and bounds read
 responses. Agents work one item, keep the receipt, and stop until the next wake.
 
-| Available in v0.22.0 | What it does |
+| Available in v0.23.0 | What it does |
 | --- | --- |
+| Historical evidence | Import prior actions without send authority; reconcile unknowns with version checks and supporting evidence |
 | Compact session discovery | Returns identity, tool names, approval policy and operating rules; detailed schemas are requested when needed |
 | Focused reads | Select data with `output.fields`, IDs, filters and small pages |
 | Enforced read budgets | Defaults to 16 KiB of compact JSON; oversized reads return a clear error instead of flooding context |

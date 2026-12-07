@@ -91,6 +91,5 @@ fields such as owner when preparing a full opportunity update.
 Old persisted commands whose zero field was omitted from serialization may now
 fail closed with an idempotency conflict. Inspect the stored opportunity/result
 before choosing a new key; do not blindly replay a financial change. No database
-schema migration is required. These operations are in main after v0.22.0 and need
-a binary built from that revision or a subsequent release; the v0.22.0 binary
+schema migration is required. These operations require v0.23.0 or later; the v0.22.0 binary
 does not implement them. Validate deployment separately from synthetic E2E.
