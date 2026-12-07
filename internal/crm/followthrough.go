@@ -1046,6 +1046,87 @@ func recordOutcome(tx *sql.Tx, c Config, in OutcomeInput, now time.Time) (Action
 	return a, putAction(tx, a, false)
 }
 
+// HistoricalActionInput records a send that already happened outside the CRM.
+// It never authorizes delivery: no dispatch token is issued and SendAuthorized is not set.
+type HistoricalActionInput struct {
+	OpportunityID string       `json:"opportunity_id"`
+	Channel       string       `json:"channel" jsonschema:"email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other"`
+	Recipient     string       `json:"recipient"`
+	Subject       string       `json:"subject,omitempty"`
+	Body          string       `json:"body" jsonschema:"Record of what was already sent; this operation never authorizes delivery"`
+	Rationale     string       `json:"rationale,omitempty"`
+	OccurredAt    string       `json:"occurred_at" jsonschema:"RFC3339 timestamp when the message was already sent"`
+	Outcome       string       `json:"outcome" jsonschema:"delivered, failed or unknown"`
+	ReceiptRef    string       `json:"receipt_ref,omitempty" jsonschema:"Provider message ID or other verifiable receipt; required for delivered"`
+	Detail        string       `json:"detail,omitempty"`
+	Tags          *MessageTags `json:"tags,omitempty"`
+}
+
+func recordHistoricalAction(tx *sql.Tx, actor string, in HistoricalActionInput) (Action, error) {
+	var a Action
+	if !Channels[in.Channel] {
+		return a, errors.New("unsupported channel")
+	}
+	if strings.TrimSpace(in.Recipient) == "" || len(in.Recipient) > 500 || strings.TrimSpace(in.Body) == "" || len(in.Body) > 20000 || len(in.Subject) > 500 || len(in.Rationale) > 2000 {
+		return a, errors.New("recipient (max 500) and body (max 20000) required")
+	}
+	if len(in.ReceiptRef) > 500 || len(in.Detail) > 2000 {
+		return a, errors.New("receipt_ref max 500, detail max 2000")
+	}
+	if _, e := dealFrom(tx, in.OpportunityID); e != nil {
+		return a, errors.New("opportunity not found")
+	}
+	if e := validateTags(in.Tags); e != nil {
+		return a, e
+	}
+	switch in.Outcome {
+	case "delivered":
+		if strings.TrimSpace(in.ReceiptRef) == "" {
+			return a, errors.New("delivered requires a receipt_ref from the provider")
+		}
+	case "failed", "unknown":
+	default:
+		return a, errors.New("outcome must be delivered, failed or unknown")
+	}
+	occurred, e := time.Parse(time.RFC3339Nano, in.OccurredAt)
+	if e != nil {
+		occurred, e = time.Parse(time.RFC3339, in.OccurredAt)
+	}
+	if e != nil || occurred.Year() < 1970 || occurred.Year() > 2200 {
+		return a, errors.New("occurred_at must be RFC3339 between 1970 and 2200")
+	}
+	ts := occurred.UTC().Format(time.RFC3339Nano)
+	payload := ActionInput{
+		OpportunityID: in.OpportunityID,
+		Channel:       in.Channel,
+		Recipient:     in.Recipient,
+		Subject:       in.Subject,
+		Body:          in.Body,
+		Rationale:     in.Rationale,
+		Tags:          in.Tags,
+	}
+	a = Action{
+		ID:            newID(),
+		Input:         payload,
+		PayloadHash:   actionHash(payload),
+		NeedsApproval: false,
+		State:         in.Outcome,
+		Attempts: []Attempt{{
+			Actor:      actor,
+			TokenHash:  digest("historical-record-only"),
+			Started:    ts,
+			Outcome:    in.Outcome,
+			ReceiptRef: in.ReceiptRef,
+			Detail:     in.Detail,
+			Recorded:   ts,
+		}},
+		Actor:   actor,
+		Created: ts,
+		Updated: ts,
+	}
+	return a, putAction(tx, a, true)
+}
+
 func (s *Store) Actions() ([]Action, error) {
 	rows, e := s.DB.Query("SELECT payload FROM actions ORDER BY rowid DESC")
 	if e != nil {

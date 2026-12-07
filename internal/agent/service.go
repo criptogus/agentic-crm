@@ -125,20 +125,21 @@ type CommitmentsInput struct {
 
 type ActionsInput struct {
 	ResponseOptions
-	Op            string             `json:"op,omitempty" jsonschema:"list (default), plan, approve, dispatch, outcome, cancel, claim, activate or retry"`
-	Key           string             `json:"key,omitempty" jsonschema:"Idempotency key for mutating operations"`
-	Limit         int                `json:"limit,omitempty"`
-	Offset        int                `json:"offset,omitempty"`
-	OpportunityID string             `json:"opportunity_id,omitempty"`
-	State         string             `json:"state,omitempty"`
-	Plan          *crm.ActionInput   `json:"plan,omitempty"`
-	Approve       *crm.GrantInput    `json:"approve,omitempty"`
-	Dispatch      *crm.DispatchInput `json:"dispatch,omitempty"`
-	Outcome       *crm.OutcomeInput  `json:"outcome,omitempty"`
-	Cancel        *crm.CancelInput   `json:"cancel,omitempty"`
-	Claim         *crm.ClaimInput    `json:"claim,omitempty"`
-	Activate      *crm.LeaseInput    `json:"activate,omitempty"`
-	Retry         *crm.RetryInput    `json:"retry,omitempty"`
+	Op            string                     `json:"op,omitempty" jsonschema:"list (default), plan, approve, dispatch, outcome, cancel, claim, activate, retry or record_historical"`
+	Key           string                     `json:"key,omitempty" jsonschema:"Idempotency key for mutating operations"`
+	Limit         int                        `json:"limit,omitempty"`
+	Offset        int                        `json:"offset,omitempty"`
+	OpportunityID string                     `json:"opportunity_id,omitempty"`
+	State         string                     `json:"state,omitempty"`
+	Plan          *crm.ActionInput           `json:"plan,omitempty"`
+	Approve       *crm.GrantInput            `json:"approve,omitempty"`
+	Dispatch      *crm.DispatchInput         `json:"dispatch,omitempty"`
+	Outcome       *crm.OutcomeInput          `json:"outcome,omitempty"`
+	Cancel        *crm.CancelInput           `json:"cancel,omitempty"`
+	Claim         *crm.ClaimInput            `json:"claim,omitempty"`
+	Activate      *crm.LeaseInput            `json:"activate,omitempty"`
+	Retry         *crm.RetryInput            `json:"retry,omitempty"`
+	Historical    *crm.HistoricalActionInput `json:"historical,omitempty"`
 }
 
 type TasksInput struct {
@@ -334,6 +335,7 @@ var CommandScopes = map[string][]string{
 	"grant_approval":            {"approvals:grant", "actions:read"},
 	"begin_dispatch":            {"actions:dispatch"},
 	"record_outcome":            {"actions:dispatch"},
+	"record_historical_action":  {"actions:plan", "opportunities:read"},
 	"record_backup_upload":      {"backups:write", "backups:read"},
 	"record_optout":             {"contacts:write"},
 	"takeover":                  {"contacts:write", "opportunities:read"},
@@ -370,7 +372,7 @@ var CommandNames = []string{
 	"monitor", "ack_signal",
 	"record_source", "save_commitments", "resolve_commitment",
 	"plan_action", "claim_action", "activate_action", "retry_action", "cancel_action",
-	"grant_approval", "begin_dispatch", "record_outcome",
+	"grant_approval", "begin_dispatch", "record_outcome", "record_historical_action",
 	"record_backup_upload",
 	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps", "record_observation",
 	"capture_lead", "record_touches", "record_spend", "record_economics", "record_economics_evidence", "save_segment", "save_journey", "enroll_journey", "advance_journey",
@@ -1275,8 +1277,17 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return Result{Error: fail}
 			}
 			data = res
+		case "record_historical":
+			if a.Historical == nil {
+				return invalid(errors.New("historical payload required"))
+			}
+			res, fail := s.executeCommand(crm.Command{Key: a.Key, Operation: "record_historical_action", Historical: a.Historical})
+			if fail != nil {
+				return Result{Error: fail}
+			}
+			data = res
 		default:
-			return invalid(errors.New("op must be list, plan, approve, dispatch, outcome, cancel, claim, activate or retry"))
+			return invalid(errors.New("op must be list, plan, approve, dispatch, outcome, cancel, claim, activate, retry or record_historical"))
 		}
 
 	case "crm_tasks":

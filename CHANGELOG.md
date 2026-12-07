@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep a previously stored opportunity amount when an update omits `amount_minor`. Sending `amount_minor` (including 0) still replaces it.
+- Add `crm_actions` `op=record_historical` to record a send that already happened. It writes a final action state only: no dispatch token, and it never sets `send_authorized`.
+
 ## v0.22.0 — 2026-12-07
 
 - Add a text-ablation eval (`scripts/text_ablation_eval.py`,

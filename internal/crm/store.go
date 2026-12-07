@@ -49,6 +49,24 @@ type Deal struct {
 	Version          int            `json:"version,omitempty"`
 	Updated          string         `json:"updated_at,omitempty"`
 	lastActor        string
+	amountPresent    bool
+}
+
+// UnmarshalJSON records whether amount_minor was present so an omitted value
+// can keep the previous amount on update instead of clearing it to zero.
+func (d *Deal) UnmarshalJSON(b []byte) error {
+	type dealJSON Deal
+	var aux dealJSON
+	if err := json.Unmarshal(b, &aux); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*d = Deal(aux)
+	_, d.amountPresent = raw["amount_minor"]
+	return nil
 }
 
 func newID() string {

@@ -63,6 +63,7 @@ type Command struct {
 	QuoteDecision     *QuoteApprovalInput     `json:"quote_decision,omitempty"`
 	QuoteUpdate       *QuoteUpdateInput       `json:"quote_update,omitempty"`
 	Snapshot          *SnapshotInput          `json:"snapshot,omitempty"`
+	Historical        *HistoricalActionInput  `json:"historical,omitempty"`
 }
 
 type CommandResult struct {
@@ -119,6 +120,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		in.Capture != nil, in.Touches != nil, in.Spend != nil, in.Segment != nil, in.Journey != nil, in.Enroll != nil, in.Advance != nil,
 		in.Quote != nil, in.QuoteDecision != nil, in.QuoteUpdate != nil, in.Snapshot != nil, in.Merge != nil,
 		in.Triage != nil, in.TriageResolve != nil, in.TriageAssign != nil,
+		in.Historical != nil,
 	} {
 		if present {
 			count++
@@ -171,6 +173,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		"add_triage":                in.Triage != nil,
 		"resolve_triage":            in.TriageResolve != nil,
 		"assign_triage":             in.TriageAssign != nil,
+		"record_historical_action":  in.Historical != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
@@ -355,6 +358,13 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		if e = c.checkProducts(checked.Products); e != nil {
 			return result, e
 		}
+		// An omitted amount_minor must not blank a previously stored amount.
+		// Explicit 0 (amount_minor present) still clears it. Line items keep control.
+		if checked.ID != "" && !checked.amountPresent && checked.Amount == 0 && len(checked.LineItems) == 0 {
+			if prev, err := dealFrom(tx, checked.ID); err == nil {
+				checked.Amount = prev.Amount
+			}
+		}
 		var out Deal
 		out, e = saveDeal(tx, checked)
 		value, id = out, out.ID
@@ -535,6 +545,10 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_outcome":
 		var out Action
 		out, e = recordOutcome(tx, c, *in.Outcome, time.Now().UTC())
+		value, id = out, out.ID
+	case "record_historical_action":
+		var out Action
+		out, e = recordHistoricalAction(tx, actor, *in.Historical)
 		value, id = out, out.ID
 	case "save_task":
 		var out Task

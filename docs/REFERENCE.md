@@ -37,10 +37,11 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
 | `cancel` | null object |  |
 | `claim` | null object |  |
 | `dispatch` | null object |  |
+| `historical` | null object |  |
 | `key` | string | Idempotency key for mutating operations |
 | `limit` | integer |  |
 | `offset` | integer |  |
-| `op` | string | list (default), plan, approve, dispatch, outcome, cancel, claim, activate or retry |
+| `op` | string | list (default), plan, approve, dispatch, outcome, cancel, claim, activate, retry or record_historical |
 | `opportunity_id` | string |  |
 | `outcome` | null object |  |
 | `output` | null object | Optional read output controls |
@@ -160,6 +161,93 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
         "object"
       ]
     },
+    "historical": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "Record of what was already sent; this operation never authorizes delivery",
+          "type": "string"
+        },
+        "channel": {
+          "description": "email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other",
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "occurred_at": {
+          "description": "RFC3339 timestamp when the message was already sent",
+          "type": "string"
+        },
+        "opportunity_id": {
+          "type": "string"
+        },
+        "outcome": {
+          "description": "delivered, failed or unknown",
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "receipt_ref": {
+          "description": "Provider message ID or other verifiable receipt; required for delivered",
+          "type": "string"
+        },
+        "recipient": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "tags": {
+          "additionalProperties": false,
+          "properties": {
+            "cta": {
+              "description": "e.g. meeting, reply, resource, intro",
+              "type": "string"
+            },
+            "experiment_id": {
+              "type": "string"
+            },
+            "hook": {
+              "description": "e.g. data_point, case_study, question, referral, event",
+              "type": "string"
+            },
+            "personalization": {
+              "description": "none, light (name/company) or deep (a specific fact)",
+              "type": "string"
+            },
+            "segment": {
+              "description": "Audience segment label, e.g. hr_director_enterprise",
+              "type": "string"
+            },
+            "sequence": {
+              "description": "Touch number in the sequence, 1 = first touch",
+              "type": "integer"
+            },
+            "variant": {
+              "type": "string"
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "required": [
+        "opportunity_id",
+        "channel",
+        "recipient",
+        "body",
+        "occurred_at",
+        "outcome"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
     "key": {
       "description": "Idempotency key for mutating operations",
       "type": "string"
@@ -171,7 +259,7 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
       "type": "integer"
     },
     "op": {
-      "description": "list (default), plan, approve, dispatch, outcome, cancel, claim, activate or retry",
+      "description": "list (default), plan, approve, dispatch, outcome, cancel, claim, activate, retry or record_historical",
       "type": "string"
     },
     "opportunity_id": {
@@ -4191,6 +4279,7 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `grant_approval` | approvals:grant, actions:read |
 | `begin_dispatch` | actions:dispatch |
 | `record_outcome` | actions:dispatch |
+| `record_historical_action` | actions:plan, opportunities:read |
 | `record_backup_upload` | backups:write, backups:read |
 | `record_optout` | contacts:write |
 | `takeover` | contacts:write, opportunities:read |

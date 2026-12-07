@@ -133,6 +133,7 @@ clock is the host UTC clock; this is one SQLite authority, not distributed clock
 | `crm_tasks` `op=save` | `tasks:write` and the native provider |
 | `crm_actions` `op=list` | `actions:read` |
 | `crm_actions` `op=plan` | `actions:plan`, `opportunities:read` |
+| `crm_actions` `op=record_historical` | `actions:plan`, `opportunities:read` (record-only; never `actions:dispatch`) |
 | `crm_actions` `op=claim`, `op=activate` | `actions:work`, `tasks:read` (activate also needs the current lease) |
 | `crm_actions` `op=retry` | `actions:work` and the current lease |
 | `crm_actions` `op=cancel` | `actions:plan`, `actions:read` |
