@@ -241,6 +241,7 @@ tied to one industry.
 | Approval or autonomous mode, owner console | [APPROVAL-MODES](docs/APPROVAL-MODES.md) |
 | Token efficiency, response budgets, minimal agent protocol | [COMMUNICATION](docs/COMMUNICATION.md) |
 | Follow-through, approvals, receipts | [FOLLOW-THROUGH](docs/FOLLOW-THROUGH.md) |
+| Open protocol specification (draft) | [PROTOCOL](docs/PROTOCOL.md) · [examples](examples/protocol/) |
 | Pipelines, fields, real-time events, history | [SCHEMA-AND-REALTIME](docs/SCHEMA-AND-REALTIME.md) |
 | People, teams, visibility | [PEOPLE-AND-TEAMS](docs/PEOPLE-AND-TEAMS.md) |
 | Duplicates, merges, headquarters and branches | [ACCOUNTS](docs/ACCOUNTS.md) |

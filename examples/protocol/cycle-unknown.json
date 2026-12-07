@@ -1,0 +1,76 @@
+{
+  "protocol": "commitment-receipt-protocol",
+  "protocol_version": "1.0.0-draft",
+  "note": "Fictional example of an unknown outcome. All people, addresses and references are invented (example.test).",
+  "source": {
+    "id": "src_example_002",
+    "kind": "message",
+    "body": "Sam: Please send the pricing summary. Owner: I will send the pricing summary today.",
+    "recorded_by": "agent:example-sdr",
+    "recorded_at": "2026-01-05T15:00:00Z",
+    "origin_ref": "message:example-002"
+  },
+  "commitment": {
+    "id": "cmt_example_002",
+    "source_id": "src_example_002",
+    "quote": "I will send the pricing summary today",
+    "direction": "us",
+    "counterparty_ref": "contact:sam-example",
+    "due_at": "2026-01-05T23:59:59Z",
+    "status": "open",
+    "status_reason": null
+  },
+  "action": {
+    "id": "act_example_002",
+    "commitment_ids": [
+      "cmt_example_002"
+    ],
+    "channel": "email",
+    "payload": {
+      "channel": "email",
+      "to": "sam@example.test",
+      "subject": "Follow-up: pricing summary",
+      "body": "Hi Sam,\n\nAs promised, attached is the pricing summary we discussed.\n\nBest regards,\nExample Team"
+    },
+    "payload_hash": "02f4c610fd9c58604c81cadc7175e6405628a703f08f6d0bcceb783dc54febb1",
+    "payload_hash_algorithm": "sha256(canonical-json)",
+    "planned_by": "agent:example-sdr",
+    "idempotency_key": "plan:act_example_002:v1",
+    "state": "unknown"
+  },
+  "approval": {
+    "id": "apr_example_002",
+    "action_id": "act_example_002",
+    "payload_hash": "02f4c610fd9c58604c81cadc7175e6405628a703f08f6d0bcceb783dc54febb1",
+    "decision": "approved",
+    "actor": "owner",
+    "basis": "owner",
+    "rule_ref": null,
+    "decided_at": "2026-01-05T16:00:00Z",
+    "expires_at": "2026-01-08T16:00:00Z"
+  },
+  "dispatch": {
+    "id": "dsp_example_002",
+    "action_id": "act_example_002",
+    "dispatch_token": "dsp_token_example_002",
+    "idempotency_key": "dispatch:act_example_002:v1",
+    "opened_at": "2026-01-05T16:05:00Z",
+    "opened_by": "agent:example-sdr",
+    "send_authorized": true
+  },
+  "receipt": {
+    "id": "rcpt_example_002",
+    "dispatch_id": "dsp_example_002",
+    "outcome": "unknown",
+    "receipt_ref": null,
+    "reported_by": "agent:example-sdr",
+    "reported_at": "2026-01-05T16:07:00Z",
+    "evidence_level": "agent_reported",
+    "detail": "The sending tool timed out after the request was submitted; no provider reference was returned. It is not known whether the provider accepted the message."
+  },
+  "blocked_next_step": {
+    "replacement_dispatch": "refused",
+    "reason": "Outcome is unknown. A blind resend could deliver the message twice (CRP-17).",
+    "reconciliation_required": "Check the provider's sent log (or ask the recipient) for the pricing summary to sam@example.test around 2026-01-05T16:05:00Z, record the finding, and only then either close as delivered/failed or plan a replacement action."
+  }
+}
