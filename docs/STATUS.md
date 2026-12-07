@@ -23,6 +23,7 @@ automatically activated by CRM setup.
 | Knowledge | Native Markdown brain or read-only external brain; stable IDs; cached scans | [ADOPTION](ADOPTION.md) |
 | Pipeline | Owner-defined pipelines, open/won/lost stages, typed custom fields, post-sale pipelines, date alerts | [SCHEMA-AND-REALTIME](SCHEMA-AND-REALTIME.md) |
 | Follow-through | Sources, exact-quote commitments, planned and scheduled actions, payload-bound approval, single dispatch, receipts, fulfillment report | [FOLLOW-THROUGH](FOLLOW-THROUGH.md) |
+| Open protocol (draft) | Commitment & Receipt Protocol 1.0.0-draft specification, separate from the product, with fictional worked examples; name pending owner decision | [PROTOCOL](PROTOCOL.md) |
 | Approval modes | `approval` (default: the owner approves each message with a key no agent holds, in the owner console) or `autonomous` (agents send within contact rules, `always_ask` channels excepted); legacy chat approval as opt-in | [APPROVAL-MODES](APPROVAL-MODES.md) |
 | Accounts | Duplicate detection (email, phone, website, name), explicit audited merge that repoints CRM references, headquarters/branch hierarchy with pipeline rollup | [ACCOUNTS](ACCOUNTS.md) |
 | Multi-agent | Roles, owners, handoffs, person/team/own visibility, scoreboards, event wake-ups | [PEOPLE-AND-TEAMS](PEOPLE-AND-TEAMS.md) |

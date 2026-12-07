@@ -241,6 +241,7 @@ tied to one industry.
 | Approval or autonomous mode, owner console | [APPROVAL-MODES](docs/APPROVAL-MODES.md) |
 | Token efficiency, response budgets, minimal agent protocol | [COMMUNICATION](docs/COMMUNICATION.md) |
 | Follow-through, approvals, receipts | [FOLLOW-THROUGH](docs/FOLLOW-THROUGH.md) |
+| Open protocol specification (draft) | [PROTOCOL](docs/PROTOCOL.md) · [examples](examples/protocol/) |
 | Pipelines, fields, real-time events, history | [SCHEMA-AND-REALTIME](docs/SCHEMA-AND-REALTIME.md) |
 | People, teams, visibility | [PEOPLE-AND-TEAMS](docs/PEOPLE-AND-TEAMS.md) |
 | Duplicates, merges, headquarters and branches | [ACCOUNTS](docs/ACCOUNTS.md) |
@@ -251,6 +252,7 @@ tied to one industry.
 | Outbound rules and learning | [OUTBOUND-AND-LEARNING](docs/OUTBOUND-AND-LEARNING.md) |
 | Forecast, quotes, attribution, journeys | [REVENUE-AND-MARKETING](docs/REVENUE-AND-MARKETING.md) |
 | Encrypted backups | [BACKUPS](docs/BACKUPS.md) |
+| Portable export/import contract, no lock-in | [PORTABLE-CONTRACT](docs/PORTABLE-CONTRACT.md) |
 | Every tool, op and scope (20 tools; 17 on by default) | [REFERENCE](docs/REFERENCE.md) (generated) |
 | Comparison with Salesforce, HubSpot and Zoho CRM | [COMPARISON](docs/COMPARISON.md) |
 | What exists today | [STATUS](docs/STATUS.md) · [CHANGELOG](CHANGELOG.md) |
