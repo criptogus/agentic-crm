@@ -10,47 +10,21 @@ reference here is invented; addresses use `example.test`.
 | [`cycle-delivered.json`](cycle-delivered.json) | One complete cycle: source → commitment (exact quote) → action → owner approval bound to the payload hash → single dispatch (including what a replay returns) → `delivered` receipt → commitment kept. |
 | [`cycle-unknown.json`](cycle-unknown.json) | The same chain ending in an `unknown` receipt: the commitment stays open, a replacement dispatch is refused, and the required reconciliation is spelled out (CRP-17). |
 
-## Reproducing the payload hashes
+## Checking the examples
 
-`payload_hash` is the SHA-256 of the UTF-8 bytes of the payload's canonical
-JSON form: keys sorted, no insignificant whitespace. Reproduce either
-example hash with Python 3 (standard library only):
+Do not re-derive the rules by reading: run the mechanical checker
+(standard library only). It recomputes each `payload_hash` (SHA-256 over
+canonical JSON: keys sorted, no insignificant whitespace), verifies the
+exact quote, approval binding and expiry, separation of duties, replay
+`send_authorized: false`, and that `unknown` stays open with replacement
+dispatch refused (CRP-1, CRP-2, CRP-5/6, CRP-11, CRP-14, CRP-16…CRP-18):
 
-```python
-import hashlib, json
-
-with open("cycle-delivered.json") as f:
-    example = json.load(f)
-
-payload = example["action"]["payload"]
-canonical = json.dumps(
-    payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-)
-digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
-assert digest == example["action"]["payload_hash"]
-assert digest == example["approval"]["payload_hash"]
-print(digest)
-# ddba38fe4e4f3191735b67528f07cb00e6d36c0f9180c4616fd4fe04bbcc5095
+```sh
+python3 scripts/crp_check.py examples/protocol/cycle-delivered.json \
+  examples/protocol/cycle-unknown.json
+python3 scripts/test_crp_check.py   # mutations: each broken rule must fail
 ```
 
-The unknown example's hash is
-`02f4c610fd9c58604c81cadc7175e6405628a703f08f6d0bcceb783dc54febb1`,
-reproduced the same way from `cycle-unknown.json`.
-
-Any change to the payload — one character in the body, a different recipient
-— produces a different hash, and an approval recorded against the old hash no
-longer authorizes dispatch (CRP-6). That is the point of the binding.
-
-## Reading the examples
-
-- The commitment `quote` appears verbatim in the source `body` (CRP-2).
-- The approval names the exact `payload_hash` it approved, the deciding
-  actor, and an expiry (CRP-5, CRP-9).
-- The dispatch replay returns `send_authorized: false`: retries reconcile,
-  they never re-send (CRP-11).
-- Receipts are `evidence_level: "agent_reported"`: the agent reported the
-  outcome; no provider confirmed it. Reports must not describe that as
-  verified delivery (PROTOCOL.md section 9).
-- In the unknown case nothing is closed, counted as delivered, or resent
-  until a human or a provider check reconciles it (CRP-17, CRP-18).
+Receipts are `evidence_level: "agent_reported"`: the agent reported the
+outcome; no provider confirmed it. Reports must not describe that as
+verified delivery (PROTOCOL.md section 9).

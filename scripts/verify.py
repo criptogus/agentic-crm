@@ -13,6 +13,7 @@ run('text-ablation-e2e',[sys.executable,'scripts/test_text_ablation_eval.py'])
 if not a.binary:
  run('unit-and-contract-tests',['go','test','-race','-count=1','./...'])
  run('static-analysis',['go','vet','./...'])
+run('crp-record-checks',[sys.executable,'scripts/test_crp_check.py'])
 with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
  binary=str(pathlib.Path(a.binary).resolve()) if a.binary else str(pathlib.Path(tmp)/'crm')
  build=None if a.binary else run('build',['go','build','-o',binary,'./cmd/crm'])
@@ -39,6 +40,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
   run('schema-realtime-protocol-e2e',[sys.executable,'scripts/e2e_schema.py',binary])
   run('encrypted-backups-e2e',[sys.executable,'scripts/e2e_backups.py',binary])
   run('people-teams-visibility-e2e',[sys.executable,'scripts/e2e_visibility.py',binary])
+  run('integration-verification-e2e',[sys.executable,'scripts/e2e_integration.py',binary])
   run('adoption-import-e2e',[sys.executable,'scripts/e2e_adoption.py',binary])
   run('privacy-isolation-e2e',[sys.executable,'scripts/e2e_privacy.py',binary])
   run('multi-agent-follow-through-e2e',[sys.executable,'scripts/e2e_followthrough.py',binary])

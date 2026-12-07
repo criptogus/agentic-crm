@@ -22,36 +22,18 @@ single-attempt tokens and honest outcomes (`delivered`, `failed`, `unknown`).
 Supported channels: `email`, `whatsapp`, `sms`, `linkedin`, `x`, `telegram`, `slack`,
 `discord`, `call`, `meeting`, `other`.
 
-The owner chooses how much the agents may do alone, like the permission modes of a
-coding agent. Full guide: [APPROVAL-MODES](APPROVAL-MODES.md).
+Approval modes (`approval` default, `autonomous` within outbound guards,
+`always_ask`, weaker `allow_chat_approval`, `require_separate_approver`) are
+defined in [APPROVAL-MODES](APPROVAL-MODES.md).
 
-```json
-{
-  "execution": {
-    "mode": "approval",
-    "auto_approve": ["call"],
-    "approval_hours": 72
-  }
-}
-```
+Actions that need no human approval record `basis: "rule"`, the configured
+`rule_ref` and exact `payload_hash`. Dispatch records the currently applicable
+rule if policy changed after planning. Owner decisions record `basis: "owner"`
+(or `"external"` with an authority reference).
 
-- `"mode": "approval"` (default): every action waits in `awaiting_approval` except
-  channels in `auto_approve` (`"*"` for all). Only the owner's approval key (role
-  `approver`) can approve; an agent that tries gets `forbidden`.
-- `"mode": "autonomous"`: actions are `ready` at once and agents dispatch within the
-  outbound guards (contact hours, caps, opt-outs, human takeover), except channels in
-  `always_ask`, which still wait for the owner.
-- `"allow_chat_approval": true` is the weaker legacy flow: an agent shows the human
-  the exact text in chat and records their answer with a non-empty `note`. The CRM
-  cannot prove a person said yes, so keep it off unless you accept that.
-- `"require_separate_approver": true` additionally forbids the planning identity from
-  approving its own action when chat approval is on.
-- Actions that need no human approval (autonomous mode or `auto_approve`)
-  record an approval with `basis: "rule"` naming the configured rule in
-  `rule_ref` and the exact `payload_hash`; owner decisions record
-  `basis: "owner"` (or `"external"` with an authority reference).
-- Replaying a `dispatch` key returns `send_authorized: false` for reconciliation
-  only; an `unknown` outcome locks the action against blind resends and also
-  blocks planning or dispatching a replacement to the same recipient and
-  channel (equivalent body, or the same linked commitment) with
-  `outcome_unknown` until it is reconciled to `delivered` or `failed`.
+Replaying a `dispatch` key returns `send_authorized: false` for reconciliation
+only. An `unknown` outcome also blocks replacement planning, activation and dispatch
+to the same recipient/channel with equivalent subject/body or the same commitment.
+The `outcome_unknown` error persists until reconciliation to `delivered` or `failed`
+(CRP-11, CRP-17; record-level checks in `scripts/crp_check.py`).
+

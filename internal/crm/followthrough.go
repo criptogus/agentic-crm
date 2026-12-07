@@ -1038,10 +1038,9 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 		if a.Approval == nil || a.Approval.Decision != "approve" || a.Approval.Basis == "rule" || err != nil || !now.Before(expires) {
 			return r, ErrApproval
 		}
-	} else if a.Approval == nil {
-		// Action planned before rule approvals were recorded (or before the
-		// owner switched to autonomous): stamp the rule basis now so the
-		// dispatch is still auditable (CRP-7).
+	} else if a.Approval == nil || a.Approval.Basis == "rule" {
+		// Record the currently applicable rule, including policy changes since
+		// planning. This does not replace the approval with dispatch authority.
 		a.Approval = c.ruleApproval(a, now)
 	}
 	if c.Execution.RequireExternalAuthority {
