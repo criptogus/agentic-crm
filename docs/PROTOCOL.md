@@ -304,14 +304,14 @@ This repository binds its operators to six unbreakable rules
 the same commitments; the mapping shows where each rule lands. Rules 1, 2
 and 4 are wider than CRP's scope and are only partially covered here.
 
-| Rule | In CRP |
+| Rule (canonical text in [AGENTS.md](../AGENTS.md)) | In CRP |
 |---|---|
-| 1. No deletion without a per-item recorded reason; prefer supersession; external sources read-only. | CRP-4 (append-only sources, supersession), CRP-20 (per-item closure reasons). |
-| 2. Never merge identities on a similar name alone. | Out of CRP scope, except that `counterparty_ref` is a reference: CRP records must not be rewritten to a different counterparty by a silent merge; identity resolution belongs to the host system, explicitly and audited. |
-| 3. Respect the approval mode; owner approves the exact payload; autonomy only within configured rules; `always_ask` waits; an agent never approves its own work. | CRP-5 … CRP-10, CRP-14, CRP-15. This is the core of the protocol. |
-| 4. Keep excerpts and conversation bodies out of digests and summaries. | CRP-23. |
-| 5. Never invent numbers; unknown stays unknown and blocks blind resends. | CRP-16 … CRP-18, CRP-21. |
-| 6. Never hide operational failure; missed runs are reported the same day; missing data is an error or explicit unknown, not fabricated zeros. | CRP-21, CRP-22. |
+| 1 | CRP-4, CRP-20 |
+| 2 | Out of CRP scope, except `counterparty_ref` must not be rewritten by a silent merge; identity resolution is the host's, explicit and audited |
+| 3 | CRP-5 … CRP-10, CRP-14, CRP-15 (core of the protocol) |
+| 4 | CRP-23 |
+| 5 | CRP-16 … CRP-18, CRP-21 |
+| 6 | CRP-21, CRP-22 |
 
 ## 8. Privacy and retention
 

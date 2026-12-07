@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- Replace duplicated CRP prose with a mechanical record checker:
+  `scripts/crp_check.py` validates protocol cycle records (exact quote,
+  payload-hash-bound unexpired approval, no self-approval, replay never
+  re-authorizes, `unknown` blocks replacement dispatch and never closes as
+  kept, unknown metrics are null not zero, missed runs are never healthy),
+  `scripts/test_crp_check.py` proves each broken rule fails, and
+  `scripts/verify.py` runs it. The six unbreakable rules now have one
+  canonical text (AGENTS.md); AGENT-OPERATIONS maps each rule to its
+  enforcement instead of repeating it, FOLLOW-THROUGH points to
+  APPROVAL-MODES for mode definitions, and the protocol examples point to
+  the checker instead of restating the checks in prose.
+
+## v0.22.0 — 2026-12-07
+
+- Add a text-ablation eval (`scripts/text_ablation_eval.py`,
+  `examples/text-ablation/`, `docs/TEXT-ABLATION-EVAL.md`): the same 22
+  fictional tasks run under full agent-facing prose, compressed minimal
+  rules and no context, measuring success, adapter-reported tokens (unknown
+  when unreported, never zero) and wall time per condition and per rule.
+  Keep/delete/encode recommendations require operator-adapter evidence with
+  at least 5 repeats and no unknown/missing attempts; synthetic fixtures
+  validate the harness only and no real agent has been run yet.
+
+- Add opt-in read-only routine deadline monitoring to the existing host
+  coordinator; missed runs produce stable alert IDs without sending or scheduling.
+- Reject missing workspace/brain roots before creating runtime storage, preserve
+  recovery discovery in running services, and prevent native writers rebuilding
+  missing roots. Add synthetic runtime/metadata/monitoring regression journeys.
+
 - Publish the Commitment & Receipt Protocol as an open draft specification
   (docs/PROTOCOL.md, 1.0.0-draft; name proposed, pending owner decision),
   separate from the product: numbered MUST/SHOULD requirements for exact-quote

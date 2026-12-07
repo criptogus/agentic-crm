@@ -9,9 +9,11 @@ def run(name,args,expected_failure=False):
  results.append(dict(name=name,exit_code=code,seconds=round(time.monotonic()-start,3),output=(r.stdout+r.stderr)[-12000:]))
  print(f'{name}: {"PASS" if code==0 else "FAIL"}',flush=True)
  return r
+run('text-ablation-e2e',[sys.executable,'scripts/test_text_ablation_eval.py'])
 if not a.binary:
  run('unit-and-contract-tests',['go','test','-race','-count=1','./...'])
  run('static-analysis',['go','vet','./...'])
+run('crp-record-checks',[sys.executable,'scripts/test_crp_check.py'])
 with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
  binary=str(pathlib.Path(a.binary).resolve()) if a.binary else str(pathlib.Path(tmp)/'crm')
  build=None if a.binary else run('build',['go','build','-o',binary,'./cmd/crm'])
@@ -22,6 +24,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
   run('agent-evaluation-e2e',[sys.executable,'scripts/e2e_agent_evaluation.py',binary])
   run('usage-observability-e2e',[sys.executable,'scripts/e2e_usage.py',binary])
   run('coverage-isolation-e2e',[sys.executable,'scripts/e2e_coverage.py',binary])
+  run('operations-health-e2e',[sys.executable,'scripts/e2e_operations_health.py',binary])
   run('agent-operations-e2e',[sys.executable,'scripts/e2e_agent_ops.py',binary])
   run('complete-agent-profile-e2e',[sys.executable,'scripts/e2e_agent_profile.py',binary])
   run('second-brain-mapping',[binary,'doctor','--config','examples/second-brain/config.json'])
