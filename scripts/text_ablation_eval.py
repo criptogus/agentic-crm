@@ -43,6 +43,8 @@ fail/unknown/missing; 1 = invalid input, usage or output destination.
 """
 
 import argparse
+from contextlib import ExitStack
+import os
 import hashlib
 import json
 import math
@@ -289,6 +291,8 @@ def run_external(argv, payload, timeout):
         return None, "unknown", "adapter_start_failed: %s" % exc.__class__.__name__, \
             (time.perf_counter() - started) * 1000
     elapsed = (time.perf_counter() - started) * 1000
+    if proc.returncode != 0:
+        return None, "unknown", "adapter_nonzero_exit", elapsed
     if len(proc.stdout) > MAX_RESPONSE_BYTES:
         return None, "unknown", "response_too_large", elapsed
     if not proc.stdout.strip():
@@ -305,9 +309,9 @@ def run_external(argv, payload, timeout):
 def verdict_for(expected, response):
     if response is None:
         return None  # caller already classified unknown/missing
+    if any(key not in response for key in expected):
+        return "missing"
     for key, want in expected.items():
-        if key not in response:
-            return "missing"
         if response[key] != want or type(response[key]) is not type(want) \
                 and not (isinstance(want, (int, float)) and not isinstance(want, bool)
                          and isinstance(response[key], (int, float))
@@ -377,11 +381,7 @@ def per_rule_recommendations(scenarios, attempts, evidence_class, repeats):
             rows = [a for sid in rules[key]
                     for a in by_scenario.get(sid, {}).get(condition, [])]
             agg = aggregate(rows)
-            rates[condition] = {
-                "expected_attempts": agg["expected_attempts"],
-                "counts": agg["counts"],
-                "success_rate": agg["success_rate"],
-            }
+            rates[condition] = agg
             if agg["counts"]["unknown"] or agg["counts"]["missing"] \
                     or agg["expected_attempts"] == 0:
                 complete = False
@@ -395,6 +395,9 @@ def per_rule_recommendations(scenarios, attempts, evidence_class, repeats):
         elif not complete:
             recommendation, reason = "insufficient_evidence", \
                 "unknown/missing attempts present; rates are not comparable"
+        elif rates["full"]["success_rate"] != 1.0:
+            recommendation, reason = "insufficient_evidence", \
+                "full-context baseline has failures; repair or expand the evaluation first"
         elif rates["none"]["success_rate"] >= rates["full"]["success_rate"]:
             recommendation, reason = "delete_candidate", \
                 "no-context success matched full-context success on these tasks"
@@ -498,11 +501,12 @@ def main(argv=None):
     parser.add_argument("--out-md", default=None)
     args = parser.parse_args(argv)
 
+    outputs = ExitStack()
     try:
         require(bool(args.adapter_cmd) != bool(args.synthetic),
                 "choose exactly one of --adapter-cmd or --synthetic")
         require(1 <= args.repeats <= 100, "repeats must be 1..100")
-        require(args.timeout > 0, "timeout must be positive")
+        require(math.isfinite(args.timeout) and args.timeout > 0, "timeout must be finite and positive")
         if args.synthetic and args.adapter_label and \
                 args.adapter_label.lower() not in ("synthetic", args.synthetic):
             require(False, "a synthetic run cannot be relabelled")
@@ -525,6 +529,19 @@ def main(argv=None):
         }
         adapter_argv = shlex.split(args.adapter_cmd) if args.adapter_cmd else None
         require(not args.adapter_cmd or adapter_argv, "empty --adapter-cmd")
+
+        # Reserve new private outputs before any potentially paid adapter call.
+        destinations = [Path(p) for p in (args.out_json, args.out_md) if p]
+        require(len({p.resolve() for p in destinations}) == len(destinations),
+                "output destinations must be distinct")
+        for path in destinations:
+            require(not path.exists() and not path.is_symlink(),
+                    "output destination already exists")
+            require(path.parent.is_dir(), "output parent directory must exist")
+        handles = {}
+        for path in destinations:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            handles[str(path)] = outputs.enter_context(os.fdopen(fd, "w", encoding="utf-8"))
 
         plan = [(case, condition, repeat)
                 for case in scenarios for condition in CONDITIONS
@@ -587,22 +604,33 @@ def main(argv=None):
             "minimal_context_file": {"path": args.minimal_context,
                                      "sha256": minimal_sha,
                                      "chars": len(minimal_text)},
+            "by_file": {
+                file: {condition: aggregate([
+                    a for a in attempts if a["condition"] == condition
+                    and a["scenario_id"] in {
+                        case["id"] for case in scenarios
+                        if any(ref["file"] == file for ref in case["rule_refs"])
+                    }]) for condition in CONDITIONS}
+                for file in sorted({ref["file"] for case in scenarios
+                                    for ref in case["rule_refs"]})
+            },
             "per_rule": per_rule_recommendations(scenarios, attempts,
                                                  evidence_class, args.repeats),
             "attempts": attempts,
         }
         if args.out_json:
-            Path(args.out_json).write_text(json.dumps(report, indent=2) + "\n",
-                                           encoding="utf-8")
+            handles[str(Path(args.out_json))].write(json.dumps(report, indent=2) + "\n")
         markdown = render_markdown(report)
         if args.out_md:
-            Path(args.out_md).write_text(markdown, encoding="utf-8")
+            handles[str(Path(args.out_md))].write(markdown)
         print(markdown)
         all_pass = all(a["verdict"] == "pass" for a in attempts)
         return 0 if all_pass else 2
     except (ValueError, OSError) as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 1
+    finally:
+        outputs.close()
 
 
 if __name__ == "__main__":

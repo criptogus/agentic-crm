@@ -102,3 +102,8 @@ IDs, missing completion evidence, malformed inputs and verified empty sources.
 Run `e2e_operations_health.py` through the standard batch. Exercise missing brain
 and workspace roots before DB creation, loss of a root in a running HTTP service,
 recovery, external read-only writes and rejection of unapproved derived fields.
+
+Text-ablation changes must run `scripts/test_text_ablation_eval.py` through the
+standard verifier. Preserve unknown adapter failures, complete denominators,
+unconfigured-template rejection, output preflight and synthetic evidence labels.
+Whole-corpus comparisons are not causal proof that an individual rule is removable.

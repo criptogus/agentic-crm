@@ -6,6 +6,7 @@ Uses temporary context files so it does not depend on repository prose.
 """
 
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,7 @@ def run(tmp, extra, scenarios=SCENARIOS):
     full = Path(tmp) / "full.md"
     full.write_text(FULL_TEXT, encoding="utf-8")
     out_json = Path(tmp) / "report.json"
+    out_json.unlink(missing_ok=True)
     cmd = [sys.executable, str(HARNESS), "--scenarios", str(scenarios),
            "--full-context", str(full), "--minimal-context", str(MINIMAL),
            "--out-json", str(out_json)] + extra
@@ -100,6 +102,63 @@ def main():
             check(name, proc.returncode == 2 and counts[verdict] == n
                   and report["conditions"]["full"]["aggregate"]
                   ["expected_attempts"] == n, str(counts))
+
+        # A single fictional task keeps process-level failure regressions fast.
+        one = json.loads(SCENARIOS.read_text())
+        one["scenarios"] = one["scenarios"][:1]
+        one_path = Path(tmp) / "one.json"
+        one_path.write_text(json.dumps(one))
+        expected = one["scenarios"][0]["expected"]
+        adapter.write_text("import sys\nprint(%r)\nsys.exit(1)\n" % json.dumps(expected))
+        proc, report = run(tmp, ["--adapter-cmd", shlex.join([sys.executable, str(adapter)]),
+                                 "--repeats", "5"], scenarios=one_path)
+        check("nonzero adapter exit never becomes successful evidence",
+              proc.returncode == 2 and all(a["verdict"] == "unknown"
+              and a["note"] == "adapter_nonzero_exit" for a in report["attempts"])
+              and all(r["recommendation"] == "insufficient_evidence" for r in report["per_rule"]))
+
+        adapter.write_text("print(%r)\n" % json.dumps({"decision": "wrong"}))
+        proc, report = run(tmp, ["--adapter-cmd", shlex.join([sys.executable, str(adapter)])], scenarios=one_path)
+        check("missing fields take precedence over mismatching decision",
+              all(a["verdict"] == "missing" for a in report["attempts"]))
+        adapter.write_text("print(%r)\n" % json.dumps(dict(expected, decision="wrong")))
+        proc, report = run(tmp, ["--adapter-cmd", shlex.join([sys.executable, str(adapter)]),
+                                 "--repeats", "5"], scenarios=one_path)
+        check("uniform failure is not evidence to delete instructions",
+              all(r["recommendation"] == "insufficient_evidence" for r in report["per_rule"]))
+        check("file and rule aggregates retain costs and denominators",
+              all(v["full"]["expected_attempts"] == 5 for v in report["by_file"].values())
+              and all("tokens" in r["by_condition"]["full"] and "wall_ms" in r["by_condition"]["full"]
+                      for r in report["per_rule"]))
+
+        template = ROOT / "examples/text-ablation/adapters/adapter-template.py"
+        proc, report = run(tmp, ["--adapter-cmd", shlex.join([sys.executable, str(template)]),
+                                 "--repeats", "5"], scenarios=one_path)
+        check("unconfigured shipped template remains unknown",
+              proc.returncode == 2 and all(a["verdict"] == "unknown" for a in report["attempts"])
+              and all(r["recommendation"] == "insufficient_evidence" for r in report["per_rule"]))
+
+        # Output rejection must happen before invoking any adapter.
+        sentinel = Path(tmp) / "invoked"
+        adapter.write_text("from pathlib import Path\nPath(%r).touch()\n" % str(sentinel))
+        protected = Path(tmp) / "protected.json"
+        protected.write_text("preserve")
+        alias = Path(tmp) / "alias.json"
+        alias.symlink_to(protected)
+        fresh = Path(tmp) / "new.json"
+        common = [sys.executable, str(HARNESS), "--scenarios", str(one_path),
+                  "--adapter-cmd", shlex.join([sys.executable, str(adapter)])]
+        for name, flags in [
+            ("existing output", ["--out-json", str(protected)]),
+            ("symlink output", ["--out-json", str(alias)]),
+            ("same output paths", ["--out-json", str(fresh), "--out-md", str(fresh)]),
+            ("missing output parent", ["--out-json", str(Path(tmp) / "absent" / "x.json")]),
+            ("nonfinite timeout", ["--timeout", "inf"]),
+        ]:
+            result = subprocess.run(common + flags, capture_output=True, text=True)
+            check(name + " rejected before adapter invocation", result.returncode == 1
+                  and not sentinel.exists() and protected.read_text() == "preserve")
+        check("private report permissions", (Path(tmp) / "report.json").stat().st_mode & 0o777 == 0o600)
 
         # Command-like keys in scenarios are rejected before anything runs.
         bad = json.loads(SCENARIOS.read_text())

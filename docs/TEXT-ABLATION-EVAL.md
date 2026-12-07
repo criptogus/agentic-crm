@@ -46,7 +46,8 @@ inside the rules, verified-empty zero) guard against a condition that
 ## Reading the result: keep / delete / encode
 
 Per rule, and only on operator-adapter evidence with at least 5 repeats per
-condition and zero unknown/missing attempts, the harness labels:
+condition, zero unknown/missing attempts, and a fully passing full-context
+baseline, the harness labels:
 
 - `delete_candidate` — no-context matched full-context success on these
   tasks: the prose is not changing behavior here (the model may already know
@@ -122,3 +123,22 @@ python3 scripts/text_ablation_eval.py \
 
 Exit codes: 0 = every expected attempt passed; 2 = valid run with any
 fail/unknown/missing; 1 = invalid input or usage.
+
+## Operational and interpretation boundaries
+
+A nonzero adapter exit is unknown execution evidence even if stdout contains a
+plausible answer. Missing decision fields remain missing before comparing values.
+The unconfigured adapter template exits unsuccessfully and cannot produce recommendations.
+A failing full-context baseline cannot justify deleting or compressing instructions.
+
+These are whole-corpus interventions grouped by task rule references. They do not
+isolate the causal effect of an individual rule: test targeted rule removal before
+acting on a candidate. File and rule aggregates in JSON include usage and wall time;
+scenarios referencing multiple rules/files contribute to each relevant group, so
+group totals must not be summed as independent attempts. No model origin is authenticated.
+
+Output paths must be distinct, new files in existing directories. They are reserved
+with private permissions before adapters execute; existing files and symlinks are
+never overwritten. Interrupted runs can leave an incomplete reserved file; use a
+new destination for a retry. A valid JSON report is required before using its results.
+The standard `scripts/verify.py` command includes the process-level evaluator tests.

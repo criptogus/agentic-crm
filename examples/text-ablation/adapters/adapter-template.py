@@ -11,8 +11,8 @@ Isolation requirements for a valid ablation run (docs/TEXT-ABLATION-EVAL.md):
 fresh session per attempt, no memory or tools beyond the decision, pinned
 model and decoding settings, and the context_text passed verbatim as the
 agent-facing instructions. Until the model call is implemented this template
-answers report_unknown with unknown usage, which the harness counts honestly
-as fail/unknown evidence, not as a result about any agent.
+exits unsuccessfully, which the harness counts as unknown execution evidence,
+never as a decision about any agent.
 """
 
 import json
@@ -33,7 +33,8 @@ def main():
         fields, usage = call_agent(
             payload["context_text"], payload["task"], payload["input"])
     except NotImplementedError:
-        fields, usage = {"decision": "report_unknown"}, None
+        print("adapter runtime not configured", file=sys.stderr)
+        return 1
     if usage is not None:
         fields["usage"] = usage
     json.dump(fields, sys.stdout)
@@ -41,4 +42,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
