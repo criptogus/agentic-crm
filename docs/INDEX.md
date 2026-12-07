@@ -16,7 +16,8 @@ and [unit economics](UNIT-ECONOMICS.md) for any product or service.
 
 ## Developing or evaluating integrations
 
-Use [reference](REFERENCE.md), [portable contract](PORTABLE-CONTRACT.md),
+Use [repeatable integration verification](INTEGRATION-VERIFICATION.md),
+[reference](REFERENCE.md), [portable contract](PORTABLE-CONTRACT.md),
 [draft protocol](PROTOCOL.md), [protocol benchmark](PROTOCOL-BENCHMARK.md) and
 [text-ablation evaluation](TEXT-ABLATION-EVAL.md). Fixtures prove the harness,
 not a live runtime. Keep [agent evaluation](AGENT-EVALUATION.md) and the

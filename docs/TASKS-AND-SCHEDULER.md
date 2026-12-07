@@ -151,3 +151,9 @@ services with live leases, races authenticated workers for one claim, checks
 replays, rejects stale tokens, retries and exhausts attempts, cancels on canonical
 task completion and confirms that external task files are never written. Every
 workspace, credential and task is synthetic.
+
+## SQLite source adapter
+
+The optional [task bridge](INTEGRATION-VERIFICATION.md#read-only-canonical-sqlite-task-bridge)
+publishes this JSON contract from an explicitly selected canonical SQLite table.
+It never changes task authority, writes the source, or installs host scheduling.

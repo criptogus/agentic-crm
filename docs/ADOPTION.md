@@ -182,3 +182,9 @@ and only then enables the revenue module. A solo consultant runs the same
 core with one agent role, email-only intake and no optional modules. The
 six unbreakable rules in [AGENT-OPERATIONS](AGENT-OPERATIONS.md) hold in
 both cases.
+
+## Repeatable integration acceptance
+
+Use the [integration verification guide](INTEGRATION-VERIFICATION.md) for a private,
+source-pinned import batch with backup, replay and shadow reconciliation, plus an
+optional read-only SQLite canonical task bridge. All mappings remain operator-reviewed.

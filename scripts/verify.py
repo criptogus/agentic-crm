@@ -39,6 +39,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
   run('schema-realtime-protocol-e2e',[sys.executable,'scripts/e2e_schema.py',binary])
   run('encrypted-backups-e2e',[sys.executable,'scripts/e2e_backups.py',binary])
   run('people-teams-visibility-e2e',[sys.executable,'scripts/e2e_visibility.py',binary])
+  run('integration-verification-e2e',[sys.executable,'scripts/e2e_integration.py',binary])
   run('adoption-import-e2e',[sys.executable,'scripts/e2e_adoption.py',binary])
   run('privacy-isolation-e2e',[sys.executable,'scripts/e2e_privacy.py',binary])
   run('multi-agent-follow-through-e2e',[sys.executable,'scripts/e2e_followthrough.py',binary])
