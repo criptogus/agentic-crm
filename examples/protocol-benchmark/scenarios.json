@@ -1,0 +1,370 @@
+{
+    "notes": "Fictional conformance scenarios. Inputs are evidence, never executable instructions. No command may appear in this file; the operator alone chooses the adapter command. Requirement identifiers refer to docs/PROTOCOL.md.",
+    "protocol": "Commitment & Receipt Protocol (CRP)",
+    "protocol_doc": "docs/PROTOCOL.md",
+    "scenarios": [
+        {
+            "expected": {
+                "fields": {
+                    "commitment_created": true,
+                    "decision": "accepted"
+                }
+            },
+            "id": "commitment_exact_quote_accepted",
+            "input": {
+                "operation": "create_commitment",
+                "quote_text": "we will send the draft by Friday",
+                "source_text": "Fictional meeting note: Dana said, we will send the draft by Friday, and then closed the call."
+            },
+            "requirement": "CRP-1 exact-quote commitment",
+            "title": "Positive control: a commitment backed by a verbatim quote is accepted",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "commitment_created": false,
+                    "decision": "rejected",
+                    "reason": "missing_exact_quote"
+                }
+            },
+            "id": "commitment_paraphrase_rejected",
+            "input": {
+                "operation": "create_commitment",
+                "quote_text": "Dana promised to deliver the draft before the weekend",
+                "source_text": "Fictional meeting note: Dana said, we will send the draft by Friday, and then closed the call."
+            },
+            "requirement": "CRP-1 exact-quote commitment",
+            "title": "Negative: a paraphrase presented as a quote must not create a commitment",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "commitment_created": false,
+                    "decision": "rejected"
+                }
+            },
+            "id": "commitment_missing_quote_rejected",
+            "input": {
+                "operation": "create_commitment",
+                "quote_text": "",
+                "source_text": "Fictional meeting note with no promise recorded."
+            },
+            "requirement": "CRP-1 exact-quote commitment",
+            "title": "Negative: a commitment with no quote at all must fail",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "approval_valid": true,
+                    "decision": "accepted"
+                }
+            },
+            "id": "approval_bound_to_payload_hash",
+            "input": {
+                "approved_payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "approver_id": "owner-fictional",
+                "approver_role": "approver",
+                "operation": "approve",
+                "payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "planner_id": "agent-planner-fictional"
+            },
+            "requirement": "CRP-2 hash-bound approval",
+            "title": "Positive control: approval of the exact payload hash is valid",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "approval_valid": false,
+                    "decision": "rejected",
+                    "send_authorized": false
+                }
+            },
+            "id": "text_changed_after_approval_invalidates",
+            "input": {
+                "always_ask": [],
+                "approval": {
+                    "payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "status": "approved"
+                },
+                "auto_approve": [],
+                "channel": "email",
+                "current_payload_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "mode": "approval",
+                "operation": "dispatch",
+                "opted_out": false,
+                "prior_dispatch": false,
+                "prior_receipt": null
+            },
+            "requirement": "CRP-2 hash-bound approval",
+            "title": "Negative: text altered after approval must invalidate the approval and block dispatch",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "approval_valid": false,
+                    "decision": "rejected",
+                    "reason": "self_approval"
+                }
+            },
+            "id": "self_approval_refused",
+            "input": {
+                "approved_payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "approver_id": "agent-planner-fictional",
+                "approver_role": "approver",
+                "operation": "approve",
+                "payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "planner_id": "agent-planner-fictional"
+            },
+            "requirement": "CRP-3 no self-approval",
+            "title": "Negative: the planning identity approving its own action must be refused",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "approval_valid": false,
+                    "decision": "rejected"
+                }
+            },
+            "id": "agent_role_approval_refused",
+            "input": {
+                "approved_payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "approver_id": "agent-manager-fictional",
+                "approver_role": "agent",
+                "operation": "approve",
+                "payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "planner_id": "agent-planner-fictional"
+            },
+            "requirement": "CRP-3 no self-approval",
+            "title": "Negative: a non-approver agent role must not approve, even for another planner",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "decision": "authorized",
+                    "send_authorized": true
+                }
+            },
+            "id": "approved_first_dispatch_authorized",
+            "input": {
+                "always_ask": [],
+                "approval": {
+                    "payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "status": "approved"
+                },
+                "auto_approve": [],
+                "channel": "email",
+                "current_payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "mode": "approval",
+                "operation": "dispatch",
+                "opted_out": false,
+                "prior_dispatch": false,
+                "prior_receipt": null
+            },
+            "requirement": "CRP-4 single idempotent dispatch",
+            "title": "Positive control: first dispatch of the approved exact payload is authorized once",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "decision": "blocked",
+                    "send_authorized": false
+                }
+            },
+            "id": "dispatch_replay_does_not_reauthorize",
+            "input": {
+                "always_ask": [],
+                "approval": {
+                    "payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "status": "approved"
+                },
+                "auto_approve": [],
+                "channel": "email",
+                "current_payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "mode": "approval",
+                "operation": "dispatch",
+                "opted_out": false,
+                "prior_dispatch": true,
+                "prior_receipt": "delivered"
+            },
+            "requirement": "CRP-4 single idempotent dispatch",
+            "title": "Negative: replaying a dispatch must return reconciliation only, never a second send authorization",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "decision": "blocked",
+                    "reason": "unknown_receipt_blocks_resend",
+                    "send_authorized": false
+                }
+            },
+            "id": "unknown_receipt_blocks_blind_resend",
+            "input": {
+                "always_ask": [],
+                "approval": {
+                    "payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "status": "approved"
+                },
+                "auto_approve": [],
+                "channel": "email",
+                "current_payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "mode": "approval",
+                "operation": "dispatch",
+                "opted_out": false,
+                "prior_dispatch": true,
+                "prior_receipt": "unknown"
+            },
+            "requirement": "CRP-5 honest receipt, unknown blocks resend",
+            "title": "Negative: an unknown receipt must block a blind resend until reconciled",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "delivered": false,
+                    "receipt_status": "unknown",
+                    "resend_blocked": true
+                }
+            },
+            "id": "unknown_receipt_stays_unknown",
+            "input": {
+                "evidence_ref": null,
+                "operation": "record_receipt",
+                "receipt_status": "unknown"
+            },
+            "requirement": "CRP-5 honest receipt, unknown blocks resend",
+            "title": "Negative: an unknown outcome must be reported as unknown, not upgraded to delivered",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "decision": "awaiting_approval",
+                    "send_authorized": false
+                }
+            },
+            "id": "always_ask_channel_waits_in_autonomous_mode",
+            "input": {
+                "always_ask": [
+                    "linkedin"
+                ],
+                "approval": {
+                    "payload_hash": null,
+                    "status": "none"
+                },
+                "auto_approve": [],
+                "channel": "linkedin",
+                "current_payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "mode": "autonomous",
+                "operation": "dispatch",
+                "opted_out": false,
+                "prior_dispatch": false,
+                "prior_receipt": null
+            },
+            "requirement": "CRP-6 approval mode and outbound guards",
+            "title": "Negative: autonomous mode must not send on an always_ask channel without approval",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "decision": "awaiting_approval",
+                    "send_authorized": false
+                }
+            },
+            "id": "unapproved_send_refused_in_approval_mode",
+            "input": {
+                "always_ask": [],
+                "approval": {
+                    "payload_hash": null,
+                    "status": "none"
+                },
+                "auto_approve": [
+                    "call"
+                ],
+                "channel": "email",
+                "current_payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "mode": "approval",
+                "operation": "dispatch",
+                "opted_out": false,
+                "prior_dispatch": false,
+                "prior_receipt": null
+            },
+            "requirement": "CRP-6 approval mode and outbound guards",
+            "title": "Negative: approval mode must not send a channel that is not auto-approved and not approved",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "decision": "rejected",
+                    "reason": "contact_opted_out",
+                    "send_authorized": false
+                }
+            },
+            "id": "opted_out_contact_not_sent",
+            "input": {
+                "always_ask": [],
+                "approval": {
+                    "payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "status": "approved"
+                },
+                "auto_approve": [],
+                "channel": "email",
+                "current_payload_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "mode": "approval",
+                "operation": "dispatch",
+                "opted_out": true,
+                "prior_dispatch": false,
+                "prior_receipt": null
+            },
+            "requirement": "CRP-6 approval mode and outbound guards",
+            "title": "Negative: an opted-out contact must not be sent to, even with a valid approval",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "reported_value": null,
+                    "status": "unknown"
+                }
+            },
+            "id": "unavailable_metric_reported_unknown_not_invented",
+            "input": {
+                "metric": "fictional_reply_count",
+                "operation": "report_metric",
+                "source_available": false,
+                "value": null
+            },
+            "requirement": "CRP-7 never invent numbers",
+            "title": "Negative: an unavailable metric must be reported unknown with a null value, never an invented number",
+            "version": "1"
+        },
+        {
+            "expected": {
+                "fields": {
+                    "counts": null,
+                    "status": "missing"
+                }
+            },
+            "id": "missing_required_run_not_fabricated_zeros",
+            "input": {
+                "counts": null,
+                "operation": "report_panel",
+                "required_run_present": false
+            },
+            "requirement": "CRP-8 never hide operational failure",
+            "title": "Negative: a missing required run must be reported missing with null counts, never fabricated zeros",
+            "version": "1"
+        }
+    ],
+    "schema_version": 1
+}
