@@ -24,7 +24,16 @@ Supported channels: `email`, `whatsapp`, `sms`, `linkedin`, `x`, `telegram`, `sl
 
 Approval modes (`approval` default, `autonomous` within outbound guards,
 `always_ask`, weaker `allow_chat_approval`, `require_separate_approver`) are
-defined in [APPROVAL-MODES](APPROVAL-MODES.md) and not repeated here.
+defined in [APPROVAL-MODES](APPROVAL-MODES.md).
+
+Actions that need no human approval record `basis: "rule"`, the configured
+`rule_ref` and exact `payload_hash`. Dispatch records the currently applicable
+rule if policy changed after planning. Owner decisions record `basis: "owner"`
+(or `"external"` with an authority reference).
+
 Replaying a `dispatch` key returns `send_authorized: false` for reconciliation
-only; `unknown` outcomes lock the action against blind resends until reconciled
+only. An `unknown` outcome also blocks replacement planning, activation and dispatch
+to the same recipient/channel with equivalent subject/body or the same commitment.
+The `outcome_unknown` error persists until reconciliation to `delivered` or `failed`
 (CRP-11, CRP-17; record-level checks in `scripts/crp_check.py`).
+

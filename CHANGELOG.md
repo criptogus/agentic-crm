@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Enforce CRP-17 and CRP-7 in the action lifecycle: an `unknown` outcome now
+  blocks planning or dispatching a replacement to the same recipient and
+  channel (equivalent body, or the same linked commitment) with
+  `outcome_unknown` until reconciled, and autonomous/`auto_approve` actions
+  record a `basis: "rule"` approval naming the configured rule and the exact
+  payload hash (owner decisions record `basis: "owner"`/`"external"`).
+  `always_ask` channels still wait for the owner.
+- Fix the installer on restricted root environments: extract the release
+  archive with `tar --no-same-owner` instead of restoring archived ownership.
 - Replace duplicated CRP prose with a mechanical record checker:
   `scripts/crp_check.py` validates protocol cycle records (exact quote,
   payload-hash-bound unexpired approval, no self-approval, replay never
