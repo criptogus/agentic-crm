@@ -112,3 +112,62 @@ publishes the operating protocol; the runtime must honor stop/wake behavior.
 Compatibility: callers that relied on the previous default full status must send
 `{"section":"all"}`. Large reads must narrow their request or supply an explicit
 budget. Existing mutation results and authorization rules are preserved.
+
+## Safe opportunity edits and MCP discovery
+
+For an existing opportunity, prefer `crm_save_opportunity` with `op=patch`:
+
+```json
+{
+  "op": "patch",
+  "key": "stable-intent-key",
+  "target": {"id": "existing-opportunity-id", "version": 3},
+  "changes": {"stage": "qualified", "next_action": "Confirm requirements"}
+}
+```
+
+Read the current version first (request `items.version` or a full record).
+Patch runs inside the write transaction, preserves omitted fields, and uses the
+same scope, visibility, link-validation, ownership and pricing gates as save.
+A stale version conflicts; retrying the same key and intent returns its receipt,
+unless visibility or permissions have since been revoked. Do not retry a rejected
+financial edit under a new key until you have checked current state.
+
+To clear an optional string use `""`; clear lists with `[]` and custom fields with
+`{}`. Supplied arrays and the `fields` object replace those entire values, rather
+than recursively merging them. Required fields still cannot be cleared. Zero is
+an explicit monetary update; null, duplicate change keys and noncanonical field
+names are rejected. With line items present, catalog pricing controls the total.
+To remove them and clear the amount, explicitly set `line_items: []`,
+`products: []` and `amount_minor: 0` together.
+
+The existing default `save` remains a full replacement except for its documented
+omitted-amount preservation. Never pass a compact list summary to that operation.
+For exact bounded lookups, `crm_list_opportunities` accepts `ids` (at most 100)
+with normal visibility and output projection; IDs cannot be combined with priority
+ranking.
+
+MCP `tools/list` and status capability discovery now omit tools with no relevant
+allowed scope and retain module gates, including in the remote proxy. Multi-operation
+tools still enforce their individual scopes at call time; listing a tool never
+permits all its operations. Reconnect MCP after changing policy to refresh the
+advertised list. The shared structured result envelope is unchanged, but repetitive
+per-tool `outputSchema` declarations are omitted.
+
+Measure your actual role preset with `python3 scripts/measure_mcp.py PATH_TO_CRM
+--output PRIVATE_REPORT.json`. It measures compact UTF-8 JSON bytes, not tokenizer
+counts or billed usage. Discovery savings vary by granted scopes; broad agent roles
+legitimately retain more tools.
+
+Measured on December 7, 2026 with isolated `agent-full` presets and the same
+`measure_mcp.py` against the published v0.23.0 binary and this implementation:
+
+| Role preset | v0.23.0 bytes | Updated bytes | Reduction |
+| --- | ---: | ---: | ---: |
+| lead_gen | 70,767 | 62,732 | 11.4% |
+| sales | 70,767 | 61,338 | 13.3% |
+| crm_manager | 70,767 | 62,616 | 11.5% |
+| owner approver | 70,767 | 15,130 | 78.6% |
+
+These include the new patch and exact-ID input definitions. They measure discovery
+payloads, not live model performance, inference charges or provider caching.

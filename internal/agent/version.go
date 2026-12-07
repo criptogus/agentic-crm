@@ -40,3 +40,6 @@ func runtimeVersion() string {
 	info, _ := debug.ReadBuildInfo()
 	return buildVersion(ReleaseVersion, info)
 }
+
+// Version returns the same build identity exposed by MCP.
+func Version() string { return runtimeVersion() }

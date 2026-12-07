@@ -78,6 +78,7 @@ type SaveEntityCall struct {
 }
 
 type OpportunityPage struct {
+	IDs []string `json:"ids,omitempty" jsonschema:"Optional exact opportunity IDs (at most 100); visibility still applies"`
 	ResponseOptions
 	Limit        int    `json:"limit,omitempty"`
 	Offset       int    `json:"offset,omitempty"`
@@ -95,10 +96,18 @@ type ContextInput struct {
 	TimelineLimit int    `json:"timeline_limit,omitempty" jsonschema:"Timeline item limit (1..500, default 50)"`
 }
 
+type OpportunityTarget struct {
+	ID      string `json:"id"`
+	Version int    `json:"version"`
+}
+
 type SaveOpportunityCall struct {
+	Target  *OpportunityTarget     `json:"target,omitempty" jsonschema:"Required for patch: existing opportunity ID and current version"`
+	Op      string                 `json:"op,omitempty" jsonschema:"save (default, full replacement) or patch (preserves omitted fields)"`
+	Changes crm.OpportunityChanges `json:"changes,omitempty" jsonschema:"For patch only: mutable fields to replace; clear with empty string, array or object, not null"`
 	ResponseOptions
 	Key         string   `json:"key,omitempty" jsonschema:"Idempotency key (required for authenticated agents)"`
-	Opportunity crm.Deal `json:"opportunity"`
+	Opportunity crm.Deal `json:"opportunity,omitempty"`
 }
 
 type SourcesInput struct {
@@ -914,6 +923,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		if e := decode(raw, &a); e != nil {
 			return invalid(e)
 		}
+		if a.RankPriority && len(a.IDs) > 0 {
+			return invalid(errors.New("ids cannot be combined with rank_priority"))
+		}
 		if a.RankPriority {
 			recs, e := s.Store.Recommendations()
 			if e != nil {
@@ -935,12 +947,22 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		if e != nil {
 			return storage(e)
 		}
+		if len(a.IDs) > 100 {
+			return invalid(errors.New("at most 100 opportunity IDs"))
+		}
+		selectedIDs := map[string]bool{}
+		for _, id := range a.IDs {
+			selectedIDs[id] = true
+		}
 		want := a.Owner
 		if want == "me" {
 			want = s.actor()
 		}
 		v := []crm.Deal{}
 		for _, d := range all {
+			if len(selectedIDs) > 0 && !selectedIDs[d.ID] {
+				continue
+			}
 			if !s.canSeeOwner(d.Owner) {
 				continue
 			}
@@ -1055,7 +1077,29 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		if e := decode(raw, &a); e != nil {
 			return invalid(e)
 		}
-		res, fail := s.executeCommand(crm.Command{Key: a.Key, Operation: "save_opportunity", Opportunity: &a.Opportunity})
+		if a.Op != "" && a.Op != "save" && a.Op != "patch" {
+			return invalid(errors.New("op must be save or patch"))
+		}
+		if (a.Op == "patch" && len(a.Changes) == 0) || (a.Op != "patch" && a.Changes != nil) {
+			return invalid(errors.New("patch requires nonempty changes; save does not accept changes"))
+		}
+		if a.Op == "patch" {
+			if a.Target == nil {
+				return invalid(errors.New("patch requires target id and version"))
+			}
+			b, _ := json.Marshal(a.Opportunity)
+			var fields map[string]json.RawMessage
+			_ = json.Unmarshal(b, &fields)
+			for _, v := range fields {
+				if string(v) != `""` && string(v) != "0" && string(v) != "null" {
+					return invalid(errors.New("patch uses target and changes, not opportunity"))
+				}
+			}
+			a.Opportunity = crm.Deal{ID: a.Target.ID, Version: a.Target.Version}
+		} else if a.Target != nil {
+			return invalid(errors.New("target is only valid for patch"))
+		}
+		res, fail := s.executeCommand(crm.Command{Key: a.Key, Operation: "save_opportunity", Opportunity: &a.Opportunity, OpportunityChanges: a.Changes})
 		if fail != nil {
 			return Result{Error: fail}
 		}
@@ -2475,7 +2519,7 @@ func mustSegments(st *crm.Store) []crm.SavedSegment {
 func (s Service) enabledTools() []string {
 	out := []string{}
 	for _, name := range Names {
-		if module := toolModule[name]; module == "" || s.Brain.ModuleOn(module) {
+		if module := toolModule[name]; (module == "" || s.Brain.ModuleOn(module)) && s.toolDiscoverable(name) {
 			out = append(out, name)
 		}
 	}

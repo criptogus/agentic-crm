@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/jsonschema-go/jsonschema"
+	"reflect"
 
 	"github.com/criptogus/agentic-crm/internal/crm"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -14,7 +16,11 @@ import (
 type Caller func(ctx context.Context, name string, raw json.RawMessage) Result
 
 func register[I any](server *mcp.Server, call Caller, name, description string) {
-	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, req *mcp.CallToolRequest, input I) (*mcp.CallToolResult, Result, error) {
+	schema, err := jsonschema.For[I](&jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{reflect.TypeFor[json.RawMessage](): {}}})
+	if err != nil {
+		panic(err)
+	}
+	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description, InputSchema: schema}, func(ctx context.Context, req *mcp.CallToolRequest, input I) (*mcp.CallToolResult, any, error) {
 		b, e := json.Marshal(input)
 		if e != nil {
 			return nil, Result{}, e
@@ -49,6 +55,7 @@ func NewMCP(s Service) *mcp.Server {
 	})
 
 	registerTools(server, call, s.Brain.ModuleOn)
+	filterMCPTools(server, s.enabledTools())
 
 	server.AddResource(&mcp.Resource{
 		URI:         "crm://status",
@@ -127,7 +134,7 @@ func registerTools(server *mcp.Server, call Caller, on func(string) bool) {
 	register[SaveEntityCall](server, call, "crm_save_entity", "Create or update a native entity or playbook with idempotency key and expected_revision check. External brains remain read-only.")
 	register[OpportunityPage](server, call, "crm_list_opportunities", "List visible opportunities (filter by owner=me|none|<agent>, pipeline, category) or set rank_priority=true for priority-ranked open deals. Defaults to a compact summary; pass output.fields=[\"items\"] for full records.")
 	register[ContextInput](server, call, "crm_get_context", "All-in-one context reader: pass opportunity_id (brief + entities/contacts + meetings + open commitments + recent actions + timeline), entity_id (account timeline) or source_id (verbatim transcript).")
-	register[SaveOpportunityCall](server, call, "crm_save_opportunity", "Create or update an opportunity with optimistic version check, contact_ids, custom schema fields and owner handoff.")
+	register[SaveOpportunityCall](server, call, "crm_save_opportunity", "Create with opportunity; update safely with op=patch, target={id,version}, changes={field:value}. Patch preserves omitted fields; clear with empty string/array/object. Default save replaces the record (except omitted amount). Stable key required.")
 	register[SourcesInput](server, call, "crm_sources", "List source metadata (op=list) or ingest verbatim meeting/email/message/call/note text with SHA-256 deduplication (op=record).")
 	register[CommitmentsInput](server, call, "crm_commitments", "List promises (op=list), extract exact-quote commitments (op=save), or resolve/cancel with proof (op=resolve).")
 	if on(toolModule["crm_actions"]) {

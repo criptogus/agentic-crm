@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	if e := run(); e != nil {
+	if e := run(); e != nil && !errors.Is(e, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
@@ -53,6 +53,17 @@ func readPrivateTokenFile(path string) (string, error) {
 }
 
 func run() error {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--help", "-h", "help":
+			fmt.Println("Agentic CRM — structured CRM for AI agents\nUsage: crm <command> [options]\nCommands: setup init mcp call serve work doctor search export reference version\nOwner tools: import-suggest import shadow-report assign-ids backup-keygen backup verify-backup restore subject-export subject-erase\nUse crm <command> -h for command options.")
+			return nil
+		case "version", "--version":
+			fmt.Println("agentic-crm " + agent.Version())
+			return nil
+		}
+	}
+
 	if len(os.Args) < 2 {
 		return fmt.Errorf("usage: crm setup|init|mcp|call|work|serve|doctor|search|export|backup-keygen|backup|verify-backup|restore|subject-export|subject-erase|import-suggest|import|shadow-report|assign-ids --workspace DIR [--token-file FILE] [--config FILE]")
 	}
@@ -92,6 +103,9 @@ func run() error {
 	port := f.Int("port", 7331, "loopback port")
 	remote := f.String("remote", "", "mcp/call: forward tools to a crm serve URL (isolated mode; needs --token-file, never opens the workspace)")
 	if e := f.Parse(os.Args[2:]); e != nil {
+		if errors.Is(e, flag.ErrHelp) {
+			return nil
+		}
 		return e
 	}
 	if *requireProfile != "" && (cmd != "doctor" || *requireProfile != "agent-full") {

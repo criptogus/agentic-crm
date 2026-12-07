@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const T = {
   en: {
-    console: 'OWNER CONSOLE', nav_approvals: 'Approvals', nav_pipeline: 'Pipeline', nav_messages: 'Messages', nav_report: 'Report', logout: 'Sign out',
+    retry: 'Try again', network_error: 'Connection failed. Check the service and try again.', previous: 'Previous', next: 'Next', loading: 'Loading…', page: 'Page', console: 'OWNER CONSOLE', nav_approvals: 'Approvals', nav_pipeline: 'Pipeline', nav_messages: 'Messages', nav_report: 'Report', logout: 'Sign out',
     report_title: 'Report.', report_sub: 'The last 7 days, in plain words.', late: 'Late promises', due_soon: 'Next steps due', waiting: 'Waiting for you', none: 'None.',
     login_title: 'Paste your owner approval key', login_help: 'Setup created it for you (tokens/owner.token in the workspace). It stays in this browser tab only. Never give it to an agent.',
     login_label: 'Owner key', login_button: 'Open console', footer: 'AI agents work through MCP. You decide what goes out.',
@@ -23,7 +23,7 @@ const T = {
     state: {awaiting_approval: 'Waiting for you', ready: 'Ready to send', scheduled: 'Scheduled', dispatched: 'Sending', delivered: 'Delivered', failed: 'Failed', unknown: 'Outcome unknown', rejected: 'Rejected', cancelled: 'Cancelled', expired: 'Expired'}
   },
   'pt-BR': {
-    console: 'PAINEL DO DONO', nav_approvals: 'Aprovações', nav_pipeline: 'Funil', nav_messages: 'Mensagens', nav_report: 'Relatório', logout: 'Sair',
+    retry: 'Tentar novamente', network_error: 'Falha de conexão. Verifique o serviço e tente novamente.', previous: 'Anterior', next: 'Próxima', loading: 'Carregando…', page: 'Página', console: 'PAINEL DO DONO', nav_approvals: 'Aprovações', nav_pipeline: 'Funil', nav_messages: 'Mensagens', nav_report: 'Relatório', logout: 'Sair',
     report_title: 'Relatório.', report_sub: 'Os últimos 7 dias, em palavras simples.', late: 'Promessas atrasadas', due_soon: 'Próximos passos vencendo', waiting: 'Esperando você', none: 'Nenhum.',
     login_title: 'Cole sua chave de aprovação', login_help: 'A instalação criou essa chave para você (tokens/owner.token na pasta do CRM). Ela fica só nesta aba do navegador. Nunca entregue a um agente.',
     login_label: 'Chave do dono', login_button: 'Abrir painel', footer: 'Os agentes trabalham pelo MCP. Você decide o que sai.',
@@ -40,7 +40,8 @@ const T = {
     state: {awaiting_approval: 'Esperando você', ready: 'Pronta para enviar', scheduled: 'Agendada', dispatched: 'Enviando', delivered: 'Entregue', failed: 'Falhou', unknown: 'Resultado incerto', rejected: 'Recusada', cancelled: 'Cancelada', expired: 'Expirada'}
   }
 };
-let lang = 'en', view = 'approvals', caps = null, token = '';
+let lang = 'en', view = 'approvals', caps = null, token = '', offset = 0, renderEpoch = 0;
+const pageSize = 5;
 try { token = sessionStorage.getItem('crm-owner-key') || '' } catch {}
 const t = k => (T[lang] && T[lang][k]) || T.en[k] || k;
 const stateLabel = s => (T[lang].state || {})[s] || T.en.state[s] || s;
@@ -48,7 +49,8 @@ const stateLabel = s => (T[lang].state || {})[s] || T.en.state[s] || s;
 async function tool(name, args) {
   const headers = {'Content-Type': 'application/json'};
   if (token) headers.Authorization = 'Bearer ' + token;
-  const r = await fetch('/api/tools/' + name, {method: 'POST', headers, body: JSON.stringify(args || {})});
+  let r;
+  try { r = await fetch('/api/tools/' + name, {method: 'POST', headers, body: JSON.stringify(args || {})}) } catch { throw Error(t('network_error')) }
   if (r.status === 401) { const e = Error(t('bad_key')); e.auth = true; throw e }
   let v; try { v = await r.json() } catch { throw Error('Response unavailable. Try again.') }
   if (!v.ok) throw Error((v.error && v.error.message) || 'Operation failed.');
@@ -61,7 +63,7 @@ function translate() {
   document.documentElement.lang = lang === 'pt-BR' ? 'pt-BR' : 'en-US';
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t) });
 }
-function fail(e) { $('#error').hidden = false; $('#error').textContent = e.message; $('#error').focus() }
+function fail(e) { $('#app').hidden = false; $('#error').hidden = false; $('#error').textContent = e.message; const retry = document.createElement('button'); retry.textContent = t('retry'); retry.onclick = () => caps ? render() : start(); $('#error').append(document.createElement('br'), retry); $('#error').focus() }
 function notice(msg) { $('#notice').textContent = msg; setTimeout(() => { if ($('#notice').textContent === msg) $('#notice').textContent = '' }, 6000) }
 
 async function start() {
@@ -91,28 +93,56 @@ $('#login-form').onsubmit = e => {
   token = $('#token').value.trim();
   try { sessionStorage.setItem('crm-owner-key', token) } catch {}
   $('#token').value = '';
-  function report(r) {
-  heading(t('report_title'), t('report_sub'));
-  const list = (label, rows) => `<article class="card"><h3>${esc(label)}</h3>${rows.length ? '<ul>' + rows.map(x => `<li>${esc(x.opportunity ? x.opportunity + ': ' : '')}${esc(x.what)}${x.due ? ' · ' + esc(x.due.slice(0, 10)) : ''}</li>`).join('') + '</ul>' : `<p>${esc(t('none'))}</p>`}</article>`;
-  $('#content').innerHTML = `<article class="card wide"><pre>${esc(r.text)}</pre></article><div class="grid">${list(t('waiting'), r.waiting_for_you)}${list(t('late'), r.late_promises)}${list(t('due_soon'), r.next_actions_due)}</div>`;
-}
-start();
+  start();
 };
 $('#logout').onclick = () => { token = ''; try { sessionStorage.removeItem('crm-owner-key') } catch {}; showLogin('') };
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.view; render() });
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.view; offset = 0; $('#notice').textContent = ''; render() });
 
 async function render() {
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  const epoch = ++renderEpoch, selected = view;
+  const labels = {approvals: ['approvals_title','approvals_sub'], pipeline: ['pipeline_title','pipeline_sub'], messages: ['messages_title','messages_sub'], report: ['report_title','report_sub']};
+  heading(t(labels[selected][0]), t(labels[selected][1]));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === selected));
   $('#error').hidden = true;
+  $('#pager').hidden = true;
+  $('#content').setAttribute('aria-busy', 'true');
+  $('#content').textContent = t('loading');
   try {
-    const [deals, pending] = await Promise.all([tool('crm_list_opportunities', {limit: 100}), tool('crm_actions', {op: 'list', state: 'awaiting_approval', limit: 100})]);
-    const titles = Object.fromEntries(items(deals).map(d => [d.id, d.title]));
+    const pending = await tool('crm_actions', {op: 'list', state: 'awaiting_approval', limit: 1, output: {fields: ['total']}});
+    if (epoch !== renderEpoch) return;
     $('#pending-count').textContent = String(pending.total || 0).padStart(2, '0');
-    if (view === 'approvals') approvals(items(pending), titles);
-    if (view === 'pipeline') pipeline(items(deals));
-    if (view === 'messages') messages(items(await tool('crm_actions', {op: 'list', limit: 100})), titles);
-    if (view === 'report') report(await tool('crm_reports', {kind: 'owner', days: 7}));
-  } catch (e) { e.auth ? showLogin(e.message) : fail(e) }
+    if (selected === 'report') {
+      const data = await tool('crm_reports', {kind: 'owner', days: 7});
+      if (epoch === renderEpoch) report(data);
+      return;
+    }
+    let data;
+    if (selected === 'pipeline') {
+      data = await tool('crm_list_opportunities', {limit: pageSize, offset, output: {fields: ['items.id', 'items.title', 'items.stage', 'items.currency', 'items.amount_minor', 'items.next_action', 'items.due', 'items.owner', 'total', 'next_offset'], max_bytes: 131072}});
+      if (epoch !== renderEpoch) return;
+      pipeline(items(data));
+    } else {
+      data = await tool('crm_actions', {op: 'list', ...(selected === 'approvals' ? {state: 'awaiting_approval'} : {}), limit: pageSize, offset, output: {fields: ['items.id','items.state','items.payload','items.payload_hash','items.approval_expires_at','items.updated_at','total','next_offset'], max_bytes: 131072}});
+      if (epoch !== renderEpoch) return;
+      const ids = [...new Set(items(data).map(a => a.payload && a.payload.opportunity_id).filter(Boolean))];
+      const deals = ids.length ? await tool('crm_list_opportunities', {ids, limit: pageSize, output: {fields: ['items.id','items.title']}}) : {items: []};
+      if (epoch !== renderEpoch) return;
+      const titles = Object.fromEntries(items(deals).map(d => [d.id, d.title]));
+      if (selected === 'approvals') approvals(items(data), titles); else messages(items(data), titles);
+    }
+    $('#pager').hidden = false;
+    $('#page-label').textContent = t('page') + ' ' + (Math.floor(offset / pageSize) + 1);
+    $('#previous').textContent = t('previous'); $('#next').textContent = t('next');
+    $('#previous').disabled = offset === 0; $('#next').disabled = data.next_offset == null;
+    $('#previous').onclick = () => { offset = Math.max(0, offset - pageSize); render() };
+    $('#next').onclick = () => { if (data.next_offset != null) { offset = data.next_offset; render() } };
+  } catch (e) {
+    if (epoch !== renderEpoch) return;
+    $('#content').textContent = '';
+    e.auth ? showLogin(e.message) : fail(e);
+  } finally {
+    if (epoch === renderEpoch) $('#content').removeAttribute('aria-busy');
+  }
 }
 function heading(title, sub) { $('#title').textContent = title; $('#subtitle').textContent = sub }
 

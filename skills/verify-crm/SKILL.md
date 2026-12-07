@@ -123,3 +123,13 @@ Historical-action changes must run `scripts/e2e_historical.py` through the batch
 Preserve current visibility before replay, unique source references, evidence-bearing
 reconciliation without dispatch authority, send attribution, privacy erasure, and
 omitted-versus-zero command identity across CLI, HTTP, MCP and CSV imports.
+
+Integrity and discovery changes must run `scripts/e2e_integrity.py` through the
+standard verifier. Preserve exact monetary integers, explicit clearing, optimistic
+versions, current scopes/visibility on patch replay and all valid custom-role tools.
+For owner console changes, additionally run `python3 scripts/e2e_console.py BINARY`
+with `scripts/browser-requirements.txt` and Chromium installed. Inspect its rendered
+screenshots; test desktop/mobile, keyboard, loading/empty/error/recovery states,
+linked opportunity titles and exact-payload approval. The Verify workflow runs this
+as a separate required evidence job. Use `scripts/measure_mcp.py` for repeatable
+role-specific discovery measurements; bytes are not billed model tokens.

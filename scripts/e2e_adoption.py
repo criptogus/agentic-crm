@@ -100,8 +100,10 @@ with tempfile.TemporaryDirectory(prefix='crm-adoption-') as tmp:
         try:
             request(1,'initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'adoption-test','version':'1'}})
             listed={x['name'] for x in request(2,'tools/list',{})['tools']}
-            assert listed==set(caps['tools']) and not disabled.intersection(listed),listed
-            checks.append('authenticated remote stdio MCP omits disabled modules and matches capabilities')
+            assert listed=={'crm_status','crm_search','crm_get_entity','crm_get_context'} and not disabled.intersection(listed),listed
+            remote_caps=request(3,'tools/call',{'name':'crm_status','arguments':{'section':'capabilities'}})['structuredContent']['data']
+            assert listed==set(remote_caps['tools']),remote_caps
+            checks.append('authenticated remote stdio MCP omits disabled modules and matches scoped capabilities')
         finally:
             sel.close();proc.terminate();proc.wait(timeout=5)
         legacy=root/'legacy.py';marker=root/'legacy-was-called'

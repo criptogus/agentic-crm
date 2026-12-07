@@ -88,7 +88,8 @@ try:
     if expected_version: assert initialized['serverInfo']['version']==expected_version, initialized
     send({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
     tools = request(2, 'tools/list', {})['tools']
-    assert len(tools) == 17
+    assert {t['name'] for t in tools} == set(scoped_cli('crm_status', {'section':'capabilities'})['tools'])
+    assert 'crm_save_entity' not in {t['name'] for t in tools}
     resources = request(3, 'resources/list', {})['resources']
     assert len(resources) == 3
     res_status = request(4, 'resources/read', {'uri': 'crm://status'})

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add explicit transactional opportunity patches with version checks, omitted-field
+  preservation, deliberate clearing, exact monetary integers and scoped replay.
+- Make CLI help/version work without a workspace; restore executable installer mode.
+- Repair owner console projections and bounded pagination, linked opportunity names,
+  loading/error recovery and duplicate report code; add rendered Chromium E2E to CI.
+- Filter MCP discovery by relevant scopes and enabled modules, including remote
+  clients; remove repetitive output schemas without changing result envelopes.
+  Add reproducible role-specific schema byte measurements.
+
 ## v0.23.0 — 2026-12-07
 
 - Keep a previously stored opportunity amount when an update omits `amount_minor`. Sending `amount_minor` (including 0) still replaces it.

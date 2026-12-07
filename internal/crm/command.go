@@ -15,56 +15,57 @@ var ErrOwnership = errors.New("opportunity is owned by another agent")
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
-	Observation       *ObservationInput       `json:"observation,omitempty"`
-	CommercialEvent   *CommercialEventInput   `json:"commercial_event,omitempty"`
-	EconomicsEvidence *EconomicsEvidenceInput `json:"economics_evidence,omitempty"`
-	Economics         *EconomicsInput         `json:"economics,omitempty"`
-	Key               string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
-	Operation         string                  `json:"operation"`
-	Entity            *SaveEntityInput        `json:"entity,omitempty"`
-	Opportunity       *Deal                   `json:"opportunity,omitempty"`
-	Task              *Task                   `json:"task,omitempty"`
-	Reserve           *ReserveInput           `json:"reserve,omitempty"`
-	Insight           *InsightInput           `json:"insight,omitempty"`
-	Monitor           *MonitorInput           `json:"monitor,omitempty"`
-	Ack               *AckInput               `json:"ack,omitempty"`
-	Source            *SourceInput            `json:"source,omitempty"`
-	Commitments       *CommitmentsInput       `json:"commitments,omitempty"`
-	Resolve           *ResolveCommitmentInput `json:"resolve,omitempty"`
-	Action            *ActionInput            `json:"action,omitempty"`
-	Claim             *ClaimInput             `json:"claim,omitempty"`
-	Activate          *LeaseInput             `json:"activate,omitempty"`
-	Retry             *RetryInput             `json:"retry,omitempty"`
-	Cancel            *CancelInput            `json:"cancel,omitempty"`
-	Grant             *GrantInput             `json:"grant,omitempty"`
-	Dispatch          *DispatchInput          `json:"dispatch,omitempty"`
-	Outcome           *OutcomeInput           `json:"outcome,omitempty"`
-	Upload            *UploadInput            `json:"upload,omitempty"`
-	OptOut            *OptOutInput            `json:"optout,omitempty"`
-	Merge             *MergeInput             `json:"merge,omitempty"`
-	Triage            *TriageInput            `json:"triage,omitempty"`
-	TriageResolve     *TriageResolveInput     `json:"triage_resolve,omitempty"`
-	TriageAssign      *TriageAssignInput      `json:"triage_assign,omitempty"`
-	Takeover          *TakeoverInput          `json:"takeover,omitempty"`
-	Response          *ResponseInput          `json:"response,omitempty"`
-	Experiment        *ExperimentInput        `json:"experiment,omitempty"`
-	Assign            *AssignInput            `json:"assign,omitempty"`
-	Decide            *DecideInput            `json:"decide,omitempty"`
-	Review            *ReviewInput            `json:"review,omitempty"`
-	NPS               *NPSInput               `json:"nps,omitempty"`
-	Capture           *CaptureInput           `json:"capture,omitempty"`
-	Touches           *TouchesInput           `json:"touches,omitempty"`
-	Spend             *SpendInput             `json:"spend,omitempty"`
-	Segment           *SavedSegment           `json:"segment,omitempty"`
-	Journey           *Journey                `json:"journey,omitempty"`
-	Enroll            *EnrollInput            `json:"enroll,omitempty"`
-	Advance           *AdvanceInput           `json:"advance,omitempty"`
-	Quote             *QuoteInput             `json:"quote,omitempty"`
-	QuoteDecision     *QuoteApprovalInput     `json:"quote_decision,omitempty"`
-	QuoteUpdate       *QuoteUpdateInput       `json:"quote_update,omitempty"`
-	Snapshot          *SnapshotInput          `json:"snapshot,omitempty"`
-	HistoricalOutcome *HistoricalOutcomeInput `json:"historical_outcome,omitempty"`
-	Historical        *HistoricalActionInput  `json:"historical,omitempty"`
+	OpportunityChanges OpportunityChanges      `json:"opportunity_changes,omitempty"`
+	Observation        *ObservationInput       `json:"observation,omitempty"`
+	CommercialEvent    *CommercialEventInput   `json:"commercial_event,omitempty"`
+	EconomicsEvidence  *EconomicsEvidenceInput `json:"economics_evidence,omitempty"`
+	Economics          *EconomicsInput         `json:"economics,omitempty"`
+	Key                string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
+	Operation          string                  `json:"operation"`
+	Entity             *SaveEntityInput        `json:"entity,omitempty"`
+	Opportunity        *Deal                   `json:"opportunity,omitempty"`
+	Task               *Task                   `json:"task,omitempty"`
+	Reserve            *ReserveInput           `json:"reserve,omitempty"`
+	Insight            *InsightInput           `json:"insight,omitempty"`
+	Monitor            *MonitorInput           `json:"monitor,omitempty"`
+	Ack                *AckInput               `json:"ack,omitempty"`
+	Source             *SourceInput            `json:"source,omitempty"`
+	Commitments        *CommitmentsInput       `json:"commitments,omitempty"`
+	Resolve            *ResolveCommitmentInput `json:"resolve,omitempty"`
+	Action             *ActionInput            `json:"action,omitempty"`
+	Claim              *ClaimInput             `json:"claim,omitempty"`
+	Activate           *LeaseInput             `json:"activate,omitempty"`
+	Retry              *RetryInput             `json:"retry,omitempty"`
+	Cancel             *CancelInput            `json:"cancel,omitempty"`
+	Grant              *GrantInput             `json:"grant,omitempty"`
+	Dispatch           *DispatchInput          `json:"dispatch,omitempty"`
+	Outcome            *OutcomeInput           `json:"outcome,omitempty"`
+	Upload             *UploadInput            `json:"upload,omitempty"`
+	OptOut             *OptOutInput            `json:"optout,omitempty"`
+	Merge              *MergeInput             `json:"merge,omitempty"`
+	Triage             *TriageInput            `json:"triage,omitempty"`
+	TriageResolve      *TriageResolveInput     `json:"triage_resolve,omitempty"`
+	TriageAssign       *TriageAssignInput      `json:"triage_assign,omitempty"`
+	Takeover           *TakeoverInput          `json:"takeover,omitempty"`
+	Response           *ResponseInput          `json:"response,omitempty"`
+	Experiment         *ExperimentInput        `json:"experiment,omitempty"`
+	Assign             *AssignInput            `json:"assign,omitempty"`
+	Decide             *DecideInput            `json:"decide,omitempty"`
+	Review             *ReviewInput            `json:"review,omitempty"`
+	NPS                *NPSInput               `json:"nps,omitempty"`
+	Capture            *CaptureInput           `json:"capture,omitempty"`
+	Touches            *TouchesInput           `json:"touches,omitempty"`
+	Spend              *SpendInput             `json:"spend,omitempty"`
+	Segment            *SavedSegment           `json:"segment,omitempty"`
+	Journey            *Journey                `json:"journey,omitempty"`
+	Enroll             *EnrollInput            `json:"enroll,omitempty"`
+	Advance            *AdvanceInput           `json:"advance,omitempty"`
+	Quote              *QuoteInput             `json:"quote,omitempty"`
+	QuoteDecision      *QuoteApprovalInput     `json:"quote_decision,omitempty"`
+	QuoteUpdate        *QuoteUpdateInput       `json:"quote_update,omitempty"`
+	Snapshot           *SnapshotInput          `json:"snapshot,omitempty"`
+	HistoricalOutcome  *HistoricalOutcomeInput `json:"historical_outcome,omitempty"`
+	Historical         *HistoricalActionInput  `json:"historical,omitempty"`
 }
 
 type CommandResult struct {
@@ -180,6 +181,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
 	}
+	if len(in.OpportunityChanges) > 0 && in.Operation != "save_opportunity" {
+		return result, errors.New("changes require save_opportunity")
+	}
 	// Resolve marketing references through the caller's brain view even on deduplication.
 	var links []Deal
 	if in.Capture != nil {
@@ -246,7 +250,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	// Replays must not disclose review evidence or preserve cross-team authority
 	// after a handoff. Keep this check inside the same write transaction.
-	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil ||
+	if len(in.OpportunityChanges) > 0 || in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil ||
 		in.Capture != nil || in.Touches != nil || in.Enroll != nil || in.Advance != nil ||
 		in.Quote != nil || in.QuoteDecision != nil || in.QuoteUpdate != nil || in.Historical != nil || in.HistoricalOutcome != nil {
 		if e = checkCommandVisibility(tx, in, access); e != nil {
@@ -331,6 +335,17 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		}
 		value, id = out, out.ID
 	case "save_opportunity":
+		if len(in.OpportunityChanges) > 0 {
+			current, err := dealFrom(tx, in.Opportunity.ID)
+			if err != nil {
+				return result, err
+			}
+			patched, err := patchDeal(current, *in.Opportunity, in.OpportunityChanges)
+			if err != nil {
+				return result, err
+			}
+			in.Opportunity = &patched
+		}
 		if access != nil {
 			if in.Opportunity.ID != "" {
 				current, err := dealFrom(tx, in.Opportunity.ID)

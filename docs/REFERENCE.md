@@ -1915,6 +1915,7 @@ List visible opportunities (filter by owner=me|none|<agent>, pipeline, category)
 | Argument | Type | Description |
 | --- | --- | --- |
 | `category` | string | open, won or lost |
+| `ids` | null array | Optional exact opportunity IDs (at most 100); visibility still applies |
 | `limit` | integer |  |
 | `offset` | integer |  |
 | `output` | null object | Optional read output controls |
@@ -1932,6 +1933,16 @@ List visible opportunities (filter by owner=me|none|<agent>, pipeline, category)
     "category": {
       "description": "open, won or lost",
       "type": "string"
+    },
+    "ids": {
+      "description": "Optional exact opportunity IDs (at most 100); visibility still applies",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "null",
+        "array"
+      ]
     },
     "limit": {
       "type": "integer"
@@ -3626,13 +3637,16 @@ Create or update a native entity or playbook with idempotency key and expected_r
 
 ## crm_save_opportunity
 
-Create or update an opportunity with optimistic version check, contact_ids, custom schema fields and owner handoff.
+Create with opportunity; update safely with op=patch, target={id,version}, changes={field:value}. Patch preserves omitted fields; clear with empty string/array/object. Default save replaces the record (except omitted amount). Stable key required.
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `changes` | object | For patch only: mutable fields to replace; clear with empty string, array or object, not null |
 | `key` | string | Idempotency key (required for authenticated agents) |
+| `op` | string | save (default, full replacement) or patch (preserves omitted fields) |
 | `opportunity` | object |  |
 | `output` | null object | Optional read output controls |
+| `target` | null object | Required for patch: existing opportunity ID and current version |
 
 <details>
 <summary>Complete input JSON Schema (including nested and required fields)</summary>
@@ -3641,8 +3655,17 @@ Create or update an opportunity with optimistic version check, contact_ids, cust
 {
   "additionalProperties": false,
   "properties": {
+    "changes": {
+      "additionalProperties": true,
+      "description": "For patch only: mutable fields to replace; clear with empty string, array or object, not null",
+      "type": "object"
+    },
     "key": {
       "description": "Idempotency key (required for authenticated agents)",
+      "type": "string"
+    },
+    "op": {
+      "description": "save (default, full replacement) or patch (preserves omitted fields)",
       "type": "string"
     },
     "opportunity": {
@@ -3795,11 +3818,28 @@ Create or update an opportunity with optimistic version check, contact_ids, cust
         "null",
         "object"
       ]
+    },
+    "target": {
+      "additionalProperties": false,
+      "description": "Required for patch: existing opportunity ID and current version",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
     }
   },
-  "required": [
-    "opportunity"
-  ],
   "type": "object"
 }
 ```
