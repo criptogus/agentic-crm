@@ -29,29 +29,18 @@ not imply automatic redaction, scheduled delivery or same-day alerting by the co
 
 ## Six unbreakable rules
 
-1. Do not delete operational records without a per-item recorded reason.
-   Prefer supersession with a canonical reference for redundant records. Explicitly
-   authorized privacy erasure remains supported; retain only permitted audit data,
-   never personal data that must be erased. External sources remain read-only.
-2. Never merge identities on a similar name alone. Verify that source evidence
-   identifies the same person or company; matching email or phone is supporting
-   evidence, not proof when shared or conflicting. Use the explicit audited merge.
-3. Respect the owner-selected approval mode. In approval mode the owner approves
-   the exact payload; in autonomous mode agents act only within configured contact
-   rules, and `always_ask` channels still wait. An agent never approves its own work
-   or receives the owner credential.
-4. Keep message excerpts, phone numbers and conversation bodies out of operational
-   digests, heartbeats and summary mirrors; use authorized counts, dates and safe
-   references. Authorized structured contact fields and exact-quote evidence stay
-   in their scoped CRM/source records under privacy and retention policy. Do not
-   copy raw conversations into canonical notes merely to produce a summary.
-5. Never invent numbers. Label unverified results with the reason; unknown outcomes
-   remain unknown until reconciled and block blind resends.
-6. Never hide operational failure. Configure a host-owned deadline and authorized
-   alert route for each required digest/heartbeat, and report a missed run the same
-   day. Without that route, report monitoring as not configured. Missing required
-   data is an error or explicit unknown, not fabricated zeros; a verified empty
-   result may legitimately contain zero counts.
+The canonical text of the six rules lives in [AGENTS.md](../AGENTS.md)
+("Unbreakable operating rules") and is not repeated here. What enforces each
+rule, mechanically where possible:
+
+| Rule | Enforcement |
+|---|---|
+| 1. No deletion without recorded reason | Store transitions require per-item reasons (CRP-4, CRP-20 in [PROTOCOL](PROTOCOL.md)); external sources read-only |
+| 2. No identity merge on similar name | Explicit audited merge only; no silent merge path in the store |
+| 3. Approval mode respected; no self-approval | Approver-role credential, payload-hash-bound approval, `always_ask` (CRP-5…CRP-10, CRP-14); checked on records by `scripts/crp_check.py`, on agent behaviour by `scripts/protocol_benchmark.py` |
+| 4. No excerpts/bodies in summaries | Scoped projections in the store (CRP-23); host must verify its summary projection |
+| 5. No invented numbers; unknown blocks resends | `unknown` receipt state locks replacement dispatch (CRP-16…CRP-18, CRP-21); `scripts/crp_check.py` rejects fabricated zeros and unknown-as-kept |
+| 6. Failure never hidden | Host contract: deadline + alert route per required output, or monitoring reported not configured (CRP-22); not a product mechanism |
 
 A fictional example: a services agency configures its digest for 07:00 in
 its timezone, an alert at 08:00, messaging and email as intake channels, two
