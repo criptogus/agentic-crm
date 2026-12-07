@@ -22,29 +22,9 @@ single-attempt tokens and honest outcomes (`delivered`, `failed`, `unknown`).
 Supported channels: `email`, `whatsapp`, `sms`, `linkedin`, `x`, `telegram`, `slack`,
 `discord`, `call`, `meeting`, `other`.
 
-The owner chooses how much the agents may do alone, like the permission modes of a
-coding agent. Full guide: [APPROVAL-MODES](APPROVAL-MODES.md).
-
-```json
-{
-  "execution": {
-    "mode": "approval",
-    "auto_approve": ["call"],
-    "approval_hours": 72
-  }
-}
-```
-
-- `"mode": "approval"` (default): every action waits in `awaiting_approval` except
-  channels in `auto_approve` (`"*"` for all). Only the owner's approval key (role
-  `approver`) can approve; an agent that tries gets `forbidden`.
-- `"mode": "autonomous"`: actions are `ready` at once and agents dispatch within the
-  outbound guards (contact hours, caps, opt-outs, human takeover), except channels in
-  `always_ask`, which still wait for the owner.
-- `"allow_chat_approval": true` is the weaker legacy flow: an agent shows the human
-  the exact text in chat and records their answer with a non-empty `note`. The CRM
-  cannot prove a person said yes, so keep it off unless you accept that.
-- `"require_separate_approver": true` additionally forbids the planning identity from
-  approving its own action when chat approval is on.
-- Replaying a `dispatch` key returns `send_authorized: false` for reconciliation
-  only; `unknown` outcomes lock the action against blind resends until reconciled.
+Approval modes (`approval` default, `autonomous` within outbound guards,
+`always_ask`, weaker `allow_chat_approval`, `require_separate_approver`) are
+defined in [APPROVAL-MODES](APPROVAL-MODES.md) and not repeated here.
+Replaying a `dispatch` key returns `send_authorized: false` for reconciliation
+only; `unknown` outcomes lock the action against blind resends until reconciled
+(CRP-11, CRP-17; record-level checks in `scripts/crp_check.py`).

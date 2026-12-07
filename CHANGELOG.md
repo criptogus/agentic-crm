@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Replace duplicated CRP prose with a mechanical record checker:
+  `scripts/crp_check.py` validates protocol cycle records (exact quote,
+  payload-hash-bound unexpired approval, no self-approval, replay never
+  re-authorizes, `unknown` blocks replacement dispatch and never closes as
+  kept, unknown metrics are null not zero, missed runs are never healthy),
+  `scripts/test_crp_check.py` proves each broken rule fails, and
+  `scripts/verify.py` runs it. The six unbreakable rules now have one
+  canonical text (AGENTS.md); AGENT-OPERATIONS maps each rule to its
+  enforcement instead of repeating it, FOLLOW-THROUGH points to
+  APPROVAL-MODES for mode definitions, and the protocol examples point to
+  the checker instead of restating the checks in prose.
 - Add a private integration-verification batch with source snapshots, SQLite backup,
   idempotent import replay and shadow reconciliation; explicit apply only.
 - Add a configurable read-only SQLite-to-JSON canonical task bridge, synthetic
