@@ -107,3 +107,14 @@ Text-ablation changes must run `scripts/test_text_ablation_eval.py` through the
 standard verifier. Preserve unknown adapter failures, complete denominators,
 unconfigured-template rejection, output preflight and synthetic evidence labels.
 Whole-corpus comparisons are not causal proof that an individual rule is removable.
+
+For release documentation, update current version badges, product summary, role-based
+guide index and an existing-installation upgrade prompt. Keep historical release
+notes intact and make schema rollback requirements explicit. Package AGENTS.md and
+all evaluator input files with binaries; verify the published installer with
+`verify_release.py`. When updating the companion commercial site, reuse its
+`scripts/generate-crm-overview.py --version VERSION --date YYYY-MM-DD`, visually
+inspect all PDF pages, then build before testing prerendered output. Check desktop/
+mobile copy and download flows. Commit/publish acknowledgements do not prove the
+public page is updated: compare the served PDF hash and verify current page text.
+Report host upgrade acknowledgement separately from actual live E2E acceptance.
