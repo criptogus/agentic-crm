@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Publish the Commitment & Receipt Protocol as an open draft specification
+  (docs/PROTOCOL.md, 1.0.0-draft; name proposed, pending owner decision),
+  separate from the product: numbered MUST/SHOULD requirements for exact-quote
+  commitments, payload-hash-bound approval, rule-bound autonomy, single
+  idempotent dispatch and delivered/failed/unknown receipts, with fictional
+  worked examples in examples/protocol/. The absence alert remains a host
+  contract, not a product mechanism.
+
 - Add evidence-bearing follow-up closure, scoped identity triage with SLA and
   a combined operational panel. Current visibility applies before summaries,
   deduplication, mutation and cached replay; unavailable task counts are omitted.
