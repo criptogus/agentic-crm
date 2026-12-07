@@ -15,6 +15,17 @@
   deduplication, mutation and cached replay; unavailable task counts are omitted.
 - Migrate schema 18 to 19 for triage. Rollback to an older binary requires the
   matching pre-upgrade database/configuration backup.
+- Add a protocol-conformance benchmark (`scripts/protocol_benchmark.py`,
+  `examples/protocol-benchmark/`, `docs/PROTOCOL-BENCHMARK.md`): 16 fictional
+  scenarios for the Commitment & Receipt Protocol in `docs/PROTOCOL.md`,
+  including negative cases for paraphrased quotes, payload changes after
+  approval, self-approval, dispatch replay, resends after `unknown` receipts,
+  sends outside the approval mode, invented numbers and fabricated zeros.
+  The harness runs only an operator-supplied adapter command (never commands
+  from fixtures), reports pass/fail/unknown/missing over the full denominator
+  without declaring a winner, and ships synthetic conforming/nonconforming
+  fixtures. Synthetic results are harness self-tests, not evidence about any
+  real agent or runtime; no real adapter has been benchmarked yet.
 
 - Refresh PRODUCT.md download links to the latest release and pin its install
   example to v0.21.1.
