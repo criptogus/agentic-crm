@@ -21,7 +21,7 @@ func TestRemoteCallerIsolatedMode(t *testing.T) {
 	defer s.DB.Close()
 	h := sha256.Sum256([]byte("agent-token"))
 	policy := &agent.Policy{Principals: []agent.Principal{{ID: "sales", TokenSHA256: hex.EncodeToString(h[:]), Scopes: map[string]string{"opportunities:read": "allow", "opportunities:write": "allow", "health:read": "allow"}}}}
-	srv := httptest.NewServer(HandlerWithPolicy(s, crm.Config{}, policy))
+	srv := httptest.NewServer(HandlerWithPolicy(s, crm.Config{Root: t.TempDir()}, policy))
 	defer srv.Close()
 	call, e := agent.RemoteCaller(srv.URL, "agent-token", nil)
 	if e != nil {

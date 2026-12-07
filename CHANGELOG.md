@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add opt-in read-only routine deadline monitoring to the existing host
+  coordinator; missed runs produce stable alert IDs without sending or scheduling.
+- Reject missing workspace/brain roots before creating runtime storage, preserve
+  recovery discovery in running services, and prevent native writers rebuilding
+  missing roots. Add synthetic runtime/metadata/monitoring regression journeys.
+
 - Publish the Commitment & Receipt Protocol as an open draft specification
   (docs/PROTOCOL.md, 1.0.0-draft; name proposed, pending owner decision),
   separate from the product: numbered MUST/SHOULD requirements for exact-quote

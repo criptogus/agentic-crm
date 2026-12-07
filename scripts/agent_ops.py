@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Private host-side routine coordination. Does not call models, connectors or send messages."""
 import argparse
+import hashlib
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import json
@@ -71,6 +72,15 @@ def manifest(path):
                 raise ValueError('weekdays must contain Monday=0 through Sunday=6')
         else:
             raise ValueError('use every_seconds or at plus weekdays')
+        monitor = r.get('monitoring')
+        if monitor is not None:
+            if not isinstance(monitor,dict) or set(monitor)-{'enabled','since','max_delay_seconds','alert_route_ref'} or type(monitor.get('enabled')) is not bool:
+                raise ValueError('invalid routine monitoring configuration')
+            if monitor['enabled']:
+                if not isinstance(monitor.get('since'),str) or not monitor['since'].strip():raise ValueError('monitoring.since requires an explicit timestamp')
+                utc(monitor['since'])
+                if type(monitor.get('max_delay_seconds')) is not int or not 60 <= monitor['max_delay_seconds'] <= 86400 or not NAME.fullmatch(monitor.get('alert_route_ref','')):
+                    raise ValueError('monitoring requires bounded delay and opaque alert route reference')
         b = r['budget']
         if any(type(b.get(k)) is not int or not 1 <= b[k] <= cap for k, cap in [('max_items',100),('max_seconds',1800),('max_model_calls',10)]):
             raise ValueError('routine budgets require bounded items, seconds and model calls')
@@ -220,9 +230,66 @@ def finish(routines, state, now, run_id, outcome, evidence):
     return {'status':outcome,'routine_id':name,'checkpoint_committed':outcome!='blocked'}
 
 
+def health(m, routines, state, now):
+    """Read-only deadline assessment. The host owns routing and delivery receipts."""
+    monitored = {k:r for k,r in routines.items() if r['enabled'] and r.get('monitoring',{}).get('enabled')}
+    result = {'status':'not_configured', 'monitored_routines':len(monitored), 'checked_deadlines':0,
+              'alerts':[], 'awaiting_first_deadline':[], 'delivery_status':'not_attempted',
+              'evidence_status':'host_reported_not_independently_verified',
+              'note':'Read-only latest-deadline assessment, not a historical missed-run ledger. Host must route alerts with durable deduplication and delivery receipts.'}
+    if not monitored: return result
+    if not isinstance(state,dict) or state.get('version')!=1 or not isinstance(state.get('routines'),dict):
+        raise ValueError('invalid coordinator state')
+    tz = ZoneInfo(m['timezone'])
+    for name,r in monitored.items():
+        config=r['monitoring'];since=utc(config['since'])
+        cutoff=now-timedelta(seconds=config['max_delay_seconds'])
+        schedule=r['schedule'];expected=None;due=None
+        if 'every_seconds' in schedule:
+            n=int(cutoff.timestamp())//schedule['every_seconds']
+            due=datetime.fromtimestamp(n*schedule['every_seconds'],timezone.utc)
+            expected=str(n)
+        else:
+            local=cutoff.astimezone(tz)
+            hour,minute=map(int,schedule['at'].split(':'))
+            for back in range(8):
+                day=local.date()-timedelta(days=back)
+                candidate=datetime(day.year,day.month,day.day,hour,minute,tzinfo=tz)
+                if day.weekday() in schedule['weekdays'] and candidate.astimezone(timezone.utc)<=cutoff:
+                    due=candidate.astimezone(timezone.utc)
+                    expected=day.isoformat()+'T'+schedule['at'];break
+        if due is None or due<since:
+            result['awaiting_first_deadline'].append(name);continue
+        result['checked_deadlines']+=1
+        st=state['routines'].get(name,{})
+        if not isinstance(st,dict):raise ValueError('invalid routine state')
+        last=st.get('last_slot')
+        comparable=False
+        if last is not None:
+            if not isinstance(last,str):raise ValueError('invalid completion slot')
+            if 'every_seconds' in schedule:
+                if not re.fullmatch(r'[0-9]+',last):raise ValueError('invalid interval completion slot')
+                comparable=int(last)>=int(expected) and int(last)<=int(now.timestamp())//schedule['every_seconds']
+            else:
+                parsed=datetime.strptime(last,'%Y-%m-%dT%H:%M').replace(tzinfo=tz)
+                comparable=last>=expected and parsed.astimezone(timezone.utc)<=now
+        finished=utc(st['finished_at']) if st.get('finished_at') else None
+        refs=st.get('evidence',{}).get('result_refs',[]) if isinstance(st.get('evidence',{}),dict) else []
+        completed=comparable and finished is not None and due<=finished<=now and st.get('last_outcome') in {'worked','idle'}
+        if r['kind']=='owner_report':
+            completed=completed and st.get('last_outcome')=='worked' and isinstance(refs,list) and bool(refs) and all(isinstance(x,str) and x.strip() for x in refs)
+        if completed:continue
+        key=hashlib.sha256((name+'\0'+expected).encode()).hexdigest()
+        result['alerts'].append({'alert_id':key,'routine_id':name,'agent':r['agent'],'kind':r['kind'],
+                                 'expected_slot':expected,'deadline':iso(due+timedelta(seconds=config['max_delay_seconds'])),
+                                 'reason_code':'completion_unverified_or_overdue','alert_route_ref':config['alert_route_ref']})
+    result['status']='attention' if result['alerts'] else 'ok' if result['checked_deadlines'] else 'awaiting_first_deadline'
+    return result
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command',choices=['validate','poll','finish'])
+    p.add_argument('command',choices=['validate','poll','finish','health'])
     p.add_argument('--manifest',required=True);p.add_argument('--state');p.add_argument('--now')
     p.add_argument('--lease-seconds',type=int,default=300);p.add_argument('--max-jobs',type=int,default=3)
     p.add_argument('--run-id');p.add_argument('--outcome',choices=['worked','idle','blocked']);p.add_argument('--evidence')
@@ -233,6 +300,14 @@ def main():
             print(json.dumps({'status':'valid','enabled_routines':sum(r['enabled'] for r in routines.values()),'host_registration':'unverified'}));return 0
         if not a.state: raise ValueError('--state is required')
         now=utc(a.now)
+        if a.command=='health':
+            from evaluate_agents import read_json
+            path=Path(a.state)
+            # Missing state is never silently initialized by a health read.
+            if path.is_symlink():raise ValueError('state must not be a symlink')
+            state=read_json(path)[0] if path.exists() else {'version':1,'routines':{}}
+            result=health(m,routines,state,now)
+            print(json.dumps(result));return 0 if result['status']=='ok' else 2
         with locked_state(a.state) as state:
             if a.command=='poll':
                 if not 30<=a.lease_seconds<=3600 or not 1<=a.max_jobs<=10:raise ValueError('invalid lease or job limit')
