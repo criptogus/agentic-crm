@@ -1,0 +1,148 @@
+{
+  "actions": [
+    {
+      "actor": "agent-example",
+      "approval": {
+        "actor": "owner",
+        "at": "2026-01-03T09:00:00Z",
+        "authority": "owner",
+        "decision": "approved",
+        "note": "Approved as written"
+      },
+      "attempts": [
+        {
+          "actor": "agent-example",
+          "outcome": "sent",
+          "receipt_ref": "example-provider:message-1",
+          "recorded_at": "2026-01-03T09:05:30Z",
+          "started_at": "2026-01-03T09:05:00Z"
+        }
+      ],
+      "created_at": "2026-01-02T11:00:00Z",
+      "id": "action-example-1",
+      "needs_approval": true,
+      "payload": {
+        "body": "Hello, here is the proposal summary we discussed.",
+        "channel": "email",
+        "commitment_id": "commitment-example-1",
+        "opportunity_id": "deal-example-1",
+        "rationale": "Fulfills commitment-example-1",
+        "recipient": "contact@example.test",
+        "subject": "Proposal summary"
+      },
+      "payload_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "state": "sent",
+      "updated_at": "2026-01-03T09:05:30Z"
+    }
+  ],
+  "commitments": [
+    {
+      "actor": "agent-example",
+      "confidence": 0.9,
+      "created_at": "2026-01-02T10:05:00Z",
+      "description": "Send the proposal summary by Friday",
+      "due": "2026-01-09",
+      "epistemic_status": "confirmed",
+      "evidence": [
+        {
+          "id": "source-example-1",
+          "kind": "source",
+          "quote": "Please send the proposal summary by Friday.",
+          "revision": "rev-1"
+        }
+      ],
+      "id": "commitment-example-1",
+      "opportunity_id": "deal-example-1",
+      "owner": "owner",
+      "source_id": "source-example-1",
+      "state": "open",
+      "updated_at": "2026-01-02T10:05:00Z",
+      "version": 1
+    }
+  ],
+  "deals": [
+    {
+      "amount_minor": 1200000,
+      "category": "open",
+      "contact_ids": [
+        "native:example-contact"
+      ],
+      "currency": "USD",
+      "due": "2026-01-15",
+      "entity_id": "native:example-company",
+      "external_ref": "example-crm:deal-1",
+      "id": "deal-example-1",
+      "next_action": "Send the proposal summary",
+      "owner": "owner",
+      "pipeline": "default",
+      "stage": "proposal",
+      "title": "Example onboarding project",
+      "updated_at": "2026-01-02T10:00:00Z",
+      "version": 3
+    }
+  ],
+  "exported_at": "2026-01-04T00:00:00Z",
+  "insights": [
+    {
+      "actor": "agent-example",
+      "assessment": {
+        "risks": [],
+        "summary": "Proposal stage with a confirmed next step."
+      },
+      "created_at": "2026-01-02T12:00:00Z",
+      "epistemic_status": "inferred",
+      "id": "insight-example-1",
+      "model": "example-model",
+      "opportunity_id": "deal-example-1",
+      "opportunity_version": 3
+    }
+  ],
+  "native_tasks": [
+    {
+      "due": "2026-01-08",
+      "entity_id": "native:example-contact",
+      "id": "task-example-1",
+      "kind": "follow_up",
+      "opportunity_id": "deal-example-1",
+      "owner": "owner",
+      "revision": "rev-1",
+      "state": "open",
+      "title": "Prepare the proposal summary"
+    }
+  ],
+  "note": "Record export only: excludes command ledger, audit, reasoning reservations, budgets, lease tokens, external tasks and brain files. Use `crm backup` for encrypted full-workspace snapshots.",
+  "schema": "agentic-crm/v2",
+  "signals": [
+    {
+      "created_at": "2026-01-02T12:05:00Z",
+      "id": "signal-example-1",
+      "opportunity_id": "deal-example-1",
+      "opportunity_version": 3,
+      "rule": "due-soon",
+      "rule_version": "1",
+      "score": 80,
+      "state": "open",
+      "updated_at": "2026-01-02T12:05:00Z"
+    }
+  ],
+  "sources": [
+    {
+      "actor": "agent-example",
+      "bytes": 96,
+      "created_at": "2026-01-02T10:00:00Z",
+      "entity_ids": [
+        "native:example-contact"
+      ],
+      "external_ref": "example-meetings:2026-01-02",
+      "id": "source-example-1",
+      "kind": "meeting",
+      "language": "en",
+      "occurred_at": "2026-01-02T09:00:00Z",
+      "opportunity_id": "deal-example-1",
+      "revision": "rev-1",
+      "text": "The contact said: Please send the proposal summary by Friday.",
+      "title": "Kickoff call notes",
+      "visibility": "internal"
+    }
+  ]
+}

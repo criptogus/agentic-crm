@@ -251,6 +251,7 @@ tied to one industry.
 | Outbound rules and learning | [OUTBOUND-AND-LEARNING](docs/OUTBOUND-AND-LEARNING.md) |
 | Forecast, quotes, attribution, journeys | [REVENUE-AND-MARKETING](docs/REVENUE-AND-MARKETING.md) |
 | Encrypted backups | [BACKUPS](docs/BACKUPS.md) |
+| Portable export/import contract, no lock-in | [PORTABLE-CONTRACT](docs/PORTABLE-CONTRACT.md) |
 | Every tool, op and scope (20 tools; 17 on by default) | [REFERENCE](docs/REFERENCE.md) (generated) |
 | Comparison with Salesforce, HubSpot and Zoho CRM | [COMPARISON](docs/COMPARISON.md) |
 | What exists today | [STATUS](docs/STATUS.md) · [CHANGELOG](CHANGELOG.md) |
