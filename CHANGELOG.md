@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add a text-ablation eval (`scripts/text_ablation_eval.py`,
+  `examples/text-ablation/`, `docs/TEXT-ABLATION-EVAL.md`): the same 22
+  fictional tasks run under full agent-facing prose, compressed minimal
+  rules and no context, measuring success, adapter-reported tokens (unknown
+  when unreported, never zero) and wall time per condition and per rule.
+  Keep/delete/encode recommendations require operator-adapter evidence with
+  at least 5 repeats and no unknown/missing attempts; synthetic fixtures
+  validate the harness only and no real agent has been run yet.
+
 - Add opt-in read-only routine deadline monitoring to the existing host
   coordinator; missed runs produce stable alert IDs without sending or scheduling.
 - Reject missing workspace/brain roots before creating runtime storage, preserve
