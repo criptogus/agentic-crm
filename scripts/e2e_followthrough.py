@@ -93,6 +93,12 @@ with tempfile.TemporaryDirectory(prefix='crm-followthrough-') as tmp:
     config_path.write_text(json.dumps(config))
     auto = call('closer', 'crm_actions', {'op': 'plan', 'key': 'auto-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'email', 'recipient': 'marina@example.test', 'body': 'Autonomous check'}})['value']
     assert auto['state'] == 'ready' and not auto['needs_approval'], auto
+    assert auto['approval']['basis'] == 'rule' and auto['approval']['rule_ref'] == 'execution.mode=autonomous' and auto['approval']['payload_hash'] == auto['payload_hash'], auto
+    auto_disp = call('closer', 'crm_actions', {'op': 'dispatch', 'key': 'auto-go', 'dispatch': {'action_id': auto['id'], 'payload_hash': auto['payload_hash']}})['value']
+    call('closer', 'crm_actions', {'op': 'outcome', 'key': 'auto-unk', 'outcome': {'action_id': auto['id'], 'dispatch_token': auto_disp['dispatch_token'], 'outcome': 'unknown', 'detail': 'provider timeout'}})
+    blocked = call('closer', 'crm_actions', {'op': 'plan', 'key': 'auto-replacement', 'plan': {'opportunity_id': deal['id'], 'channel': 'email', 'recipient': 'marina@example.test', 'body': 'Autonomous check'}}, ok=False)
+    assert blocked['code'] == 'outcome_unknown', blocked
+    call('closer', 'crm_actions', {'op': 'outcome', 'key': 'auto-reconcile', 'outcome': {'action_id': auto['id'], 'dispatch_token': auto_disp['dispatch_token'], 'outcome': 'failed', 'detail': 'provider confirms not sent'}})
     asked = call('closer', 'crm_actions', {'op': 'plan', 'key': 'ask-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'linkedin', 'recipient': 'marina', 'body': 'Always ask check'}})['value']
     assert asked['state'] == 'awaiting_approval', asked
     assert call('closer', 'crm_status', {'section': 'capabilities'})['approval_policy']['mode'] == 'autonomous'

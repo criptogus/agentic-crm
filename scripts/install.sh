@@ -65,7 +65,7 @@ fi
 [ "$expected" = "$actual" ] || fail "checksum mismatch for $name.tar.gz; nothing was installed"
 
 mkdir -p "$dest/$version"
-tar -xzf "$tmp/$name.tar.gz" -C "$tmp"
+tar --no-same-owner -xzf "$tmp/$name.tar.gz" -C "$tmp"
 cp "$tmp/$name/crm" "$dest/$version/crm"
 chmod 0755 "$dest/$version/crm"
 say "installed $dest/$version/crm (checksum verified)"

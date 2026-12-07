@@ -488,6 +488,8 @@ func mapStorageError(e error) *Failure {
 		return &Failure{Code: "forbidden", Message: e.Error(), Recovery: "Leave the action awaiting approval and tell the owner to approve the exact text in the owner console (crm serve) or the CLI, then dispatch."}
 	case errors.Is(e, crm.ErrDispatched):
 		return &Failure{Code: "already_dispatched", Message: e.Error(), Recovery: "Check the provider for the message. Record delivered with its receipt or failed; never send again while the outcome is unknown."}
+	case errors.Is(e, crm.ErrUnknownOutcome):
+		return &Failure{Code: "outcome_unknown", Message: e.Error(), Recovery: "Check the provider or recipient and reconcile the earlier unknown outcome to delivered or failed with record_outcome; do not plan or dispatch a replacement until then."}
 	case errors.Is(e, crm.ErrConflict):
 		return &Failure{Code: "conflict", Message: e.Error(), Recovery: "Read the current record and reconcile before submitting its new version."}
 	default:

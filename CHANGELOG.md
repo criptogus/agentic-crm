@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Enforce CRP-17 and CRP-7 in the action lifecycle: an `unknown` outcome now
+  blocks planning or dispatching a replacement to the same recipient and
+  channel (equivalent body, or the same linked commitment) with
+  `outcome_unknown` until reconciled, and autonomous/`auto_approve` actions
+  record a `basis: "rule"` approval naming the configured rule and the exact
+  payload hash (owner decisions record `basis: "owner"`/`"external"`).
+  `always_ask` channels still wait for the owner.
+- Fix the installer on restricted root environments: extract the release
+  archive with `tar --no-same-owner` instead of restoring archived ownership.
+
 ## v0.22.0 — 2026-12-07
 
 - Add a text-ablation eval (`scripts/text_ablation_eval.py`,

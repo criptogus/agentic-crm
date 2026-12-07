@@ -21,8 +21,11 @@ import (
 var (
 	ErrApproval   = errors.New("action is not approved for this exact payload")
 	ErrDispatched = errors.New("action already dispatched; record or reconcile its outcome instead of sending again")
-	ErrSelfGrant  = errors.New("separate approver identity required by workspace policy")
-	ErrLease      = errors.New("lease is expired, stale or owned by another agent")
+	// ErrUnknownOutcome blocks a replacement action while an earlier send to
+	// the same recipient has an unreconciled unknown outcome (CRP-17).
+	ErrUnknownOutcome = errors.New("an earlier send to this recipient has an unknown outcome; reconcile it to delivered or failed before planning or dispatching a replacement")
+	ErrSelfGrant      = errors.New("separate approver identity required by workspace policy")
+	ErrLease          = errors.New("lease is expired, stale or owned by another agent")
 )
 
 // ExecutionPolicy is owner-controlled configuration.
@@ -494,12 +497,47 @@ type Attempt struct {
 }
 
 type Approval struct {
-	Actor        string `json:"actor"`
-	Decision     string `json:"decision"`
+	Actor    string `json:"actor"`
+	Decision string `json:"decision"`
+	// Basis is "owner" (direct owner decision), "rule" (autonomous or
+	// auto_approve rule configured by the owner, CRP-7) or "external".
+	Basis string `json:"basis,omitempty"`
+	// RuleRef names the configured rule for Basis "rule".
+	RuleRef string `json:"rule_ref,omitempty"`
+	// PayloadHash is the exact payload hash this decision covers.
+	PayloadHash  string `json:"payload_hash,omitempty"`
 	Note         string `json:"note,omitempty"`
 	Authority    string `json:"authority,omitempty"`
 	AuthorityRef string `json:"authority_ref,omitempty"`
 	At           string `json:"at"`
+}
+
+// ruleApproval records the authorization for an action that needs no human
+// approval under the owner's execution policy, so autonomous sends are as
+// auditable as approved ones (CRP-7). It returns nil when a human approval
+// is required.
+func (c Config) ruleApproval(a Action, now time.Time) *Approval {
+	if c.needsApproval(a.Input.Channel) {
+		return nil
+	}
+	ref := ""
+	if c.ExecutionMode() == "autonomous" {
+		ref = "execution.mode=autonomous"
+	} else {
+		for _, v := range c.Execution.AutoApprove {
+			if v == "*" || v == a.Input.Channel {
+				ref = "execution.auto_approve=" + v
+				break
+			}
+		}
+	}
+	if ref == "" {
+		return nil
+	}
+	return &Approval{
+		Actor: "policy:execution", Decision: "approve", Basis: "rule",
+		RuleRef: ref, PayloadHash: a.PayloadHash, At: now.Format(time.RFC3339Nano),
+	}
 }
 
 type Action struct {
@@ -568,6 +606,39 @@ func taskReady(tx *sql.Tx, c Config, ref TaskRef, now time.Time) error {
 	return nil
 }
 
+// checkUnknownReplacement refuses a replacement for a send whose outcome is
+// still unknown (CRP-17): same recipient and channel with an equivalent body,
+// or the same linked commitment, until the unknown is reconciled to
+// delivered or failed. excludeID is the action being dispatched itself.
+func checkUnknownReplacement(tx *sql.Tx, in ActionInput, excludeID string) error {
+	rows, e := tx.Query("SELECT payload FROM actions WHERE state='unknown'")
+	if e != nil {
+		return e
+	}
+	defer rows.Close()
+	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	for rows.Next() {
+		var raw []byte
+		if e = rows.Scan(&raw); e != nil {
+			return e
+		}
+		var prior Action
+		if e = json.Unmarshal(raw, &prior); e != nil {
+			return e
+		}
+		if prior.ID == excludeID || prior.Input.Channel != in.Channel ||
+			!strings.EqualFold(strings.TrimSpace(prior.Input.Recipient), strings.TrimSpace(in.Recipient)) {
+			continue
+		}
+		sameBody := norm(prior.Input.Body) == norm(in.Body) && norm(prior.Input.Subject) == norm(in.Subject)
+		sameCommitment := in.CommitmentID != "" && prior.Input.CommitmentID == in.CommitmentID
+		if sameBody || sameCommitment {
+			return ErrUnknownOutcome
+		}
+	}
+	return rows.Err()
+}
+
 func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Time) (Action, error) {
 	var a Action
 	if !Channels[in.Channel] {
@@ -586,6 +657,9 @@ func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Tim
 		if _, e := time.LoadLocation(in.RecipientTimezone); e != nil || len(in.RecipientTimezone) > 64 {
 			return a, errors.New("recipient_timezone must be an IANA zone")
 		}
+	}
+	if e := checkUnknownReplacement(tx, in, ""); e != nil {
+		return a, e
 	}
 	if e := checkBeforePlan(tx, in); e != nil {
 		return a, e
@@ -648,6 +722,8 @@ func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Tim
 	if a.NeedsApproval {
 		a.State = "awaiting_approval"
 		a.ApprovalBy = now.Add(c.approvalWindow()).Format(time.RFC3339Nano)
+	} else {
+		a.Approval = c.ruleApproval(a, now)
 	}
 	return a, putAction(tx, a, true)
 }
@@ -794,11 +870,17 @@ func activateAction(tx *sql.Tx, c Config, actor string, in LeaseInput, now time.
 			return a, e
 		}
 	}
+	if e = checkUnknownReplacement(tx, a.Input, a.ID); e != nil {
+		return a, e
+	}
 	a.NeedsApproval = c.needsApproval(a.Input.Channel)
 	a.State = "ready"
 	if a.NeedsApproval {
 		a.State = "awaiting_approval"
 		a.ApprovalBy = now.Add(c.approvalWindow()).Format(time.RFC3339Nano)
+		a.Approval = nil
+	} else {
+		a.Approval = c.ruleApproval(a, now)
 	}
 	clearActionLease(&a)
 	a.Updated = now.Format(time.RFC3339Nano)
@@ -907,7 +989,11 @@ func grantApproval(tx *sql.Tx, c Config, actor string, in GrantInput, now time.T
 	default:
 		return a, errors.New("decision must be approve or reject")
 	}
-	a.Approval = &Approval{Actor: actor, Decision: in.Decision, Note: strings.TrimSpace(in.Note), Authority: in.Authority, AuthorityRef: strings.TrimSpace(in.AuthorityRef), At: now.Format(time.RFC3339Nano)}
+	basis := "owner"
+	if in.Authority != "" {
+		basis = "external"
+	}
+	a.Approval = &Approval{Actor: actor, Decision: in.Decision, Basis: basis, PayloadHash: a.PayloadHash, Note: strings.TrimSpace(in.Note), Authority: in.Authority, AuthorityRef: strings.TrimSpace(in.AuthorityRef), At: now.Format(time.RFC3339Nano)}
 	a.Updated = now.Format(time.RFC3339Nano)
 	a.LeaseToken = ""
 	return a, putAction(tx, a, false)
@@ -941,11 +1027,22 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 	default:
 		return r, ErrApproval
 	}
+	if e = checkUnknownReplacement(tx, a.Input, a.ID); e != nil {
+		return r, e
+	}
+	if a.Approval != nil && a.Approval.PayloadHash != "" && a.Approval.PayloadHash != a.PayloadHash {
+		return r, ErrApproval
+	}
 	if a.NeedsApproval || c.needsApproval(a.Input.Channel) {
 		expires, err := time.Parse(time.RFC3339Nano, a.ApprovalBy)
-		if a.Approval == nil || a.Approval.Decision != "approve" || err != nil || !now.Before(expires) {
+		if a.Approval == nil || a.Approval.Decision != "approve" || a.Approval.Basis == "rule" || err != nil || !now.Before(expires) {
 			return r, ErrApproval
 		}
+	} else if a.Approval == nil {
+		// Action planned before rule approvals were recorded (or before the
+		// owner switched to autonomous): stamp the rule basis now so the
+		// dispatch is still auditable (CRP-7).
+		a.Approval = c.ruleApproval(a, now)
 	}
 	if c.Execution.RequireExternalAuthority {
 		if a.Approval == nil || strings.TrimSpace(a.Approval.AuthorityRef) == "" {

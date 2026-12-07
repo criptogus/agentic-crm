@@ -46,5 +46,12 @@ coding agent. Full guide: [APPROVAL-MODES](APPROVAL-MODES.md).
   cannot prove a person said yes, so keep it off unless you accept that.
 - `"require_separate_approver": true` additionally forbids the planning identity from
   approving its own action when chat approval is on.
+- Actions that need no human approval (autonomous mode or `auto_approve`)
+  record an approval with `basis: "rule"` naming the configured rule in
+  `rule_ref` and the exact `payload_hash`; owner decisions record
+  `basis: "owner"` (or `"external"` with an authority reference).
 - Replaying a `dispatch` key returns `send_authorized: false` for reconciliation
-  only; `unknown` outcomes lock the action against blind resends until reconciled.
+  only; an `unknown` outcome locks the action against blind resends and also
+  blocks planning or dispatching a replacement to the same recipient and
+  channel (equivalent body, or the same linked commitment) with
+  `outcome_unknown` until it is reconciled to `delivered` or `failed`.
