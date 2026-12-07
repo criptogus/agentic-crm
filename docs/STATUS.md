@@ -1,4 +1,4 @@
-# Status — alpha 0.21
+# Status — alpha 0.22
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -13,6 +13,14 @@ Host routines have a documented [operating contract](AGENT-OPERATIONS.md) and an
 optional deterministic coordinator. Source connectors, scheduler registration and
 live pilot acceptance must be provided and verified by the host; they are not
 automatically activated by CRM setup.
+
+## v0.22.0
+
+Released source includes follow-up evidence, scoped triage and panel (schema 19),
+read-only host deadline checks and missing-storage guards for services and workers.
+Protocol, portable adapter contract, pilot and ablation tools are included; real
+runtime acceptance and the four-week pilot remain separate gates.
+See [upgrade notes](releases/v0.22.0.md) and [guide index](INDEX.md).
 
 ## Works today
 

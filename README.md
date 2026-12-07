@@ -15,7 +15,7 @@ small so agents spend context on the work.
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-17%20core%20tools-111111)
-![Status](https://img.shields.io/badge/status-alpha%200.21-orange)
+![Status](https://img.shields.io/badge/status-alpha%200.22-orange)
 [![Read budget](https://img.shields.io/badge/default%20read%20budget-16%20KiB-00796B)](docs/COMMUNICATION.md)
 
 [Product page](PRODUCT.md) · [Latest release](https://github.com/criptogus/agentic-crm/releases/latest) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Compare](#how-it-compares) · [Features](#what-your-agents-get) · [Token efficiency](#agent-communication-cost) · [Guides](#guides) · [Product overview (PDF)](https://zeroagency.ai/files/agentic-crm-overview.pdf) · [Project page](https://zeroagency.ai/products/agentic-crm)
@@ -23,6 +23,15 @@ small so agents spend context on the work.
 </div>
 
 ---
+
+## Release v0.22.0
+
+Adds evidence-bearing follow-ups, scoped identity triage, a combined operational
+panel and opt-in deadline monitoring. Includes an open draft protocol, portable
+adapter contract, pilot reporting and text-ablation evaluation tools.
+[Release and upgrade notes](docs/releases/v0.22.0.md) ·
+[Existing installation upgrade prompt](prompts/upgrade-v0.22.0-and-validate.md) ·
+[Guide by role](docs/INDEX.md).
 
 ## Why Agentic CRM
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.22.0 — 2026-12-07
+
 - Add a text-ablation eval (`scripts/text_ablation_eval.py`,
   `examples/text-ablation/`, `docs/TEXT-ABLATION-EVAL.md`): the same 22
   fictional tasks run under full agent-facing prose, compressed minimal

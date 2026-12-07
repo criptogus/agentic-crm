@@ -23,7 +23,7 @@ jobs:
             name="crm-${GITHUB_REF_NAME}-${os}-${arch}"
             ext=""; [ "$os" = windows ] && ext=".exe"
             CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w -X github.com/criptogus/agentic-crm/internal/agent.ReleaseVersion=${GITHUB_REF_NAME}" -o "dist/$name/crm$ext" ./cmd/crm
-            cp LICENSE README.md GROKBOT.md "dist/$name/"
+            cp LICENSE README.md GROKBOT.md AGENTS.md PRODUCT.md CHANGELOG.md "dist/$name/"
             cp -R docs adapters skills prompts examples scripts playbooks "dist/$name/"
             if [ "$os" = windows ]; then (cd dist && zip -qr "$name.zip" "$name"); else tar -C dist -czf "dist/$name.tar.gz" "$name"; fi
             rm -rf "dist/$name"
@@ -42,4 +42,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file "docs/releases/${GITHUB_REF_NAME}.md" --verify-tag

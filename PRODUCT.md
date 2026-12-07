@@ -7,7 +7,7 @@
 A self-hosted, open-source CRM for AI sales teams, with evidence-backed follow-through,
 owner-controlled approvals and bounded communication over MCP, CLI and HTTP.
 
-[![Version](https://img.shields.io/badge/release-v0.21.1-00796B)](https://github.com/criptogus/agentic-crm/releases/latest)
+[![Version](https://img.shields.io/badge/release-v0.22.0-00796B)](https://github.com/criptogus/agentic-crm/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Read budget](https://img.shields.io/badge/default%20read%20budget-16%20KiB-111111)](docs/COMMUNICATION.md)
 
@@ -28,7 +28,7 @@ Repeatedly polling an empty queue adds calls without advancing a task.
 Agentic CRM starts with a compact session, serves selected fields and bounds read
 responses. Agents work one item, keep the receipt, and stop until the next wake.
 
-| Available in v0.21.1 | What it does |
+| Available in v0.22.0 | What it does |
 | --- | --- |
 | Compact session discovery | Returns identity, tool names, approval policy and operating rules; detailed schemas are requested when needed |
 | Focused reads | Select data with `output.fields`, IDs, filters and small pages |
@@ -82,13 +82,27 @@ action, rather than narrating every request.
 The host runtime supplies the model and external connectors. The CRM keeps state,
 evidence and rules; it does not send messages through its own email connector.
 
+## New in v0.22.0
+
+Follow-ups close with evidence or a recorded archive reason. A scoped triage queue
+tracks an owner, question and SLA without silently merging identities. One panel
+combines pipeline, follow-ups and triage; unavailable sources never become fake zeros.
+Opt-in deadline checks report missed host routines with stable alert IDs; the host
+must schedule checks and deliver alerts. Missing brain storage stops business
+operations and healthy worker heartbeats until the original source returns.
+
+Generic relationship observations, catalog rules, commercial events, CAC and LTV
+support any product or service. Recommendations remain evidence-based associations;
+missing financial data stays unknown and uncalibrated scores are not probabilities.
+Evaluation and pilot tools distinguish synthetic checks from real operational proof.
+
 ## Start with your agent
 
 Linux and macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.21.1/scripts/install.sh \
-  | CRM_VERSION=v0.21.1 sh -s -- --workspace "$HOME/agentic-crm" --mode approval --language en
+curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.22.0/scripts/install.sh \
+  | CRM_VERSION=v0.22.0 sh -s -- --workspace "$HOME/agentic-crm" --profile agent-full --mode approval --language en
 ```
 
 The installer verifies the release checksum and runs setup. Register the generated
@@ -139,3 +153,5 @@ byte overrides do not remove that cap. Interfaces can change between alpha relea
 | Human approval boundaries | [Approval modes](docs/APPROVAL-MODES.md) |
 | Installation and operation | [GrokBot guide](GROKBOT.md) |
 | License | [Apache 2.0](LICENSE) |
+
+Existing installations: use the [v0.22.0 upgrade procedure](prompts/upgrade-v0.22.0-and-validate.md). Schema 19 requires a matching pre-upgrade database/config backup for rollback.
