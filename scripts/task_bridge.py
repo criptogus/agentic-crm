@@ -79,7 +79,7 @@ def snapshot(database, mapping):
 def publish(database, mapping, output):
     # Refuse replacing any configured input, including symlink aliases.
     if (output.resolve() in {database.resolve(), Path(str(database.resolve()) + '-wal'),
-                             Path(str(database.resolve()) + '-shm')} or output.is_symlink()
+                             Path(str(database.resolve()) + '-shm'), Path(str(database.resolve()) + '-journal')} or output.is_symlink()
             or (output.exists() and database.exists() and os.path.samefile(output, database))):
         raise ValueError('output must be separate from the source and not a symlink')
     if output.exists():

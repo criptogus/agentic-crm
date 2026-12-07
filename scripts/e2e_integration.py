@@ -160,6 +160,7 @@ with tempfile.TemporaryDirectory(prefix='crm-integration-') as tmp:
         server.terminate(); server.wait(timeout=5)
     bridge(output=db, success=False)
     bridge(output=Path(str(db)+'-wal'), success=False)
+    bridge(output=Path(str(db)+'-journal'), success=False)
     alias = root/'alias.db'; os.link(db, alias); bridge(output=alias, success=False)
     assert db.is_file()
     with sqlite3.connect(db) as con:
