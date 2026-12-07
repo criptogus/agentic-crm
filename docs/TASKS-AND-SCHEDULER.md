@@ -133,6 +133,7 @@ clock is the host UTC clock; this is one SQLite authority, not distributed clock
 | `crm_tasks` `op=save` | `tasks:write` and the native provider |
 | `crm_actions` `op=list` | `actions:read` |
 | `crm_actions` `op=plan` | `actions:plan`, `opportunities:read` |
+| `crm_actions` `op=record_historical` | `actions:plan`, `opportunities:read` (record-only; never `actions:dispatch`) |
 | `crm_actions` `op=claim`, `op=activate` | `actions:work`, `tasks:read` (activate also needs the current lease) |
 | `crm_actions` `op=retry` | `actions:work` and the current lease |
 | `crm_actions` `op=cancel` | `actions:plan`, `actions:read` |
@@ -157,3 +158,7 @@ workspace, credential and task is synthetic.
 The optional [task bridge](INTEGRATION-VERIFICATION.md#read-only-canonical-sqlite-task-bridge)
 publishes this JSON contract from an explicitly selected canonical SQLite table.
 It never changes task authority, writes the source, or installs host scheduling.
+
+Historical reconciliation uses `crm_actions op=reconcile_historical` with
+`actions:plan`, `actions:read` and `opportunities:read`; it is record-only and checks
+current opportunity visibility before replay. See [historical evidence](FOLLOW-THROUGH.md#import-historical-evidence-without-sending).

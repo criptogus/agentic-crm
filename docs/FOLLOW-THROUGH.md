@@ -14,6 +14,7 @@ single-attempt tokens and honest outcomes (`delivered`, `failed`, `unknown`).
 | Approve the exact text (approval mode) | The owner, with the owner approval key, in the owner console or CLI | `crm_actions` (`op="approve"`, `payload_hash`, `decision`) |
 | Open single send attempt | Host agent | `crm_actions` (`op="dispatch"`) → `dispatch_token` |
 | Deliver via connector & report receipt | Host agent | `crm_actions` (`op="outcome"`, `receipt_ref` or `unknown`) |
+| Record a send that already happened | Host agent | `crm_actions` (`op="record_historical"`) — record only; never authorizes or performs delivery |
 | Measure follow-through | Any reader | `crm_reports` (`kind="fulfillment"` or `"summary"`) |
 | Track follow-up obligations, triage unmatched contacts, read the single panel | Any agent | `crm_tasks` (`kind="follow_up"`), `crm_contacts` (`op="triage_add"`/`"triage_list"`), `crm_reports` (`kind="panel"`) — see [FOLLOWUP-TRIAGE-PANEL](FOLLOWUP-TRIAGE-PANEL.md) |
 
@@ -37,3 +38,59 @@ to the same recipient/channel with equivalent subject/body or the same commitmen
 The `outcome_unknown` error persists until reconciliation to `delivered` or `failed`
 (CRP-11, CRP-17; record-level checks in `scripts/crp_check.py`).
 
+
+## Import historical evidence without sending
+
+`crm_actions op=record_historical` records a past external attempt. It requires
+`actions:plan` and `opportunities:read`, current visibility of the opportunity,
+a stable namespaced `external_ref`, a past `occurred_at`, recipient and body.
+`delivered` requires a `receipt_ref`; `failed`/`unknown` require explanatory
+`detail`. These are source assertions, not independently verified delivery.
+Experiment IDs and variants are rejected: historical imports cannot establish
+experimental assignment or results. Generic descriptive tags remain supported.
+
+The result is marked `historical: true`. It contains no dispatch token and never
+authorizes delivery, including when its outcome is `failed`. A source reference
+can be recorded only once; retry the same key/payload to recover its original
+result. A different key with the same reference fails instead of duplicating it.
+Historical timestamps are retained in the attempt's `started_at`; creation and
+recording timestamps describe the actual import time.
+
+An imported `unknown` blocks equivalent replacement sends until reconciled. Use
+`crm_actions op=reconcile_historical` with `historical_outcome` containing:
+
+```json
+{
+  "action_id": "ACTION_ID",
+  "expected_updated_at": "CURRENT_ACTION_UPDATED_AT",
+  "outcome": "failed",
+  "receipt_ref": "provider:reconciliation-evidence-id",
+  "detail": "Provider records confirm that the historical attempt was not delivered."
+}
+```
+
+Only `delivered` or `failed` are accepted, both with evidence and a reason.
+This requires `actions:plan`, `actions:read`, `opportunities:read` and current
+opportunity visibility, including before cached replay after a handoff. It never
+uses `dispatch`/`outcome` or accepts a synthetic token. The original outcome is
+retained in `historical_outcome_history`; the original send attribution and count
+are preserved. The command audit identifies the reconciliation actor. Repeated
+keys are idempotent; stale revisions and changes to an already final outcome fail.
+Subject erasure also redacts the historical reference and reconciliation history.
+
+## Updating opportunity amounts
+
+For JSON opportunity updates, omitting `amount_minor` preserves the stored amount.
+Explicit integer zero clears it; null, duplicate fields and noncanonical spelling
+of `amount_minor` are rejected. Line items retain control of their computed total.
+The omission/zero distinction is part of command identity: changing that intent
+under the same key fails. Native Go callers and CSV imports retain explicit-zero
+semantics. This does not change other fields to partial-update semantics: preserve
+fields such as owner when preparing a full opportunity update.
+
+Old persisted commands whose zero field was omitted from serialization may now
+fail closed with an idempotency conflict. Inspect the stored opportunity/result
+before choosing a new key; do not blindly replay a financial change. No database
+schema migration is required. These operations are in main after v0.22.0 and need
+a binary built from that revision or a subsequent release; the v0.22.0 binary
+does not implement them. Validate deployment separately from synthetic E2E.

@@ -541,24 +541,27 @@ func (c Config) ruleApproval(a Action, now time.Time) *Approval {
 }
 
 type Action struct {
-	ID               string      `json:"id"`
-	Input            ActionInput `json:"payload"`
-	PayloadHash      string      `json:"payload_hash"`
-	State            string      `json:"state"`
-	NeedsApproval    bool        `json:"needs_approval"`
-	ApprovalBy       string      `json:"approval_expires_at,omitempty"`
-	Approval         *Approval   `json:"approval,omitempty"`
-	Attempts         []Attempt   `json:"attempts"`
-	Due              string      `json:"due,omitempty"`
-	MaxAttempts      int         `json:"max_attempts,omitempty"`
-	ScheduleAttempts int         `json:"schedule_attempts,omitempty"`
-	LeaseOwner       string      `json:"lease_owner,omitempty"`
-	LeaseToken       string      `json:"lease_token,omitempty"`
-	LeaseUntil       string      `json:"lease_until,omitempty"`
-	Reason           string      `json:"reason,omitempty"`
-	Actor            string      `json:"actor"`
-	Created          string      `json:"created_at"`
-	Updated          string      `json:"updated_at"`
+	HistoricalOutcomeHistory []Attempt   `json:"historical_outcome_history,omitempty"`
+	Historical               bool        `json:"historical,omitempty"`
+	HistoricalRef            string      `json:"historical_ref,omitempty"`
+	ID                       string      `json:"id"`
+	Input                    ActionInput `json:"payload"`
+	PayloadHash              string      `json:"payload_hash"`
+	State                    string      `json:"state"`
+	NeedsApproval            bool        `json:"needs_approval"`
+	ApprovalBy               string      `json:"approval_expires_at,omitempty"`
+	Approval                 *Approval   `json:"approval,omitempty"`
+	Attempts                 []Attempt   `json:"attempts"`
+	Due                      string      `json:"due,omitempty"`
+	MaxAttempts              int         `json:"max_attempts,omitempty"`
+	ScheduleAttempts         int         `json:"schedule_attempts,omitempty"`
+	LeaseOwner               string      `json:"lease_owner,omitempty"`
+	LeaseToken               string      `json:"lease_token,omitempty"`
+	LeaseUntil               string      `json:"lease_until,omitempty"`
+	Reason                   string      `json:"reason,omitempty"`
+	Actor                    string      `json:"actor"`
+	Created                  string      `json:"created_at"`
+	Updated                  string      `json:"updated_at"`
 }
 
 type ClaimInput struct {
@@ -1017,6 +1020,9 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 	if e != nil {
 		return r, e
 	}
+	if a.Historical {
+		return r, ErrDispatched
+	}
 	if in.PayloadHash != a.PayloadHash {
 		return r, ErrApproval
 	}
@@ -1095,6 +1101,9 @@ func recordOutcome(tx *sql.Tx, c Config, in OutcomeInput, now time.Time) (Action
 	if e != nil {
 		return a, e
 	}
+	if a.Historical {
+		return a, errors.New("historical records require reconcile_historical, never a dispatch token")
+	}
 	if len(a.Attempts) == 0 {
 		return a, errors.New("no dispatch attempt exists")
 	}
@@ -1139,6 +1148,139 @@ func recordOutcome(tx *sql.Tx, c Config, in OutcomeInput, now time.Time) (Action
 			}
 		}
 	}
+	return a, putAction(tx, a, false)
+}
+
+// HistoricalActionInput records a send that already happened outside the CRM.
+// It never authorizes delivery: no dispatch token is issued and SendAuthorized is not set.
+type HistoricalActionInput struct {
+	ExternalRef   string       `json:"external_ref" jsonschema:"Stable namespaced source record ID; unique across historical records"`
+	OpportunityID string       `json:"opportunity_id"`
+	Channel       string       `json:"channel" jsonschema:"email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other"`
+	Recipient     string       `json:"recipient"`
+	Subject       string       `json:"subject,omitempty"`
+	Body          string       `json:"body" jsonschema:"Record of what was already sent; this operation never authorizes delivery"`
+	Rationale     string       `json:"rationale,omitempty"`
+	OccurredAt    string       `json:"occurred_at" jsonschema:"RFC3339 timestamp when the message was already sent"`
+	Outcome       string       `json:"outcome" jsonschema:"delivered, failed or unknown"`
+	ReceiptRef    string       `json:"receipt_ref,omitempty" jsonschema:"Provider message ID or other verifiable receipt; required for delivered"`
+	Detail        string       `json:"detail,omitempty"`
+	Tags          *MessageTags `json:"tags,omitempty"`
+}
+
+func recordHistoricalAction(tx *sql.Tx, actor string, in HistoricalActionInput, now time.Time) (Action, error) {
+	var a Action
+	if strings.TrimSpace(in.ExternalRef) == "" || len(in.ExternalRef) > 500 {
+		return a, errors.New("external_ref required, max 500")
+	}
+	var exists int
+	err := tx.QueryRow("SELECT 1 FROM actions WHERE json_extract(payload,'$.historical_ref')=? LIMIT 1", in.ExternalRef).Scan(&exists)
+	if err == nil {
+		return a, errors.New("historical external_ref already exists; reconcile the existing record")
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return a, err
+	}
+	if !Channels[in.Channel] {
+		return a, errors.New("unsupported channel")
+	}
+	if strings.TrimSpace(in.Recipient) == "" || len(in.Recipient) > 500 || strings.TrimSpace(in.Body) == "" || len(in.Body) > 20000 || len(in.Subject) > 500 || len(in.Rationale) > 2000 {
+		return a, errors.New("recipient (max 500) and body (max 20000) required")
+	}
+	if len(in.ReceiptRef) > 500 || len(in.Detail) > 2000 {
+		return a, errors.New("receipt_ref max 500, detail max 2000")
+	}
+	if _, e := dealFrom(tx, in.OpportunityID); e != nil {
+		return a, errors.New("opportunity not found")
+	}
+	if e := validateTags(in.Tags); e != nil {
+		return a, e
+	}
+	if in.Tags != nil && (in.Tags.ExperimentID != "" || in.Tags.Variant != "") {
+		return a, errors.New("historical imports cannot claim experiment assignment")
+	}
+	switch in.Outcome {
+	case "delivered":
+		if strings.TrimSpace(in.ReceiptRef) == "" {
+			return a, errors.New("delivered requires a receipt_ref from the provider")
+		}
+	case "failed", "unknown":
+		if strings.TrimSpace(in.Detail) == "" {
+			return a, errors.New("failed or unknown requires detail")
+		}
+	default:
+		return a, errors.New("outcome must be delivered, failed or unknown")
+	}
+	occurred, e := time.Parse(time.RFC3339Nano, in.OccurredAt)
+	if e != nil {
+		occurred, e = time.Parse(time.RFC3339, in.OccurredAt)
+	}
+	if e != nil || occurred.Year() < 1970 || occurred.After(now) {
+		return a, errors.New("occurred_at must be RFC3339 between 1970 and the current time")
+	}
+	ts := occurred.UTC().Format(time.RFC3339Nano)
+	payload := ActionInput{
+		OpportunityID: in.OpportunityID,
+		Channel:       in.Channel,
+		Recipient:     in.Recipient,
+		Subject:       in.Subject,
+		Body:          in.Body,
+		Rationale:     in.Rationale,
+		Tags:          in.Tags,
+	}
+	a = Action{
+		ID:         newID(),
+		Historical: true, HistoricalRef: in.ExternalRef,
+		Input:         payload,
+		PayloadHash:   actionHash(payload),
+		NeedsApproval: false,
+		State:         in.Outcome,
+		Attempts: []Attempt{{
+			Actor: actor,
+
+			Started:    ts,
+			Outcome:    in.Outcome,
+			ReceiptRef: in.ReceiptRef,
+			Detail:     in.Detail,
+			Recorded:   now.Format(time.RFC3339Nano),
+		}},
+		Actor:   actor,
+		Created: now.Format(time.RFC3339Nano),
+		Updated: now.Format(time.RFC3339Nano),
+	}
+	return a, putAction(tx, a, true)
+}
+
+// HistoricalOutcomeInput reconciles an imported unknown without dispatch authority.
+type HistoricalOutcomeInput struct {
+	ActionID        string `json:"action_id"`
+	ExpectedUpdated string `json:"expected_updated_at"`
+	Outcome         string `json:"outcome" jsonschema:"delivered or failed"`
+	ReceiptRef      string `json:"receipt_ref" jsonschema:"Evidence reference supporting reconciliation, required for either outcome"`
+	Detail          string `json:"detail"`
+}
+
+func reconcileHistoricalAction(tx *sql.Tx, in HistoricalOutcomeInput, now time.Time) (Action, error) {
+	a, err := actionFrom(tx, in.ActionID)
+	if err != nil {
+		return a, err
+	}
+	if !a.Historical || a.State != "unknown" || len(a.Attempts) == 0 {
+		return a, errors.New("only an unknown historical record can be reconciled")
+	}
+	if in.ExpectedUpdated == "" || in.ExpectedUpdated != a.Updated {
+		return a, ErrConflict
+	}
+	if in.Outcome != "delivered" && in.Outcome != "failed" {
+		return a, errors.New("reconciliation outcome must be delivered or failed")
+	}
+	if strings.TrimSpace(in.ReceiptRef) == "" || len(in.ReceiptRef) > 500 || strings.TrimSpace(in.Detail) == "" || len(in.Detail) > 2000 {
+		return a, errors.New("reconciliation requires receipt_ref (max 500) and detail (max 2000)")
+	}
+	ts := now.Format(time.RFC3339Nano)
+	a.HistoricalOutcomeHistory = append(a.HistoricalOutcomeHistory, a.Attempts[0])
+	a.Attempts[0] = Attempt{Actor: a.Attempts[0].Actor, Started: a.Attempts[0].Started, Outcome: in.Outcome, ReceiptRef: in.ReceiptRef, Detail: in.Detail, Recorded: ts}
+	a.State, a.Updated = in.Outcome, ts
 	return a, putAction(tx, a, false)
 }
 

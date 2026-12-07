@@ -199,6 +199,8 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		}
 	case in.Action != nil:
 		id = in.Action.OpportunityID
+	case in.Historical != nil:
+		id = in.Historical.OpportunityID
 	case in.Ack != nil:
 		var raw []byte
 		var v Signal
@@ -251,6 +253,8 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		actionID = in.Dispatch.ActionID
 	case in.Outcome != nil:
 		actionID = in.Outcome.ActionID
+	case in.HistoricalOutcome != nil:
+		actionID = in.HistoricalOutcome.ActionID
 	case in.Cancel != nil:
 		actionID = in.Cancel.ID
 	}

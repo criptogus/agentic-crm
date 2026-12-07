@@ -118,3 +118,8 @@ inspect all PDF pages, then build before testing prerendered output. Check deskt
 mobile copy and download flows. Commit/publish acknowledgements do not prove the
 public page is updated: compare the served PDF hash and verify current page text.
 Report host upgrade acknowledgement separately from actual live E2E acceptance.
+
+Historical-action changes must run `scripts/e2e_historical.py` through the batch.
+Preserve current visibility before replay, unique source references, evidence-bearing
+reconciliation without dispatch authority, send attribution, privacy erasure, and
+omitted-versus-zero command identity across CLI, HTTP, MCP and CSV imports.

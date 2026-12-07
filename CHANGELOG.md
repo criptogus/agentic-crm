@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Keep a previously stored opportunity amount when an update omits `amount_minor`. Sending `amount_minor` (including 0) still replaces it.
+- Add record-only `record_historical` and revision-checked `reconcile_historical`,
+  with unique source references, current-scope replay guards, preserved evidence
+  history, privacy erasure and no dispatch token or send authority.
+- Distinguish omitted/explicit-zero amounts in command identity and imports; reject
+  null, duplicate and noncanonical financial fields.
 - Enforce CRP-17 and CRP-7 in the action lifecycle: an `unknown` outcome now
   blocks planning or dispatching a replacement to the same recipient and
   channel (equivalent body, or the same linked commitment) with

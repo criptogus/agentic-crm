@@ -63,6 +63,8 @@ type Command struct {
 	QuoteDecision     *QuoteApprovalInput     `json:"quote_decision,omitempty"`
 	QuoteUpdate       *QuoteUpdateInput       `json:"quote_update,omitempty"`
 	Snapshot          *SnapshotInput          `json:"snapshot,omitempty"`
+	HistoricalOutcome *HistoricalOutcomeInput `json:"historical_outcome,omitempty"`
+	Historical        *HistoricalActionInput  `json:"historical,omitempty"`
 }
 
 type CommandResult struct {
@@ -119,58 +121,61 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		in.Capture != nil, in.Touches != nil, in.Spend != nil, in.Segment != nil, in.Journey != nil, in.Enroll != nil, in.Advance != nil,
 		in.Quote != nil, in.QuoteDecision != nil, in.QuoteUpdate != nil, in.Snapshot != nil, in.Merge != nil,
 		in.Triage != nil, in.TriageResolve != nil, in.TriageAssign != nil,
+		in.Historical != nil, in.HistoricalOutcome != nil,
 	} {
 		if present {
 			count++
 		}
 	}
 	valid := map[string]bool{
-		"save_entity":               in.Entity != nil,
-		"save_opportunity":          in.Opportunity != nil,
-		"save_task":                 in.Task != nil,
-		"reserve_reasoning":         in.Reserve != nil,
-		"save_insight":              in.Insight != nil,
-		"monitor":                   in.Monitor != nil,
-		"ack_signal":                in.Ack != nil,
-		"record_source":             in.Source != nil,
-		"save_commitments":          in.Commitments != nil,
-		"resolve_commitment":        in.Resolve != nil,
-		"plan_action":               in.Action != nil,
-		"claim_action":              in.Claim != nil,
-		"activate_action":           in.Activate != nil,
-		"retry_action":              in.Retry != nil,
-		"cancel_action":             in.Cancel != nil,
-		"grant_approval":            in.Grant != nil,
-		"begin_dispatch":            in.Dispatch != nil,
-		"record_outcome":            in.Outcome != nil,
-		"record_backup_upload":      in.Upload != nil,
-		"record_optout":             in.OptOut != nil,
-		"takeover":                  in.Takeover != nil,
-		"record_response":           in.Response != nil,
-		"create_experiment":         in.Experiment != nil,
-		"assign_variant":            in.Assign != nil,
-		"decide_experiment":         in.Decide != nil,
-		"save_review":               in.Review != nil,
-		"record_nps":                in.NPS != nil,
-		"capture_lead":              in.Capture != nil,
-		"record_touches":            in.Touches != nil,
-		"record_spend":              in.Spend != nil,
-		"record_economics":          in.Economics != nil,
-		"record_economics_evidence": in.EconomicsEvidence != nil,
-		"record_commercial_event":   in.CommercialEvent != nil,
-		"record_observation":        in.Observation != nil,
-		"save_segment":              in.Segment != nil,
-		"save_journey":              in.Journey != nil,
-		"enroll_journey":            in.Enroll != nil,
-		"advance_journey":           in.Advance != nil,
-		"save_quote":                in.Quote != nil,
-		"decide_quote":              in.QuoteDecision != nil,
-		"update_quote":              in.QuoteUpdate != nil,
-		"snapshot_forecast":         in.Snapshot != nil,
-		"merge_entities":            in.Merge != nil,
-		"add_triage":                in.Triage != nil,
-		"resolve_triage":            in.TriageResolve != nil,
-		"assign_triage":             in.TriageAssign != nil,
+		"save_entity":                 in.Entity != nil,
+		"save_opportunity":            in.Opportunity != nil,
+		"save_task":                   in.Task != nil,
+		"reserve_reasoning":           in.Reserve != nil,
+		"save_insight":                in.Insight != nil,
+		"monitor":                     in.Monitor != nil,
+		"ack_signal":                  in.Ack != nil,
+		"record_source":               in.Source != nil,
+		"save_commitments":            in.Commitments != nil,
+		"resolve_commitment":          in.Resolve != nil,
+		"plan_action":                 in.Action != nil,
+		"claim_action":                in.Claim != nil,
+		"activate_action":             in.Activate != nil,
+		"retry_action":                in.Retry != nil,
+		"cancel_action":               in.Cancel != nil,
+		"grant_approval":              in.Grant != nil,
+		"begin_dispatch":              in.Dispatch != nil,
+		"record_outcome":              in.Outcome != nil,
+		"record_backup_upload":        in.Upload != nil,
+		"record_optout":               in.OptOut != nil,
+		"takeover":                    in.Takeover != nil,
+		"record_response":             in.Response != nil,
+		"create_experiment":           in.Experiment != nil,
+		"assign_variant":              in.Assign != nil,
+		"decide_experiment":           in.Decide != nil,
+		"save_review":                 in.Review != nil,
+		"record_nps":                  in.NPS != nil,
+		"capture_lead":                in.Capture != nil,
+		"record_touches":              in.Touches != nil,
+		"record_spend":                in.Spend != nil,
+		"record_economics":            in.Economics != nil,
+		"record_economics_evidence":   in.EconomicsEvidence != nil,
+		"record_commercial_event":     in.CommercialEvent != nil,
+		"record_observation":          in.Observation != nil,
+		"save_segment":                in.Segment != nil,
+		"save_journey":                in.Journey != nil,
+		"enroll_journey":              in.Enroll != nil,
+		"advance_journey":             in.Advance != nil,
+		"save_quote":                  in.Quote != nil,
+		"decide_quote":                in.QuoteDecision != nil,
+		"update_quote":                in.QuoteUpdate != nil,
+		"snapshot_forecast":           in.Snapshot != nil,
+		"merge_entities":              in.Merge != nil,
+		"add_triage":                  in.Triage != nil,
+		"resolve_triage":              in.TriageResolve != nil,
+		"assign_triage":               in.TriageAssign != nil,
+		"record_historical_action":    in.Historical != nil,
+		"reconcile_historical_action": in.HistoricalOutcome != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
@@ -243,7 +248,7 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	// after a handoff. Keep this check inside the same write transaction.
 	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil ||
 		in.Capture != nil || in.Touches != nil || in.Enroll != nil || in.Advance != nil ||
-		in.Quote != nil || in.QuoteDecision != nil || in.QuoteUpdate != nil {
+		in.Quote != nil || in.QuoteDecision != nil || in.QuoteUpdate != nil || in.Historical != nil || in.HistoricalOutcome != nil {
 		if e = checkCommandVisibility(tx, in, access); e != nil {
 			return result, e
 		}
@@ -354,6 +359,13 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		}
 		if e = c.checkProducts(checked.Products); e != nil {
 			return result, e
+		}
+		// An omitted amount_minor must not blank a previously stored amount.
+		// Explicit 0 (amount_minor present) still clears it. Line items keep control.
+		if checked.ID != "" && checked.amountDecoded && !checked.amountPresent && checked.Amount == 0 && len(checked.LineItems) == 0 {
+			if prev, err := dealFrom(tx, checked.ID); err == nil {
+				checked.Amount = prev.Amount
+			}
 		}
 		var out Deal
 		out, e = saveDeal(tx, checked)
@@ -535,6 +547,14 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_outcome":
 		var out Action
 		out, e = recordOutcome(tx, c, *in.Outcome, time.Now().UTC())
+		value, id = out, out.ID
+	case "record_historical_action":
+		var out Action
+		out, e = recordHistoricalAction(tx, actor, *in.Historical, time.Now().UTC())
+		value, id = out, out.ID
+	case "reconcile_historical_action":
+		var out Action
+		out, e = reconcileHistoricalAction(tx, *in.HistoricalOutcome, time.Now().UTC())
 		value, id = out, out.ID
 	case "save_task":
 		var out Task
