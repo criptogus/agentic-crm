@@ -155,7 +155,8 @@ def check_cycle(cycle):
     if outcome == "unknown":
         blocked = cycle.get("blocked_next_step") or {}
         add("CRP-17", blocked.get("replacement_dispatch") == "refused"
-            and blocked.get("reconciliation_required") is True,
+            and isinstance(blocked.get("reconciliation_required"), str)
+            and bool(blocked["reconciliation_required"].strip()),
             "unknown refuses replacement dispatch until reconciliation is recorded")
     if outcome == "delivered" and commitment.get("status") == "kept":
         add("CRP-18-kept", bool(commitment.get("status_reason")),

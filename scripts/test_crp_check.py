@@ -121,8 +121,8 @@ for value in ([], None, "bad", 1):
     expect("malformed cycle fails", value, "shape")
     expect("malformed nested record fails", mutated(DELIVERED,
         lambda c: c.update(approval=value)), "shape")
-expect("non-boolean reconciliation flag fails", mutated(UNKNOWN,
-    lambda c: c["blocked_next_step"].update(reconciliation_required="false")), "CRP-17")
+expect("empty reconciliation instructions fail", mutated(UNKNOWN,
+    lambda c: c["blocked_next_step"].update(reconciliation_required="   ")), "CRP-17")
 expect("missing identities fail", mutated(DELIVERED,
     lambda c: (c["source"].pop("id"), c["commitment"].pop("source_id"))), "refs")
 
