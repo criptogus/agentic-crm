@@ -28,6 +28,8 @@ Standard library only; reads files, executes nothing from them.
 """
 import hashlib
 import json
+import math
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -42,11 +44,11 @@ def canonical_hash(payload):
 def parse_time(value):
     if not isinstance(value, str):
         return None
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value):
+        return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(
-            timezone.utc
-        )
-    except ValueError:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except (ValueError, OverflowError):
         return None
 
 
@@ -57,6 +59,22 @@ def check_cycle(cycle):
     def add(rule, ok, detail):
         results.append((rule, bool(ok), detail))
 
+    if not isinstance(cycle, dict):
+        return [("shape", False, "cycle must be an object")]
+    objects = ("source", "commitment", "action", "approval", "dispatch", "receipt")
+    if any(not isinstance(cycle.get(k), dict) for k in objects):
+        return [("shape", False, "cycle requires object records")]
+    for key in ("blocked_next_step", "periodic_output"):
+        if key in cycle and not isinstance(cycle[key], dict):
+            return [("shape", False, "optional record must be an object")]
+    metrics = cycle.get("metrics", [])
+    if not isinstance(metrics, list) or any(not isinstance(m, dict) for m in metrics):
+        return [("shape", False, "metrics must be a list of objects")]
+    replay = cycle["dispatch"].get("replay_example", {})
+    if not isinstance(replay, dict) or not isinstance(replay.get("same_idempotency_key_returns", {}), dict):
+        return [("shape", False, "replay records must be objects")]
+    if not isinstance(cycle["action"].get("commitment_ids"), list):
+        return [("shape", False, "commitment_ids must be an array")]
     source = cycle.get("source") or {}
     commitment = cycle.get("commitment") or {}
     action = cycle.get("action") or {}
@@ -65,7 +83,8 @@ def check_cycle(cycle):
     receipt = cycle.get("receipt") or {}
 
     # Reference integrity: the chain must point at itself.
-    add("refs", commitment.get("source_id") == source.get("id")
+    add("refs", all(isinstance(cycle[k].get("id"), str) and cycle[k]["id"].strip() for k in objects)
+        and commitment.get("source_id") == source.get("id")
         and action.get("id") is not None
         and approval.get("action_id") == action.get("id")
         and dispatch.get("action_id") == action.get("id")
@@ -76,7 +95,7 @@ def check_cycle(cycle):
     # CRP-2: exact quote.
     quote = commitment.get("quote")
     body = source.get("body")
-    add("CRP-2", isinstance(quote, str) and quote != ""
+    add("CRP-2", isinstance(quote, str) and bool(quote.strip())
         and isinstance(body, str) and quote in body,
         "quote is an exact non-empty substring of the source body")
 
@@ -90,10 +109,8 @@ def check_cycle(cycle):
         "approval names the exact current payload_hash and approves it")
     expires = parse_time(approval.get("expires_at"))
     opened = parse_time(dispatch.get("opened_at"))
-    if expires is not None or opened is not None:
-        add("CRP-5-expiry", expires is not None and opened is not None
-            and opened <= expires,
-            "approval had not expired when the dispatch opened")
+    add("CRP-5-expiry", expires is not None and opened is not None and opened < expires,
+        "timezone-aware approval expiry is strictly after dispatch")
 
     # CRP-7/10: basis labelling.
     basis = approval.get("basis")
@@ -109,7 +126,9 @@ def check_cycle(cycle):
 
     # CRP-14: separation of duties.
     actor = approval.get("actor") or ""
-    add("CRP-14", actor != "" and actor != action.get("planned_by")
+    add("CRP-14", isinstance(actor, str) and bool(actor.strip())
+        and isinstance(action.get("planned_by"), str) and bool(action["planned_by"].strip())
+        and actor != action.get("planned_by")
         and not (basis == "owner" and actor.startswith("agent:")),
         "planner does not approve its own action; owner approval is not an agent")
 
@@ -136,7 +155,7 @@ def check_cycle(cycle):
     if outcome == "unknown":
         blocked = cycle.get("blocked_next_step") or {}
         add("CRP-17", blocked.get("replacement_dispatch") == "refused"
-            and bool(blocked.get("reconciliation_required")),
+            and blocked.get("reconciliation_required") is True,
             "unknown refuses replacement dispatch until reconciliation is recorded")
     if outcome == "delivered" and commitment.get("status") == "kept":
         add("CRP-18-kept", bool(commitment.get("status_reason")),
@@ -149,10 +168,11 @@ def check_cycle(cycle):
             add("CRP-21", metric.get("value") is None and bool(metric.get("reason")),
                 f"metric {metric.get('name')!r} unknown/unavailable has null value, not zero")
         elif status == "verified_empty":
-            add("CRP-21", metric.get("value") == 0,
+            add("CRP-21", type(metric.get("value")) in (int, float) and metric.get("value") == 0,
                 f"metric {metric.get('name')!r} verified empty may report zero")
         else:
-            add("CRP-21", isinstance(metric.get("value"), (int, float)),
+            add("CRP-21", status in ("measured", "verified") and type(metric.get("value")) in (int, float)
+                and math.isfinite(metric["value"]),
                 f"metric {metric.get('name')!r} measured value is numeric")
 
     # CRP-22: failure is never hidden (checked when a periodic output is present).

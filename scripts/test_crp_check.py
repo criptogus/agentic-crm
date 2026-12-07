@@ -107,5 +107,24 @@ expect("hash is stable under key order", mutated(
         list(c["action"]["payload"].items()))))))
 assert canonical_hash({"b": 1, "a": 2}) == canonical_hash({"a": 2, "b": 1})
 
+for value in (None, "bad", "2026-01-08T10:00:00"):
+    expect("invalid/missing/naive timestamps fail", mutated(DELIVERED,
+        lambda c: (c["approval"].update(expires_at=value), c["dispatch"].update(opened_at=value))), "CRP-5-expiry")
+expect("expiry boundary fails", mutated(DELIVERED,
+    lambda c: c["dispatch"].update(opened_at=c["approval"]["expires_at"])), "CRP-5-expiry")
+for value in (False, float("nan"), float("inf")):
+    expect("non-finite or boolean metric fails", mutated(DELIVERED,
+        lambda c: c.update(metrics=[{"name":"test", "status":"measured", "value":value}])), "CRP-21")
+expect("unknown metric status fails", mutated(DELIVERED,
+    lambda c: c.update(metrics=[{"name":"test", "status":"invented", "value":1}])), "CRP-21")
+for value in ([], None, "bad", 1):
+    expect("malformed cycle fails", value, "shape")
+    expect("malformed nested record fails", mutated(DELIVERED,
+        lambda c: c.update(approval=value)), "shape")
+expect("non-boolean reconciliation flag fails", mutated(UNKNOWN,
+    lambda c: c["blocked_next_step"].update(reconciliation_required="false")), "CRP-17")
+expect("missing identities fail", mutated(DELIVERED,
+    lambda c: (c["source"].pop("id"), c["commitment"].pop("source_id"))), "refs")
+
 print(f"test_crp_check: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

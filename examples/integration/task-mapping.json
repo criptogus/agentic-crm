@@ -1,0 +1,19 @@
+{
+  "table": "work_items",
+  "columns": {
+    "id": "task_id",
+    "title": "summary",
+    "owner": "assignee",
+    "state": "status",
+    "revision": "updated_at",
+    "completion_evidence": "completion_ref"
+  },
+  "states": {
+    "open": "open",
+    "in_progress": "open",
+    "completed": "done",
+    "cancelled": "canceled",
+    "blocked": "withhold",
+    "needs_review": "withhold"
+  }
+}
