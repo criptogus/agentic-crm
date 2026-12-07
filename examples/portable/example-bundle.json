@@ -1,0 +1,404 @@
+{
+  "format": "agentic-crm-portable",
+  "format_version": "1.0",
+  "manifest": {
+    "format": "agentic-crm-portable",
+    "format_version": "1.0",
+    "created_at": "2026-01-04T00:00:00Z",
+    "producer": {
+      "name": "examples/portable (fictional)",
+      "version": "1.0.0"
+    },
+    "source": {
+      "format": "agentic-crm/v2 plus sections the product does not emit yet; see docs/PORTABLE-CONTRACT.md"
+    },
+    "completeness": "complete",
+    "missing_sections": [],
+    "sections": {
+      "opportunities": {
+        "status": "present",
+        "count": 1,
+        "sha256": "e502ec2cb1af82ca4f6a1cc7b4b9122507be10f2aa8a11497160c0c893d3757e"
+      },
+      "commitments": {
+        "status": "present",
+        "count": 1,
+        "sha256": "45a2eac465efde96dad209dcc2a5deef2a09b6c40684337d6e767e58520b0cf4"
+      },
+      "actions": {
+        "status": "present",
+        "count": 1,
+        "sha256": "25406061a36128c7fb64f69586ed7ca6e44f9d2227b5fc164e82f0893148b147"
+      },
+      "approvals": {
+        "status": "present",
+        "count": 1,
+        "sha256": "9336183d01382703584e1b8989bebf5da2048eb60193249f5f0028427707afb8"
+      },
+      "receipts": {
+        "status": "present",
+        "count": 1,
+        "sha256": "ef527f7c9ad6cf30069c63aac9e9def4235d8942382197da57b2261a2f2e0106"
+      },
+      "sources": {
+        "status": "present",
+        "count": 1,
+        "sha256": "8d866ec082b2fc29be2c8a19dc97e682493b62f7b731d93185309e68dd61fbdc"
+      },
+      "insights": {
+        "status": "present",
+        "count": 1,
+        "sha256": "31d3cd770c762fa6f1bb19260eefc8b731d6ec222d83d61dcf729ef153e3e3f8"
+      },
+      "signals": {
+        "status": "present",
+        "count": 1,
+        "sha256": "b35a34c28a1dee77367919f08c06e79b07a4a91ca8943cd4c42c92183d6b41f1"
+      },
+      "tasks": {
+        "status": "present",
+        "count": 1,
+        "sha256": "807d9b311a95f513c52a17b9ce56b6c224fffe7d6deecdabec305fe821807d48"
+      },
+      "triage": {
+        "status": "present",
+        "count": 1,
+        "sha256": "98391121fc2f9bb4187eb0b5b4c0e9d720f5bbb17113adb3c4197b8145f1d812"
+      },
+      "memory_notes": {
+        "status": "present",
+        "count": 2,
+        "sha256": "d0026d4bbc2fbde79c6ef68ee8933444e6b7be4f92888f6a995a7316c6dfe59f"
+      },
+      "events": {
+        "status": "present",
+        "count": 2,
+        "sha256": "0b8e68797eb3668f11cd05a67c17c308d3a2fc8bf0d7f557b43c6900bd9ef2a2"
+      },
+      "read_audit": {
+        "status": "present",
+        "count": 1,
+        "sha256": "e00a0b6eab76e659665a81b59c2a59b3ce73c0f817d06e7e644611988450a338"
+      },
+      "command_ledger": {
+        "status": "present",
+        "count": 1,
+        "sha256": "3324a0080077659e025c9ca8726224978aeb872bb0a7e2c3acc2181b7fa41f03"
+      }
+    },
+    "redactions": []
+  },
+  "sections": {
+    "opportunities": {
+      "status": "present",
+      "records": [
+        {
+          "amount_minor": 1200000,
+          "category": "open",
+          "contact_ids": [
+            "native:example-contact"
+          ],
+          "currency": "USD",
+          "due": "2026-01-15",
+          "entity_id": "native:example-company",
+          "external_ref": "example-crm:deal-1",
+          "id": "deal-example-1",
+          "next_action": "Send the proposal summary",
+          "owner": "owner",
+          "pipeline": "default",
+          "stage": "proposal",
+          "title": "Example onboarding project",
+          "updated_at": "2026-01-02T10:00:00Z",
+          "version": 3
+        }
+      ]
+    },
+    "commitments": {
+      "status": "present",
+      "records": [
+        {
+          "actor": "agent-example",
+          "confidence": 0.9,
+          "created_at": "2026-01-02T10:05:00Z",
+          "description": "Send the proposal summary by Friday",
+          "due": "2026-01-09",
+          "epistemic_status": "confirmed",
+          "evidence": [
+            {
+              "id": "source-example-1",
+              "kind": "source",
+              "quote": "Please send the proposal summary by Friday.",
+              "revision": "rev-1"
+            }
+          ],
+          "id": "commitment-example-1",
+          "opportunity_id": "deal-example-1",
+          "owner": "owner",
+          "source_id": "source-example-1",
+          "state": "open",
+          "updated_at": "2026-01-02T10:05:00Z",
+          "version": 1
+        }
+      ]
+    },
+    "actions": {
+      "status": "present",
+      "records": [
+        {
+          "actor": "agent-example",
+          "approval": {
+            "actor": "owner",
+            "at": "2026-01-03T09:00:00Z",
+            "authority": "owner",
+            "decision": "approved",
+            "note": "Approved as written"
+          },
+          "attempts": [
+            {
+              "actor": "agent-example",
+              "outcome": "sent",
+              "receipt_ref": "example-provider:message-1",
+              "recorded_at": "2026-01-03T09:05:30Z",
+              "started_at": "2026-01-03T09:05:00Z"
+            }
+          ],
+          "created_at": "2026-01-02T11:00:00Z",
+          "id": "action-example-1",
+          "needs_approval": true,
+          "payload": {
+            "body": "Hello, here is the proposal summary we discussed.",
+            "channel": "email",
+            "commitment_id": "commitment-example-1",
+            "opportunity_id": "deal-example-1",
+            "rationale": "Fulfills commitment-example-1",
+            "recipient": "contact@example.test",
+            "subject": "Proposal summary"
+          },
+          "payload_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "sent",
+          "updated_at": "2026-01-03T09:05:30Z"
+        }
+      ]
+    },
+    "approvals": {
+      "status": "present",
+      "records": [
+        {
+          "id": "action-example-1:approval",
+          "action_id": "action-example-1",
+          "actor": "owner",
+          "at": "2026-01-03T09:00:00Z",
+          "authority": "owner",
+          "decision": "approved",
+          "note": "Approved as written"
+        }
+      ]
+    },
+    "receipts": {
+      "status": "present",
+      "records": [
+        {
+          "id": "action-example-1:receipt:0",
+          "action_id": "action-example-1",
+          "attempt_index": 0,
+          "receipt_ref": "example-provider:message-1",
+          "outcome": "sent",
+          "recorded_at": "2026-01-03T09:05:30Z",
+          "started_at": "2026-01-03T09:05:00Z",
+          "actor": "agent-example"
+        }
+      ]
+    },
+    "sources": {
+      "status": "present",
+      "records": [
+        {
+          "actor": "agent-example",
+          "bytes": 96,
+          "created_at": "2026-01-02T10:00:00Z",
+          "entity_ids": [
+            "native:example-contact"
+          ],
+          "external_ref": "example-meetings:2026-01-02",
+          "id": "source-example-1",
+          "kind": "meeting",
+          "language": "en",
+          "occurred_at": "2026-01-02T09:00:00Z",
+          "opportunity_id": "deal-example-1",
+          "revision": "rev-1",
+          "text": "The contact said: Please send the proposal summary by Friday.",
+          "title": "Kickoff call notes",
+          "visibility": "internal"
+        }
+      ]
+    },
+    "insights": {
+      "status": "present",
+      "records": [
+        {
+          "actor": "agent-example",
+          "assessment": {
+            "risks": [],
+            "summary": "Proposal stage with a confirmed next step."
+          },
+          "created_at": "2026-01-02T12:00:00Z",
+          "epistemic_status": "inferred",
+          "id": "insight-example-1",
+          "model": "example-model",
+          "opportunity_id": "deal-example-1",
+          "opportunity_version": 3
+        }
+      ]
+    },
+    "signals": {
+      "status": "present",
+      "records": [
+        {
+          "created_at": "2026-01-02T12:05:00Z",
+          "id": "signal-example-1",
+          "opportunity_id": "deal-example-1",
+          "opportunity_version": 3,
+          "rule": "due-soon",
+          "rule_version": "1",
+          "score": 80,
+          "state": "open",
+          "updated_at": "2026-01-02T12:05:00Z"
+        }
+      ]
+    },
+    "tasks": {
+      "status": "present",
+      "records": [
+        {
+          "due": "2026-01-08",
+          "entity_id": "native:example-contact",
+          "id": "task-example-1",
+          "kind": "follow_up",
+          "opportunity_id": "deal-example-1",
+          "owner": "owner",
+          "revision": "rev-1",
+          "state": "open",
+          "title": "Prepare the proposal summary"
+        }
+      ]
+    },
+    "triage": {
+      "status": "present",
+      "records": [
+        {
+          "id": "triage-example-1",
+          "ref": "example-import:row-7",
+          "name": "Example Contact",
+          "hint": "Seen in an imported list",
+          "candidate_entity_ids": [
+            "native:example-contact"
+          ],
+          "question": "Is this the same person as native:example-contact?",
+          "owner": "owner",
+          "state": "resolved",
+          "outcome": "same_person",
+          "resolved_entity_id": "native:example-contact",
+          "resolution": "Matching work email on the source record",
+          "created_at": "2026-01-02T08:00:00Z",
+          "due_at": "2026-01-09T08:00:00Z",
+          "resolved_at": "2026-01-02T09:30:00Z",
+          "actor": "agent-example",
+          "version": 2,
+          "sla_breached": false
+        }
+      ]
+    },
+    "memory_notes": {
+      "status": "present",
+      "records": [
+        {
+          "id": "native:example-contact",
+          "kind": "person",
+          "title": "Example Contact",
+          "revision": "rev-3",
+          "confidentiality": "internal",
+          "status": "active",
+          "frontmatter": {
+            "email": "contact@example.test",
+            "company": "Example Company"
+          },
+          "body": "Prefers a short written summary before calls.",
+          "updated_at": "2026-01-02T09:00:00Z"
+        },
+        {
+          "id": "native:example-company",
+          "kind": "company",
+          "title": "Example Company",
+          "revision": "rev-1",
+          "confidentiality": "internal",
+          "status": "active",
+          "frontmatter": {
+            "domain": "example.test"
+          },
+          "body": "Fictional company used in portable-contract examples.",
+          "updated_at": "2026-01-02T09:00:00Z"
+        }
+      ]
+    },
+    "events": {
+      "status": "present",
+      "records": [
+        {
+          "id": 1,
+          "actor": "agent-example",
+          "operation": "commitment.created",
+          "command_key": "example-key-1",
+          "request_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "record_id": "commitment-example-1",
+          "at": "2026-01-02T10:05:00Z"
+        },
+        {
+          "id": 2,
+          "actor": "agent-example",
+          "operation": "action.sent",
+          "command_key": "example-key-2",
+          "request_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "record_id": "action-example-1",
+          "at": "2026-01-03T09:05:30Z"
+        }
+      ]
+    },
+    "read_audit": {
+      "status": "present",
+      "records": [
+        {
+          "id": 1,
+          "actor": "agent-example",
+          "tool": "crm_get_context",
+          "record_id": "deal-example-1",
+          "decision": "allow",
+          "at": "2026-01-02T11:00:00Z"
+        }
+      ]
+    },
+    "command_ledger": {
+      "status": "present",
+      "records": [
+        {
+          "id": "agent-example:example-key-1",
+          "actor": "agent-example",
+          "key": "example-key-1",
+          "request_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "result": {
+            "commitment_id": "commitment-example-1",
+            "state": "open"
+          },
+          "at": "2026-01-02T10:05:00Z"
+        }
+      ]
+    }
+  },
+  "extensions": {
+    "source_export": {
+      "schema": "agentic-crm/v2",
+      "exported_at": "2026-01-04T00:00:00Z",
+      "note": "Record export only: excludes command ledger, audit, reasoning reservations, budgets, lease tokens, external tasks and brain files. Use `crm backup` for encrypted full-workspace snapshots.",
+      "extra": {}
+    }
+  }
+}

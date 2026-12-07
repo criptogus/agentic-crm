@@ -1,0 +1,319 @@
+{
+  "$defs": {
+    "manifest": {
+      "additionalProperties": true,
+      "properties": {
+        "completeness": {
+          "description": "partial iff missing_sections is non-empty. A partial bundle must never be described as a complete export.",
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "format": {
+          "const": "agentic-crm-portable"
+        },
+        "format_version": {
+          "pattern": "^1\\.[0-9]+$",
+          "type": "string"
+        },
+        "missing_sections": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "producer": {
+          "additionalProperties": true,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "redactions": {
+          "description": "Credential fields removed before export, declared without their values.",
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "record_id": {
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ]
+              },
+              "section": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "field",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "sections": {
+          "additionalProperties": {
+            "$ref": "#/$defs/manifestSection"
+          },
+          "type": "object"
+        },
+        "source": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "format",
+        "format_version",
+        "created_at",
+        "completeness",
+        "missing_sections",
+        "sections"
+      ],
+      "type": "object"
+    },
+    "manifestSection": {
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "count": {
+                "type": "null"
+              },
+              "sha256": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "status": {
+                "const": "present"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "sha256": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "count": {
+          "description": "Record count when present (0 only for a verified empty section); null when missing/not_applicable, never an invented zero.",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sha256": {
+          "description": "SHA-256 of the canonical JSON encoding of the records array (sorted keys, no insignificant whitespace, UTF-8). Null when missing/not_applicable.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "present",
+            "missing",
+            "not_applicable"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "count",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "record": {
+      "additionalProperties": true,
+      "description": "A record keeps every field of its source representation, including fields this version of the contract does not know. The id is stable across exports of the same workspace and unique within its section.",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "type": [
+            "string",
+            "integer"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "section": {
+      "oneOf": [
+        {
+          "additionalProperties": true,
+          "properties": {
+            "records": {
+              "items": {
+                "$ref": "#/$defs/record"
+              },
+              "type": "array"
+            },
+            "status": {
+              "const": "present"
+            }
+          },
+          "required": [
+            "status",
+            "records"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "reason": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "records": false,
+            "status": {
+              "enum": [
+                "missing",
+                "not_applicable"
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "reason"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$id": "https://example.test/schemas/agentic-crm-portable-bundle-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Open, versioned export/import contract. See docs/PORTABLE-CONTRACT.md. Unknown fields are allowed everywhere and must be preserved by converters; credential fields are forbidden by the contract validator (scripts/portable_contract.py), which also checks manifest hashes, counts and cross-references that JSON Schema cannot express.",
+  "properties": {
+    "extensions": {
+      "additionalProperties": true,
+      "description": "Producer-specific or source-format data that must survive a round-trip, e.g. extensions.source_export for the agentic-crm/v2 origin.",
+      "type": "object"
+    },
+    "format": {
+      "const": "agentic-crm-portable"
+    },
+    "format_version": {
+      "description": "Major.minor. Readers accept any 1.x, preserve unknown fields, and reject other majors.",
+      "pattern": "^1\\.[0-9]+$",
+      "type": "string"
+    },
+    "manifest": {
+      "$ref": "#/$defs/manifest"
+    },
+    "sections": {
+      "additionalProperties": {
+        "$ref": "#/$defs/section"
+      },
+      "description": "Every canonical section must be present with an explicit status. Extension sections use the x- prefix.",
+      "properties": {
+        "actions": {
+          "$ref": "#/$defs/section"
+        },
+        "approvals": {
+          "$ref": "#/$defs/section"
+        },
+        "command_ledger": {
+          "$ref": "#/$defs/section"
+        },
+        "commitments": {
+          "$ref": "#/$defs/section"
+        },
+        "events": {
+          "$ref": "#/$defs/section"
+        },
+        "insights": {
+          "$ref": "#/$defs/section"
+        },
+        "memory_notes": {
+          "$ref": "#/$defs/section"
+        },
+        "opportunities": {
+          "$ref": "#/$defs/section"
+        },
+        "read_audit": {
+          "$ref": "#/$defs/section"
+        },
+        "receipts": {
+          "$ref": "#/$defs/section"
+        },
+        "signals": {
+          "$ref": "#/$defs/section"
+        },
+        "sources": {
+          "$ref": "#/$defs/section"
+        },
+        "tasks": {
+          "$ref": "#/$defs/section"
+        },
+        "triage": {
+          "$ref": "#/$defs/section"
+        }
+      },
+      "required": [
+        "opportunities",
+        "commitments",
+        "actions",
+        "approvals",
+        "receipts",
+        "sources",
+        "insights",
+        "signals",
+        "tasks",
+        "triage",
+        "memory_notes",
+        "events",
+        "read_audit",
+        "command_ledger"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "format",
+    "format_version",
+    "manifest",
+    "sections"
+  ],
+  "title": "Agentic CRM portable bundle v1",
+  "type": "object"
+}

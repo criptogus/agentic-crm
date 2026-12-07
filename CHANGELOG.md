@@ -41,6 +41,18 @@
 - Add real-binary pilot reporting E2E, strict artifact/time validation and reusable
   verification guidance; no claims of elapsed live pilot or provider confirmation.
 
+- Add the portable contract v1 (docs/PORTABLE-CONTRACT.md, roadmap R6): an
+  open, versioned export/import bundle with a manifest (per-section counts
+  and SHA-256, explicit missing sections with null counts, declared
+  credential redactions), a JSON Schema, fictional examples, and a
+  standalone standard-library tool (`scripts/portable_contract.py`) that
+  validates bundles and converts between today's `agentic-crm/v2` record
+  export and the bundle, with round-trip tests
+  (`scripts/test_portable_contract.py`). Conversion from the current export
+  is partial by construction — triage, memory notes, events, read audit and
+  the command ledger are declared missing until the product emits them
+  natively; no Go behavior changes in this increment.
+
 ## v0.21.1 — runtime version and evaluation records
 
 - Fix local and remote MCP server version reporting; release builds inject the exact tag and packaged/public-install E2E enforce it. Development builds report their build provenance.
