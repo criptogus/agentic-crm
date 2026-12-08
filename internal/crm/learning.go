@@ -754,6 +754,8 @@ type ReviewInput struct {
 	OpportunityID string           `json:"opportunity_id,omitempty" jsonschema:"Defaults to the source's opportunity"`
 	Scores        []CriterionScore `json:"scores"`
 	Summary       string           `json:"summary,omitempty"`
+	Followed      string           `json:"followed,omitempty" jsonschema:"applied, partial, not_applied or unknown: whether the rep applied this review's coaching on the next contact; re-save the review to update"`
+	FollowedNote  string           `json:"followed_note,omitempty" jsonschema:"What happened when the suggestion was (not) applied; max 500 characters"`
 }
 type Review struct {
 	ID            string              `json:"id"`
@@ -762,6 +764,8 @@ type Review struct {
 	Scores        []CriterionScore    `json:"scores"`
 	Metrics       ConversationMetrics `json:"metrics"`
 	Summary       string              `json:"summary,omitempty"`
+	Followed      string              `json:"followed,omitempty" jsonschema:"applied, partial, not_applied or unknown"`
+	FollowedNote  string              `json:"followed_note,omitempty"`
 	Actor         string              `json:"actor"`
 	At            string              `json:"at"`
 	Status        string              `json:"epistemic_status"`
@@ -787,6 +791,14 @@ func saveReview(tx *sql.Tx, c Config, actor string, in ReviewInput, now time.Tim
 	if len(in.Summary) > 2000 || len(in.Scores) == 0 {
 		return r, errors.New("scores required; summary max 2000")
 	}
+	switch in.Followed {
+	case "", "applied", "partial", "not_applied", "unknown":
+	default:
+		return r, errors.New("followed must be applied, partial, not_applied or unknown")
+	}
+	if len(in.FollowedNote) > 500 {
+		return r, errors.New("followed_note max 500 characters")
+	}
 	allowed := map[string]bool{}
 	for _, k := range c.Learning.rubric() {
 		allowed[k] = true
@@ -811,7 +823,7 @@ func saveReview(tx *sql.Tx, c Config, actor string, in ReviewInput, now time.Tim
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return r, err
 	}
-	r = Review{ID: id, SourceID: src.ID, OpportunityID: opp, Scores: in.Scores, Metrics: conversationMetrics(c, body), Summary: in.Summary, Actor: actor, At: now.Format(time.RFC3339Nano), Status: "agent_assessment; quotes_checked; about the conversation, not the person"}
+	r = Review{ID: id, SourceID: src.ID, OpportunityID: opp, Scores: in.Scores, Metrics: conversationMetrics(c, body), Summary: in.Summary, Followed: in.Followed, FollowedNote: in.FollowedNote, Actor: actor, At: now.Format(time.RFC3339Nano), Status: "agent_assessment; quotes_checked; about the conversation, not the person"}
 	raw, _ := json.Marshal(r)
 	_, e = tx.Exec("INSERT INTO conversation_reviews(id,source_id,opportunity_id,payload) VALUES(?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET opportunity_id=excluded.opportunity_id,payload=excluded.payload", r.ID, r.SourceID, r.OpportunityID, raw)
 	return r, e
@@ -1037,6 +1049,33 @@ func (s *Store) WeeklyLearning(c Config, allow func(string) bool, now time.Time,
 			separating = append(separating, cb)
 		}
 	}
+	followThrough := map[string]int{"applied": 0, "partial": 0, "not_applied": 0, "unknown": 0}
+	rs, e := s.reviews(allow, sourceVisible...)
+	if e != nil {
+		return nil, e
+	}
+	cats := map[string]string{}
+	if deals, derr := s.Deals(); derr == nil {
+		for _, d := range deals {
+			cats[d.ID] = categoryOf(d)
+		}
+	}
+	followedWon, followedLost := 0, 0
+	for _, r := range rs {
+		if r.Followed == "" {
+			followThrough["unknown"]++
+			continue
+		}
+		followThrough[r.Followed]++
+		if r.Followed == "applied" || r.Followed == "partial" {
+			switch cats[r.OpportunityID] {
+			case "won":
+				followedWon++
+			case "lost":
+				followedLost++
+			}
+		}
+	}
 	return map[string]any{
 		"week":                 map[string]any{"reply_rate": thisR, "meeting_rate": thisM},
 		"previous_week":        map[string]any{"reply_rate": prevR, "meeting_rate": prevM},
@@ -1046,6 +1085,12 @@ func (s *Store) WeeklyLearning(c Config, allow func(string) bool, now time.Time,
 		"icp":                  icp.ICP,
 		"anti_icp":             icp.AntiICP,
 		"conversation_drivers": separating,
+		"coaching_follow_through": map[string]any{
+			"reviews_by_followed": followThrough,
+			"applied_or_partial_on_won": followedWon,
+			"applied_or_partial_on_lost": followedLost,
+			"note": "Whether reps applied coaching, recorded via review op=review fields followed/followed_note; outcomes are the linked deal's stage. Associations, not causes.",
+		},
 		"playbook_update":      "Propose playbook changes only from items above; log the evidence in the playbook changelog and change one variable at a time.",
 		"basis":                fmt.Sprintf("Findings need %d+ samples and non-overlapping 95%% intervals. Associations, not causes.", c.Learning.min()),
 		"as_of":                now.Format(time.RFC3339),

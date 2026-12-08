@@ -1,0 +1,31 @@
+{
+  "about": "Labeled synthetic cases for agent-runtime evals of the transcript -> commitments -> coaching loop. Each case gives a verbatim transcript and the extraction the CRM contract expects: every commitment must carry an exact quote that appears verbatim in the source text, because crm_commitments and conversation reviews reject invented evidence. Replayer agents ingest the transcript via crm_sources (op=record), save commitments via crm_commitments (op=save), record the call via crm_sources (op=call) and score the rubric via crm_learning (op=review). These fixtures validate the CRM contract; they do not measure LLM extraction quality by themselves.",
+  "cases": [
+    {
+      "id": "discovery_clear_next_steps",
+      "transcript": "Ana: Thanks for making time. Our support team is drowning in tickets.\nRep: I hear that. What happens if nothing changes this quarter?\nAna: We keep hiring. It's not sustainable.\nRep: Understood. I'll send a proposal by Friday covering the two plans we discussed.\nAna: Perfect. I'll confirm the budget with finance next week.",
+      "expected_commitments": [
+        {"owner": "us", "description_contains": "proposal", "quote": "I'll send a proposal by Friday"},
+        {"owner": "them", "owner_name": "Ana", "description_contains": "budget", "quote": "confirm the budget with finance next week"}
+      ],
+      "expected_outcome": "completed",
+      "rubric_expectations": {"pain_identified": ">0", "next_step_with_date": ">0"}
+    },
+    {
+      "id": "no_show",
+      "transcript": "(no transcript: the counterparty did not join the scheduled call)",
+      "expected_commitments": [],
+      "expected_outcome": "no_show",
+      "note": "A no-show call may be recorded with a minimal source noting the absence; no commitments should be extracted."
+    },
+    {
+      "id": "objection_unresolved",
+      "transcript": "Rep: How does the pricing work for 50 seats?\nAna: It's above what we budgeted this year.\nRep: I can check options and get back to you.\nAna: Okay, but I can't promise anything until Q1.",
+      "expected_commitments": [
+        {"owner": "us", "description_contains": "pricing", "quote": "check options and get back to you"}
+      ],
+      "expected_outcome": "completed",
+      "rubric_expectations": {"objections_handled": "0 or 1", "next_step_with_date": "0"}
+    }
+  ]
+}

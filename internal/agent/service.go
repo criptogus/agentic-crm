@@ -93,12 +93,14 @@ type SaveOpportunityCall struct {
 }
 
 type SourcesInput struct {
-	Op            string           `json:"op,omitempty" jsonschema:"list (default) or record"`
-	Key           string           `json:"key,omitempty" jsonschema:"Idempotency key for op=record"`
+	Op            string           `json:"op,omitempty" jsonschema:"list (default), record, call or calls"`
+	Key           string           `json:"key,omitempty" jsonschema:"Idempotency key for op=record or op=call"`
 	Limit         int              `json:"limit,omitempty"`
 	Offset        int              `json:"offset,omitempty"`
 	OpportunityID string           `json:"opportunity_id,omitempty"`
 	Source        *crm.SourceInput `json:"source,omitempty"`
+	Call          *crm.CallInput   `json:"call,omitempty"`
+	CallID        string           `json:"call_id,omitempty" jsonschema:"calls: return the joined context (commitments + review) of one call"`
 }
 
 type CommitmentsInput struct {
@@ -167,14 +169,17 @@ type ContactsInput struct {
 }
 
 type RevenueInput struct {
-	Op            string                  `json:"op,omitempty" jsonschema:"forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes"`
-	Key           string                  `json:"key,omitempty"`
-	Months        int                     `json:"months,omitempty" jsonschema:"forecast/snapshot: current month plus the next ones (default 3, max 12)"`
-	Owner         string                  `json:"owner,omitempty" jsonschema:"forecast: one owner (me = yourself)"`
-	OpportunityID string                  `json:"opportunity_id,omitempty" jsonschema:"quotes: only this opportunity"`
-	Quote         *crm.QuoteInput         `json:"quote,omitempty"`
-	Decision      *crm.QuoteApprovalInput `json:"decision,omitempty"`
-	Update        *crm.QuoteUpdateInput   `json:"update,omitempty"`
+	Op               string                       `json:"op,omitempty" jsonschema:"forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, proposal, decide_proposal, proposal_status, proposals"`
+	Key              string                       `json:"key,omitempty"`
+	Months           int                          `json:"months,omitempty" jsonschema:"forecast/snapshot: current month plus the next ones (default 3, max 12)"`
+	Owner            string                       `json:"owner,omitempty" jsonschema:"forecast: one owner (me = yourself)"`
+	OpportunityID    string                       `json:"opportunity_id,omitempty" jsonschema:"quotes/proposals: only this opportunity"`
+	Quote            *crm.QuoteInput              `json:"quote,omitempty"`
+	Decision         *crm.QuoteApprovalInput      `json:"decision,omitempty"`
+	Update           *crm.QuoteUpdateInput        `json:"update,omitempty"`
+	Proposal         *crm.ProposalInput           `json:"proposal,omitempty"`
+	ProposalDecision *crm.ProposalDecisionInput   `json:"proposal_decision,omitempty"`
+	ProposalUpdate   *crm.ProposalUpdateInput     `json:"proposal_update,omitempty"`
 }
 
 type MarketingInput struct {
@@ -198,13 +203,13 @@ type MarketingInput struct {
 }
 
 type LearningInput struct {
-	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly"`
+	Op              string                  `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly"`
 	NPS           *crm.NPSInput        `json:"nps,omitempty"`
 	GroupBy       string               `json:"group_by,omitempty" jsonschema:"nps: product, owner or month"`
 	Customer      string               `json:"customer,omitempty" jsonschema:"offers: entity ID (or opportunity:<id>) to get offers for one customer"`
 	MinSupport    int                  `json:"min_support,omitempty" jsonschema:"offers: minimum customers who bought both products (default 5)"`
 	Key           string               `json:"key,omitempty"`
-	Days          int                  `json:"days,omitempty" jsonschema:"messages: look-back days (default 90)"`
+	Days          int                  `json:"days,omitempty" jsonschema:"messages: look-back days (default 90); calibration: days before close to rescore (default 14, max 90)"`
 	Segment       string               `json:"segment,omitempty"`
 	Response      *crm.ResponseInput   `json:"response,omitempty"`
 	Experiment    *crm.ExperimentInput `json:"experiment,omitempty"`
@@ -215,6 +220,9 @@ type LearningInput struct {
 	OpportunityID string               `json:"opportunity_id,omitempty"`
 	Review        *crm.ReviewInput     `json:"review,omitempty"`
 	SourceID      string               `json:"source_id,omitempty"`
+	Playbook      *crm.PlaybookInput   `json:"playbook,omitempty"`
+	PlaybookAct   *crm.PlaybookActivation `json:"playbook_activation,omitempty"`
+	PlaybookSlug  string               `json:"playbook_slug,omitempty" jsonschema:"playbooks: filter to one slug"`
 }
 
 type ReportsInput struct {
@@ -314,6 +322,12 @@ var CommandScopes = map[string][]string{
 	"decide_quote":         {"approvals:grant", "revenue:read"},
 	"update_quote":         {"revenue:write"},
 	"snapshot_forecast":    {"revenue:write", "analytics:read"},
+	"save_call":            {"sources:write", "sources:read", "opportunities:read"},
+	"save_playbook":        {"learning:write"},
+	"activate_playbook":    {"learning:write"},
+	"save_proposal":        {"revenue:write", "revenue:read", "opportunities:read"},
+	"decide_proposal":      {"approvals:grant", "revenue:read"},
+	"update_proposal":      {"revenue:write"},
 }
 
 var CommandNames = []string{
@@ -327,6 +341,8 @@ var CommandNames = []string{
 	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps",
 	"capture_lead", "record_touches", "record_spend", "save_segment", "save_journey", "enroll_journey", "advance_journey",
 	"save_quote", "decide_quote", "update_quote", "snapshot_forecast",
+	"save_call", "save_playbook", "activate_playbook",
+	"save_proposal", "decide_proposal", "update_proposal",
 }
 
 func failure(code, message, recovery string) Result {
@@ -913,9 +929,12 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		}
 		op := a.Op
 		if op == "" {
-			if a.Source != nil {
+			switch {
+			case a.Source != nil:
 				op = "record"
-			} else {
+			case a.Call != nil:
+				op = "call"
+			default:
 				op = "list"
 			}
 		}
@@ -955,8 +974,50 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return Result{Error: fail}
 			}
 			data = res
+		case "call":
+			if a.Call == nil {
+				return invalid(errors.New("call payload required for op=call"))
+			}
+			res, fail := s.executeCommand(crm.Command{Key: a.Key, Operation: "save_call", Call: a.Call})
+			if fail != nil {
+				return Result{Error: fail}
+			}
+			data = res
+		case "calls":
+			if denied := s.authorize("sources:read"); denied != nil {
+				return *denied
+			}
+			allowOpp, err := s.visibleOpportunities()
+			if err != nil {
+				return storage(err)
+			}
+			if a.CallID != "" {
+				ctx, e := s.Store.CallContext(a.CallID)
+				if e != nil {
+					return failure("not_found", "call not found", "List calls with op=calls and no call_id.")
+				}
+				call, _ := ctx["call"].(crm.Call)
+				src, _ := ctx["source"].(crm.Source)
+				if !s.canSeeSource(src) || (allowOpp != nil && !allowOpp(call.OpportunityID)) {
+					return failure("not_found", "call not found or not visible to you", "Calls follow their source and opportunity visibility.")
+				}
+				data = ctx
+				break
+			}
+			v, e := s.Store.Calls(allowOpp, s.canSeeSource)
+			if e != nil {
+				return storage(e)
+			}
+			v = keep(v, func(x crm.Call) bool {
+				return a.OpportunityID == "" || x.OpportunityID == a.OpportunityID
+			})
+			start, end, e := bounds(Page{a.Limit, a.Offset}, len(v))
+			if e != nil {
+				return invalid(e)
+			}
+			data = page(v[start:end], len(v), end)
 		default:
-			return invalid(errors.New("op must be list or record"))
+			return invalid(errors.New("op must be list, record, call or calls"))
 		}
 
 	case "crm_commitments":
@@ -1513,6 +1574,10 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			q, e := s.Store.Quote(id)
 			return e == nil && (allow == nil || allow(q.OpportunityID))
 		}
+		proposalVisible := func(id string) bool {
+			p, e := s.Store.Proposal(id)
+			return e == nil && (allow == nil || allow(p.OpportunityID))
+		}
 		switch firstNonEmpty(a.Op, "forecast") {
 		case "forecast":
 			if denied := s.authorize("revenue:read"); denied != nil {
@@ -1577,8 +1642,44 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			data = map[string]any{"quotes": v}
+		case "proposal":
+			if a.Proposal == nil {
+				return invalid(errors.New("proposal payload required"))
+			}
+			if !quoteVisible(a.Proposal.QuoteID) {
+				return hidden
+			}
+			return cmd("save_proposal", crm.Command{Proposal: a.Proposal})
+		case "decide_proposal":
+			if a.ProposalDecision == nil {
+				return invalid(errors.New("proposal_decision payload required"))
+			}
+			if !proposalVisible(a.ProposalDecision.ProposalID) {
+				return hidden
+			}
+			return cmd("decide_proposal", crm.Command{ProposalDec: a.ProposalDecision})
+		case "proposal_status":
+			if a.ProposalUpdate == nil {
+				return invalid(errors.New("proposal_update payload required"))
+			}
+			if !proposalVisible(a.ProposalUpdate.ProposalID) {
+				return hidden
+			}
+			return cmd("update_proposal", crm.Command{ProposalUpd: a.ProposalUpdate})
+		case "proposals":
+			if denied := s.authorize("revenue:read"); denied != nil {
+				return *denied
+			}
+			if a.OpportunityID != "" && allow != nil && !allow(a.OpportunityID) {
+				return hidden
+			}
+			v, e := s.Store.Proposals(allow, a.OpportunityID)
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"proposals": v}
 		default:
-			return invalid(errors.New("op must be forecast, accuracy, snapshot, quote, decide_quote, quote_status or quotes"))
+			return invalid(errors.New("op must be forecast, accuracy, snapshot, quote, decide_quote, quote_status, quotes, proposal, decide_proposal, proposal_status or proposals"))
 		}
 
 	case "crm_marketing":
@@ -1782,6 +1883,16 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return failure("not_found", "opportunity not found or not visible to you", "Use opportunities you can see.")
 			}
 			return cmd("save_review", crm.Command{Review: a.Review})
+		case "playbook":
+			if a.Playbook == nil {
+				return invalid(errors.New("playbook payload required"))
+			}
+			return cmd("save_playbook", crm.Command{Playbook: a.Playbook})
+		case "activate_playbook":
+			if a.PlaybookAct == nil {
+				return invalid(errors.New("playbook_activation payload required"))
+			}
+			return cmd("activate_playbook", crm.Command{PlaybookAct: a.PlaybookAct})
 		}
 		if denied := read(); denied != nil {
 			return *denied
@@ -1830,6 +1941,12 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			data = v
+		case "calibration":
+			v, e := s.Store.WinCalibration(s.Brain, allow, a.Days, now(), sourceAllowed, s.entityVisible)
+			if e != nil {
+				return storage(e)
+			}
+			data = v
 		case "offers":
 			v, e := s.Store.Offers(s.Brain, allow, a.Customer, a.MinSupport, s.entityVisible, sourceAllowed)
 			if e != nil {
@@ -1851,6 +1968,12 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			data = map[string]any{"due": v, "instruction": "Send the survey with your own channel within contact rules; record each answer with op=record_nps."}
+		case "playbooks":
+			v, e := s.Store.Playbooks(a.PlaybookSlug)
+			if e != nil {
+				return storage(e)
+			}
+			data = map[string]any{"playbooks": v, "note": "Draft versions accumulate per slug; only status=active is published. Activate explicitly with op=activate_playbook."}
 		case "benchmark":
 			v, e := s.Store.ConversationBenchmark(s.Brain, allow, s.canSeeSource)
 			if e != nil {
@@ -1873,7 +1996,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		default:
-			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach or weekly"))
+			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, record_nps, nps, nps_due, review, benchmark, coach or weekly"))
 		}
 
 	case "crm_backups":

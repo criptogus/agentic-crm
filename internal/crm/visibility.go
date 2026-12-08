@@ -148,6 +148,49 @@ func checkCommandVisibility(tx *sql.Tx, in Command, access *commandAccess) error
 		if err := checkLearningSource(in.QuoteUpdate.SourceID); err != nil {
 			return err
 		}
+	case in.Call != nil:
+		if e := checkLearningSource(in.Call.SourceID); e != nil {
+			return e
+		}
+		src, e := sourceMetaFrom(tx, in.Call.SourceID)
+		if e != nil {
+			return ErrNotVisible
+		}
+		id = firstNonEmptyS(in.Call.OpportunityID, src.OpportunityID)
+	case in.Playbook != nil:
+		for _, ev := range in.Playbook.Evidence {
+			switch ev.Kind {
+			case "source":
+				if e := checkLearningSource(ev.ID); e != nil {
+					return e
+				}
+			case "opportunity":
+				if e := checkDeal(ev.ID); e != nil {
+					return e
+				}
+			}
+		}
+	case in.Proposal != nil:
+		quote, err := quoteFrom(tx, in.Proposal.QuoteID)
+		if err != nil {
+			return ErrNotVisible
+		}
+		id = quote.OpportunityID
+	case in.ProposalDec != nil:
+		proposal, err := proposalFrom(tx, in.ProposalDec.ProposalID)
+		if err != nil {
+			return ErrNotVisible
+		}
+		id = proposal.OpportunityID
+	case in.ProposalUpd != nil:
+		proposal, err := proposalFrom(tx, in.ProposalUpd.ProposalID)
+		if err != nil {
+			return ErrNotVisible
+		}
+		id = proposal.OpportunityID
+		if e := checkLearningSource(in.ProposalUpd.SourceID); e != nil {
+			return e
+		}
 	case in.NPS != nil:
 		id = in.NPS.OpportunityID
 		if e := checkSource(in.NPS.SourceID); e != nil {

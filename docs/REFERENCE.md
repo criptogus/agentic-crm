@@ -1021,14 +1021,14 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 
 ## crm_learning
 
-Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal (win_score), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), and the weekly learning report (weekly).
+Learn what converts: message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal and a backtest of how well that estimate predicted real outcomes (win_score, calibration), next best offer for existing customers (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes and won-vs-lost benchmark and coaching (review, benchmark, coach), versioned sales/SDR/outbound playbooks with evidence refs — save creates a draft version, activate publishes (playbook, activate_playbook, playbooks) — and the weekly learning report (weekly).
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `assign` | null object |  |
 | `attributes` | object | fit: lead attributes (e.g. segment, size, region, role) |
 | `customer` | string | offers: entity ID (or opportunity:<id>) to get offers for one customer |
-| `days` | integer | messages: look-back days (default 90) |
+| `days` | integer | messages: look-back days (default 90); calibration: days before close to rescore (default 14, max 90) |
 | `decide` | null object |  |
 | `experiment` | null object |  |
 | `experiment_id` | string |  |
@@ -1036,8 +1036,11 @@ Learn what converts: message performance by tag and timing (messages), record re
 | `key` | string |  |
 | `min_support` | integer | offers: minimum customers who bought both products (default 5) |
 | `nps` | null object |  |
-| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly |
+| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly |
 | `opportunity_id` | string |  |
+| `playbook` | null object |  |
+| `playbook_activation` | null object |  |
+| `playbook_slug` | string | playbooks: filter to one slug |
 | `response` | null object |  |
 | `review` | null object |  |
 | `segment` | string |  |
@@ -1081,7 +1084,7 @@ Learn what converts: message performance by tag and timing (messages), record re
       "type": "string"
     },
     "days": {
-      "description": "messages: look-back days (default 90)",
+      "description": "messages: look-back days (default 90); calibration: days before close to rescore (default 14, max 90)",
       "type": "integer"
     },
     "decide": {
@@ -1202,10 +1205,128 @@ Learn what converts: message performance by tag and timing (messages), record re
       ]
     },
     "op": {
-      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, offers, record_nps, nps, nps_due, review, benchmark, coach, weekly",
+      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly",
       "type": "string"
     },
     "opportunity_id": {
+      "type": "string"
+    },
+    "playbook": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "description": "Full Markdown playbook body, max 60000",
+          "type": "string"
+        },
+        "evidence": {
+          "description": "Refs (source/opportunity/entity) that ground this version",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "description": "source, opportunity or entity",
+                "type": "string"
+              },
+              "note": {
+                "description": "What this reference supports, max 300",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "kind": {
+          "description": "sales, sdr, outbound, account_management or other",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name, max 200",
+          "type": "string"
+        },
+        "slug": {
+          "description": "Stable lowercase id for the playbook family (e.g. sdr_first_touch)",
+          "type": "string"
+        },
+        "steps": {
+          "description": "Optional ordered executable steps",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "description": "What the rep/agent does, max 500",
+                "type": "string"
+              },
+              "channel": {
+                "description": "email, call, linkedin, meeting, task or other",
+                "type": "string"
+              },
+              "order": {
+                "type": "integer"
+              },
+              "timing": {
+                "description": "When, e.g. day 0, after reply, before proposal",
+                "type": "string"
+              }
+            },
+            "required": [
+              "order",
+              "action"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "summary": {
+          "description": "One-paragraph purpose, max 1000",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "name",
+        "kind",
+        "content"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "playbook_activation": {
+      "additionalProperties": false,
+      "properties": {
+        "slug": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slug",
+        "version"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "playbook_slug": {
+      "description": "playbooks: filter to one slug",
       "type": "string"
     },
     "response": {
@@ -1239,6 +1360,14 @@ Learn what converts: message performance by tag and timing (messages), record re
     "review": {
       "additionalProperties": false,
       "properties": {
+        "followed": {
+          "description": "applied, partial, not_applied or unknown: whether the rep applied this review's coaching on the next contact; re-save the review to update",
+          "type": "string"
+        },
+        "followed_note": {
+          "description": "What happened when the suggestion was (not) applied; max 500 characters",
+          "type": "string"
+        },
         "opportunity_id": {
           "description": "Defaults to the source's opportunity",
           "type": "string"
@@ -2192,16 +2321,19 @@ Read commercial and operational reports: summary (analytics + fulfillment), anal
 
 ## crm_revenue
 
-Revenue: weighted forecast by month with commit/best-case categories, quotas, attainment, coverage and risks (forecast), weekly snapshots and forecast accuracy (snapshot, accuracy), and versioned quotes from opportunity line items with discount approval and customer acceptance receipts (quote, decide_quote, quote_status, quotes).
+Revenue: weighted forecast by month with commit/best-case categories, quotas, attainment, coverage and risks (forecast), weekly snapshots and forecast accuracy (snapshot, accuracy), versioned quotes from opportunity line items with discount approval and customer acceptance receipts (quote, decide_quote, quote_status, quotes), and customer-facing proposal documents rendered from approved quotes with payload-bound approval and send/answer receipts (proposal, decide_proposal, proposal_status, proposals).
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `decision` | null object |  |
 | `key` | string |  |
 | `months` | integer | forecast/snapshot: current month plus the next ones (default 3, max 12) |
-| `op` | string | forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes |
-| `opportunity_id` | string | quotes: only this opportunity |
+| `op` | string | forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, proposal, decide_proposal, proposal_status, proposals |
+| `opportunity_id` | string | quotes/proposals: only this opportunity |
 | `owner` | string | forecast: one owner (me = yourself) |
+| `proposal` | null object |  |
+| `proposal_decision` | null object |  |
+| `proposal_update` | null object |  |
 | `quote` | null object |  |
 | `update` | null object |  |
 
@@ -2249,16 +2381,114 @@ Revenue: weighted forecast by month with commit/best-case categories, quotas, at
       "type": "integer"
     },
     "op": {
-      "description": "forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes",
+      "description": "forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, proposal, decide_proposal, proposal_status, proposals",
       "type": "string"
     },
     "opportunity_id": {
-      "description": "quotes: only this opportunity",
+      "description": "quotes/proposals: only this opportunity",
       "type": "string"
     },
     "owner": {
       "description": "forecast: one owner (me = yourself)",
       "type": "string"
+    },
+    "proposal": {
+      "additionalProperties": false,
+      "properties": {
+        "quote_id": {
+          "description": "Approved or sent quote this proposal renders",
+          "type": "string"
+        },
+        "sections": {
+          "description": "Optional agent-written narrative sections (context, pricing rationale, next steps), max 10",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "body": {
+                "description": "Markdown body, max 20000",
+                "type": "string"
+              },
+              "heading": {
+                "description": "Section heading, max 200",
+                "type": "string"
+              }
+            },
+            "required": [
+              "heading",
+              "body"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "quote_id"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "proposal_decision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "description": "approve or reject",
+          "type": "string"
+        },
+        "note": {
+          "description": "The human's confirmation, as recorded in chat",
+          "type": "string"
+        },
+        "payload_hash": {
+          "type": "string"
+        },
+        "proposal_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "proposal_id",
+        "payload_hash",
+        "decision",
+        "note"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "proposal_update": {
+      "additionalProperties": false,
+      "properties": {
+        "proposal_id": {
+          "type": "string"
+        },
+        "receipt_ref": {
+          "description": "Message or signature receipt from your channel",
+          "type": "string"
+        },
+        "source_id": {
+          "description": "Recorded message where the customer answered",
+          "type": "string"
+        },
+        "status": {
+          "description": "sent, accepted, declined or expired",
+          "type": "string"
+        }
+      },
+      "required": [
+        "proposal_id",
+        "status"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
     },
     "quote": {
       "additionalProperties": false,
@@ -2683,14 +2913,16 @@ List proactive signals (op=list), acknowledge handled signals (op=ack), or trigg
 
 ## crm_sources
 
-List source metadata (op=list) or ingest verbatim meeting/email/message/call/note text with SHA-256 deduplication (op=record).
+Source records: list metadata (op=list), ingest verbatim meeting/email/message/call/note text with SHA-256 deduplication (op=record), attach structured call metadata — participants, outcome, summary — to a call/meeting source (op=call), or list calls and read one call's joined context with its commitments and review (op=calls, call_id).
 
 | Argument | Type | Description |
 | --- | --- | --- |
-| `key` | string | Idempotency key for op=record |
+| `call` | null object |  |
+| `call_id` | string | calls: return the joined context (commitments + review) of one call |
+| `key` | string | Idempotency key for op=record or op=call |
 | `limit` | integer |  |
 | `offset` | integer |  |
-| `op` | string | list (default) or record |
+| `op` | string | list (default), record, call or calls |
 | `opportunity_id` | string |  |
 | `source` | null object |  |
 
@@ -2701,8 +2933,69 @@ List source metadata (op=list) or ingest verbatim meeting/email/message/call/not
 {
   "additionalProperties": false,
   "properties": {
+    "call": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_minutes": {
+          "description": "Length of the call in minutes, 0..1440",
+          "type": "integer"
+        },
+        "entity_ids": {
+          "description": "Participant entity IDs (people on the call)",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "opportunity_id": {
+          "description": "Defaults to the source's opportunity",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "completed, no_show, rescheduled or cancelled",
+          "type": "string"
+        },
+        "owner": {
+          "description": "Rep/agent who ran the call; defaults to the caller",
+          "type": "string"
+        },
+        "participants": {
+          "description": "Participant labels as heard in the transcript (name or name/role), max 20",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "source_id": {
+          "description": "Recorded source of kind call or meeting that holds the transcript",
+          "type": "string"
+        },
+        "summary": {
+          "description": "Short factual summary of the call, max 2000",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "outcome"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "call_id": {
+      "description": "calls: return the joined context (commitments + review) of one call",
+      "type": "string"
+    },
     "key": {
-      "description": "Idempotency key for op=record",
+      "description": "Idempotency key for op=record or op=call",
       "type": "string"
     },
     "limit": {
@@ -2712,7 +3005,7 @@ List source metadata (op=list) or ingest verbatim meeting/email/message/call/not
       "type": "integer"
     },
     "op": {
-      "description": "list (default) or record",
+      "description": "list (default), record, call or calls",
       "type": "string"
     },
     "opportunity_id": {
@@ -2920,3 +3213,9 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `decide_quote` | approvals:grant, revenue:read |
 | `update_quote` | revenue:write |
 | `snapshot_forecast` | revenue:write, analytics:read |
+| `save_call` | sources:write, sources:read, opportunities:read |
+| `save_playbook` | learning:write |
+| `activate_playbook` | learning:write |
+| `save_proposal` | revenue:write, revenue:read, opportunities:read |
+| `decide_proposal` | approvals:grant, revenue:read |
+| `update_proposal` | revenue:write |

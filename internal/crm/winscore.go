@@ -6,6 +6,7 @@ package crm
 // every adjustment is a likelihood ratio shown with its sample.
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -237,6 +238,118 @@ func sigmoid(x float64) float64 {
 	return 1 / (1 + math.Exp(-x))
 }
 
+type closedDeal struct {
+	id  string
+	won bool
+	sg  dealSignals
+	st  string
+	at  time.Time
+}
+
+type winLR struct {
+	yes, no float64
+	ok      bool
+	sample  string
+}
+
+// winModel holds the trained pieces of a win-score computation so the same
+// math can score open deals or backtest closed ones at a past point in time.
+type winModel struct {
+	ratios []winLR
+	passed map[string][2]int
+	total  int
+	won    int
+	min    int
+}
+
+func (m winModel) base(stage string) (float64, string) {
+	if v, ok := m.passed[stage]; ok && v[0] >= m.min {
+		return (float64(v[1]) + 1) / (float64(v[0]) + 2), fmt.Sprintf("%d of %d closed deals that reached this stage were won", v[1], v[0])
+	}
+	if m.total >= m.min {
+		return (float64(m.won) + 1) / (float64(m.total) + 2), fmt.Sprintf("stage history too short; overall win rate %d of %d", m.won, m.total)
+	}
+	return 0.5, "not enough closed deals yet; neutral starting point"
+}
+
+func (m winModel) score(stage string, sg dealSignals) (float64, float64, []WinFactor, []string) {
+	p0, why := m.base(stage)
+	x := logit(math.Max(0.01, math.Min(0.99, p0)))
+	factors := []WinFactor{}
+	reasons := []string{why}
+	for i, name := range signalNames {
+		if !m.ratios[i].ok {
+			continue
+		}
+		present := sg.vec()[i]
+		ratio := m.ratios[i].no
+		if present {
+			ratio = m.ratios[i].yes
+		}
+		x += math.Log(ratio)
+		factors = append(factors, WinFactor{Signal: name, Present: present, Ratio: round4(ratio), Sample: m.ratios[i].sample})
+		if present && math.Abs(math.Log(ratio)) > 0.2 {
+			dir := "raises"
+			if ratio < 1 {
+				dir = "lowers"
+			}
+			reasons = append(reasons, fmt.Sprintf("%s %s the chance (x%.1f)", name, dir, ratio))
+		}
+	}
+	return sigmoid(x), p0, factors, reasons
+}
+
+func trainWinModel(cl []closedDeal, min int) winModel {
+	m := winModel{passed: map[string][2]int{}, total: len(cl), min: min}
+	m.ratios = make([]winLR, len(signalNames))
+	for _, x := range cl {
+		if x.won {
+			m.won++
+		}
+	}
+	nWon, nLost := m.won, m.total-m.won
+	for i := range signalNames {
+		var wy, ly int
+		for _, x := range cl {
+			if x.sg.vec()[i] {
+				if x.won {
+					wy++
+				} else {
+					ly++
+				}
+			}
+		}
+		if nWon < 5 || nLost < 5 || wy+ly < min/2 {
+			continue
+		}
+		pwy := (float64(wy) + 1) / (float64(nWon) + 2)
+		ply := (float64(ly) + 1) / (float64(nLost) + 2)
+		clip := func(v float64) float64 { return math.Max(0.2, math.Min(5, v)) }
+		m.ratios[i] = winLR{clip(pwy / ply), clip((1 - pwy) / (1 - ply)), true, fmt.Sprintf("present in %d of %d won and %d of %d lost deals", wy, nWon, ly, nLost)}
+	}
+	return m
+}
+
+// stageReachedBefore reports whether a closed deal passed through the given
+// combined pipeline/stage before ref, using the earliest open step.
+func stageReachedBefore(steps []stageStep, stage string, ref time.Time) bool {
+	for _, st := range steps {
+		if st.stage == stage && st.cat == "open" && !st.at.After(ref) {
+			return true
+		}
+	}
+	return false
+}
+
+func lastOpenStageBefore(steps []stageStep, ref time.Time) string {
+	for i := len(steps) - 1; i >= 0; i-- {
+		if steps[i].cat == "open" && !steps[i].at.After(ref) {
+			return steps[i].stage
+		}
+	}
+	return ""
+}
+
 // WinScores scores open opportunities (all visible ones, or one).
 func (s *Store) WinScores(c Config, allow func(string) bool, only string, now time.Time, sourceAllowed ...func(string) bool) (WinReport, error) {
 	r := WinReport{Scores: []WinScore{}}
@@ -256,12 +369,7 @@ func (s *Store) WinScores(c Config, allow func(string) bool, only string, now ti
 	if e != nil {
 		return r, e
 	}
-	type closed struct {
-		won bool
-		sg  dealSignals
-		st  string
-	}
-	cl := []closed{}
+	cl := []closedDeal{}
 	for _, d := range deals {
 		cat := categoryOf(d)
 		if cat == "open" || (allow != nil && !allow(d.ID)) {
@@ -272,21 +380,15 @@ func (s *Store) WinScores(c Config, allow func(string) bool, only string, now ti
 		if cat == "lost" && len(steps) > 0 {
 			ref = steps[len(steps)-1].at
 		}
-		cl = append(cl, closed{cat == "won", w.signals(d, ref), lastOpenStage(steps)})
+		cl = append(cl, closedDeal{id: d.ID, won: cat == "won", sg: w.signals(d, ref), st: lastOpenStage(steps), at: ref})
 	}
 	r.ClosedDeals = len(cl)
 	min := c.Learning.min()
 	if min > 10 {
 		min = 10
 	}
-	wonAll := 0
-	for _, x := range cl {
-		if x.won {
-			wonAll++
-		}
-	}
+	model := trainWinModel(cl, min)
 	// Stage base rate: of closed deals that passed through each stage, the share won.
-	passed := map[string][2]int{}
 	for id, steps := range w.stages {
 		d, ok := findDeal(deals, id)
 		if !ok || categoryOf(d) == "open" || (allow != nil && !allow(id)) {
@@ -296,89 +398,27 @@ func (s *Store) WinScores(c Config, allow func(string) bool, only string, now ti
 		for _, st := range steps {
 			if st.cat == "open" && !seen[st.stage] {
 				seen[st.stage] = true
-				v := passed[st.stage]
+				v := model.passed[st.stage]
 				v[0]++
 				if categoryOf(d) == "won" {
 					v[1]++
 				}
-				passed[st.stage] = v
+				model.passed[st.stage] = v
 			}
 		}
-	}
-	// Likelihood ratios per signal, Laplace-smoothed and clipped.
-	type lr struct {
-		yes, no float64
-		ok      bool
-		sample  string
-	}
-	ratios := make([]lr, len(signalNames))
-	nWon, nLost := wonAll, len(cl)-wonAll
-	for i := range signalNames {
-		var wy, ly int
-		for _, x := range cl {
-			if x.sg.vec()[i] {
-				if x.won {
-					wy++
-				} else {
-					ly++
-				}
-			}
-		}
-		if nWon < 5 || nLost < 5 || wy+ly < min/2 {
-			continue
-		}
-		pwy := (float64(wy) + 1) / (float64(nWon) + 2)
-		ply := (float64(ly) + 1) / (float64(nLost) + 2)
-		clip := func(v float64) float64 { return math.Max(0.2, math.Min(5, v)) }
-		ratios[i] = lr{clip(pwy / ply), clip((1 - pwy) / (1 - ply)), true, fmt.Sprintf("present in %d of %d won and %d of %d lost deals", wy, nWon, ly, nLost)}
-	}
-	base := func(stage string) (float64, string) {
-		if v, ok := passed[stage]; ok && v[0] >= min {
-			return (float64(v[1]) + 1) / (float64(v[0]) + 2), fmt.Sprintf("%d of %d closed deals that reached this stage were won", v[1], v[0])
-		}
-		if len(cl) >= min {
-			return (float64(wonAll) + 1) / (float64(len(cl)) + 2), fmt.Sprintf("stage history too short; overall win rate %d of %d", wonAll, len(cl))
-		}
-		return 0.5, "not enough closed deals yet; neutral starting point"
-	}
-	score := func(stage string, sg dealSignals) (float64, float64, []WinFactor, []string) {
-		p0, why := base(stage)
-		x := logit(math.Max(0.01, math.Min(0.99, p0)))
-		factors := []WinFactor{}
-		reasons := []string{why}
-		for i, name := range signalNames {
-			if !ratios[i].ok {
-				continue
-			}
-			present := sg.vec()[i]
-			ratio := ratios[i].no
-			if present {
-				ratio = ratios[i].yes
-			}
-			x += math.Log(ratio)
-			factors = append(factors, WinFactor{Signal: name, Present: present, Ratio: round4(ratio), Sample: ratios[i].sample})
-			if present && math.Abs(math.Log(ratio)) > 0.2 {
-				dir := "raises"
-				if ratio < 1 {
-					dir = "lowers"
-				}
-				reasons = append(reasons, fmt.Sprintf("%s %s the chance (x%.1f)", name, dir, ratio))
-			}
-		}
-		return sigmoid(x), p0, factors, reasons
 	}
 	// In-sample Brier score on closed deals.
-	if len(cl) >= min {
+	if model.total >= min {
 		sum := 0.0
 		for _, x := range cl {
-			p, _, _, _ := score(x.st, x.sg)
+			p, _, _, _ := model.score(x.st, x.sg)
 			y := 0.0
 			if x.won {
 				y = 1
 			}
 			sum += (p - y) * (p - y)
 		}
-		b := round4(sum / float64(len(cl)))
+		b := round4(sum / float64(model.total))
 		r.Brier = &b
 	}
 	for _, d := range deals {
@@ -386,7 +426,7 @@ func (s *Store) WinScores(c Config, allow func(string) bool, only string, now ti
 			continue
 		}
 		stage := pipelineOf(d) + "/" + d.Stage
-		p, p0, factors, reasons := score(stage, w.signals(d, now))
+		p, p0, factors, reasons := model.score(stage, w.signals(d, now))
 		r.Scores = append(r.Scores, WinScore{OpportunityID: d.ID, Title: d.Title, Owner: d.Owner, Stage: d.Stage, Score: int(math.Round(p * 100)), Base: int(math.Round(p0 * 100)), Factors: factors, Reasons: reasons})
 	}
 	sort.Slice(r.Scores, func(i, j int) bool { return r.Scores[i].Score > r.Scores[j].Score })
@@ -395,6 +435,172 @@ func (s *Store) WinScores(c Config, allow func(string) bool, only string, now ti
 	}
 	r.Note = "Chance of winning estimated from this company's closed deals. Signals only count when both won and lost deals have samples. A ranking aid, not a promise; record replies, promises and reviews to sharpen it."
 	return r, nil
+}
+
+// WinCalibration backtests the win-score: each closed deal is rescored as of
+// daysBefore its close, using only deals that had already closed by then. The
+// result shows whether the estimate actually discriminated wins from losses,
+// unlike the in-sample Brier on WinScores.
+func (s *Store) WinCalibration(c Config, allow func(string) bool, daysBefore int, now time.Time, sourceAllowed ...func(string) bool) (map[string]any, error) {
+	if daysBefore <= 0 {
+		daysBefore = 14
+	}
+	if daysBefore > 90 {
+		return nil, errors.New("days_before_close max 90")
+	}
+	deals, e := s.Deals()
+	if e != nil {
+		return nil, e
+	}
+	var canReadSource func(string) bool
+	if len(sourceAllowed) > 0 {
+		canReadSource = sourceAllowed[0]
+	}
+	var canReadEntity func(string) bool
+	if len(sourceAllowed) > 1 {
+		canReadEntity = sourceAllowed[1]
+	}
+	w, e := s.loadWinData(allow, canReadSource, canReadEntity)
+	if e != nil {
+		return nil, e
+	}
+	min := c.Learning.min()
+	if min > 10 {
+		min = 10
+	}
+	closed := []closedDeal{}
+	for _, d := range deals {
+		cat := categoryOf(d)
+		if cat == "open" || (allow != nil && !allow(d.ID)) {
+			continue
+		}
+		steps := w.stages[d.ID]
+		ref := s.wonAt(d)
+		if cat == "lost" && len(steps) > 0 {
+			ref = steps[len(steps)-1].at
+		}
+		closed = append(closed, closedDeal{id: d.ID, won: cat == "won", at: ref})
+	}
+	// Cap the backtest: models are rebuilt per deal, so bound the quadratic cost.
+	if len(closed) > 500 {
+		sort.Slice(closed, func(i, j int) bool { return closed[i].at.After(closed[j].at) })
+		closed = closed[:500]
+	}
+	// Precompute each closed deal's signals at its own close and the stages it
+	// passed through, so per-deal models only filter by time.
+	type prior struct {
+		sg       dealSignals
+		stages   []string // combined pipeline/stage of open steps, in order
+		firstAt  map[string]time.Time
+	}
+	priors := map[string]prior{}
+	for _, d := range deals {
+		cat := categoryOf(d)
+		if cat == "open" || (allow != nil && !allow(d.ID)) {
+			continue
+		}
+		steps := w.stages[d.ID]
+		ref := s.wonAt(d)
+		if cat == "lost" && len(steps) > 0 {
+			ref = steps[len(steps)-1].at
+		}
+		p := prior{sg: w.signals(d, ref), firstAt: map[string]time.Time{}}
+		for _, st := range steps {
+			if st.cat != "open" {
+				continue
+			}
+			p.stages = append(p.stages, st.stage)
+			if _, seen := p.firstAt[st.stage]; !seen || st.at.Before(p.firstAt[st.stage]) {
+				p.firstAt[st.stage] = st.at
+			}
+		}
+		priors[d.ID] = p
+	}
+	type point struct {
+		p float64
+		y float64
+	}
+	points := []point{}
+	skipped := 0
+	for _, cd := range closed {
+		d, ok := findDeal(deals, cd.id)
+		if !ok {
+			continue
+		}
+		ref := cd.at.AddDate(0, 0, -daysBefore)
+		// Only deals already closed before ref may train this point.
+		train := []closedDeal{}
+		for _, td := range closed {
+			if td.id == cd.id || !td.at.Before(ref) {
+				continue
+			}
+			train = append(train, closedDeal{id: td.id, won: td.won, sg: priors[td.id].sg, at: td.at})
+		}
+		model := trainWinModel(train, min)
+		// Rebuild stage pass-through restricted to ref.
+		for _, td := range train {
+			seen := map[string]bool{}
+			for _, st := range priors[td.id].stages {
+				if seen[st] || priors[td.id].firstAt[st].After(ref) {
+					continue
+				}
+				seen[st] = true
+				v := model.passed[st]
+				v[0]++
+				if td.won {
+					v[1]++
+				}
+				model.passed[st] = v
+			}
+		}
+		if model.total < min {
+			skipped++
+			continue
+		}
+		stage := lastOpenStageBefore(w.stages[cd.id], ref)
+		if stage == "" {
+			stage = pipelineOf(d) + "/" + d.Stage
+		}
+		p, _, _, _ := model.score(stage, w.signals(d, ref))
+		y := 0.0
+		if cd.won {
+			y = 1
+		}
+		points = append(points, point{p: p, y: y})
+	}
+	out := map[string]any{
+		"days_before_close": daysBefore,
+		"closed_deals":      len(closed),
+		"scored":            len(points),
+		"skipped_min_sample": skipped,
+	}
+	if len(points) == 0 {
+		out["note"] = "Not enough closed deals before each point in time to backtest; keep recording outcomes."
+		return out, nil
+	}
+	sum := 0.0
+	for _, pt := range points {
+		sum += (pt.p - pt.y) * (pt.p - pt.y)
+	}
+	out["brier"] = round4(sum / float64(len(points)))
+	buckets := []map[string]any{}
+	for i := 0; i < 5; i++ {
+		lo, hi := float64(i)*0.2, float64(i+1)*0.2
+		n, sp, sy := 0, 0.0, 0.0
+		for _, pt := range points {
+			if pt.p >= lo && (pt.p < hi || i == 4 && pt.p <= hi) {
+				n++
+				sp += pt.p
+				sy += pt.y
+			}
+		}
+		if n > 0 {
+			buckets = append(buckets, map[string]any{"predicted": fmt.Sprintf("%.0f-%.0f%%", lo*100, hi*100), "n": n, "mean_predicted": round4(sp / float64(n)), "observed_win_rate": round4(sy / float64(n))})
+		}
+	}
+	out["reliability"] = buckets
+	out["note"] = "Backtest: each closed deal rescored using only data available days_before_close before it closed. Calibration, not a guarantee; small samples are noisy."
+	return out, nil
 }
 
 func findDeal(ds []Deal, id string) (Deal, bool) {

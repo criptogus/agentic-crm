@@ -55,6 +55,12 @@ type Command struct {
 	QuoteDecision *QuoteApprovalInput     `json:"quote_decision,omitempty"`
 	QuoteUpdate   *QuoteUpdateInput       `json:"quote_update,omitempty"`
 	Snapshot      *SnapshotInput          `json:"snapshot,omitempty"`
+	Call          *CallInput              `json:"call,omitempty"`
+	Playbook      *PlaybookInput          `json:"playbook,omitempty"`
+	PlaybookAct   *PlaybookActivation     `json:"playbook_activation,omitempty"`
+	Proposal      *ProposalInput          `json:"proposal,omitempty"`
+	ProposalDec   *ProposalDecisionInput  `json:"proposal_decision,omitempty"`
+	ProposalUpd   *ProposalUpdateInput    `json:"proposal_update,omitempty"`
 }
 
 type CommandResult struct {
@@ -110,6 +116,8 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		in.OptOut != nil, in.Takeover != nil, in.Response != nil, in.Experiment != nil, in.Assign != nil, in.Decide != nil, in.Review != nil, in.NPS != nil,
 		in.Capture != nil, in.Touches != nil, in.Spend != nil, in.Segment != nil, in.Journey != nil, in.Enroll != nil, in.Advance != nil,
 		in.Quote != nil, in.QuoteDecision != nil, in.QuoteUpdate != nil, in.Snapshot != nil,
+		in.Call != nil, in.Playbook != nil, in.PlaybookAct != nil,
+		in.Proposal != nil, in.ProposalDec != nil, in.ProposalUpd != nil,
 	} {
 		if present {
 			count++
@@ -154,6 +162,12 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		"decide_quote":         in.QuoteDecision != nil,
 		"update_quote":         in.QuoteUpdate != nil,
 		"snapshot_forecast":    in.Snapshot != nil,
+		"save_call":            in.Call != nil,
+		"save_playbook":        in.Playbook != nil,
+		"activate_playbook":    in.PlaybookAct != nil,
+		"save_proposal":        in.Proposal != nil,
+		"decide_proposal":      in.ProposalDec != nil,
+		"update_proposal":      in.ProposalUpd != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
@@ -206,7 +220,8 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	// after a handoff. Keep this check inside the same write transaction.
 	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil ||
 		in.Capture != nil || in.Touches != nil || in.Enroll != nil || in.Advance != nil ||
-		in.Quote != nil || in.QuoteDecision != nil || in.QuoteUpdate != nil {
+		in.Quote != nil || in.QuoteDecision != nil || in.QuoteUpdate != nil ||
+		in.Call != nil || in.Playbook != nil || in.Proposal != nil || in.ProposalDec != nil || in.ProposalUpd != nil {
 		if e = checkCommandVisibility(tx, in, access); e != nil {
 			return result, e
 		}
@@ -468,6 +483,30 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "save_task":
 		var out Task
 		out, e = saveTask(tx, c, *in.Task)
+		value, id = out, out.ID
+	case "save_call":
+		var out Call
+		out, e = saveCall(tx, c, actor, *in.Call, time.Now().UTC())
+		value, id = out, out.ID
+	case "save_playbook":
+		var out Playbook
+		out, e = savePlaybook(tx, c, actor, *in.Playbook, time.Now().UTC())
+		value, id = out, out.ID
+	case "activate_playbook":
+		var out Playbook
+		out, e = activatePlaybook(tx, *in.PlaybookAct, time.Now().UTC())
+		value, id = out, out.ID
+	case "save_proposal":
+		var out Proposal
+		out, e = saveProposal(tx, c, actor, *in.Proposal, time.Now().UTC())
+		value, id = out, out.ID
+	case "decide_proposal":
+		var out Proposal
+		out, e = approveProposal(tx, c, actor, *in.ProposalDec, time.Now().UTC())
+		value, id = out, out.ID
+	case "update_proposal":
+		var out Proposal
+		out, e = updateProposal(tx, *in.ProposalUpd, time.Now().UTC())
 		value, id = out, out.ID
 	}
 	if e != nil {

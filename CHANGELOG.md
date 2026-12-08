@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.17.0-alpha
+
+- First-class call records over call/meeting sources: participants, outcome,
+  summary and owner; one record per source with optimistic versioning; joined
+  context (call + commitments + review) via `crm_sources` op=calls/call_id and
+  included in `crm_get_context`.
+- Versioned playbooks in SQLite (`crm_learning` op=playbook,
+  activate_playbook, playbooks): draft versions per slug with ordered steps
+  and validated evidence refs; explicit activation archives the previous
+  active version.
+- Proposal documents (`crm_revenue` op=proposal, decide_proposal,
+  proposal_status, proposals): deterministic Markdown rendered from approved
+  or sent quotes plus agent narrative sections, payload-bound approval and
+  receipt-backed status lifecycle.
+- Labeled synthetic transcript eval fixtures in `examples/evals/` for
+  agent-runtime contract replay.
+- Coaching feedback loop: reviews record whether the rep applied the coaching
+  (`followed`/`followed_note`, updatable by re-saving) and the weekly report
+  cross-tabs follow-through with deal outcomes.
+- Win-score calibration (`crm_learning` op=calibration): backtests every
+  closed deal rescored N days before close using only prior data, with Brier
+  score and reliability buckets — an honest out-of-sample check versus the
+  in-sample figure.
+- Connector/transcript ingestion guide (`docs/CONNECTORS.md`).
+- Robustness tests: concurrent conflicting deal updates and contended
+  idempotency keys across connections, corrupted-payload fault injection.
+- Database schema v14 (calls, playbooks, proposals tables).
+
 ## 0.1.0-alpha — 2026-12-03
 
 - Native Markdown brain and configurable read-only external adapter.

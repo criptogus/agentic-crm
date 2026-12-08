@@ -17,7 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const SchemaVersion = 13
+const SchemaVersion = 14
 
 var ErrConflict = errors.New("conflict: record changed; reload before retrying")
 
@@ -413,7 +413,13 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS journeys(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS enrollments(id TEXT PRIMARY KEY,journey_id TEXT NOT NULL,lead_key TEXT NOT NULL,recipient TEXT NOT NULL,opportunity_id TEXT NOT NULL,entity_id TEXT NOT NULL,step INTEGER NOT NULL,next_due INTEGER NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,enrolled_at TEXT NOT NULL);
  CREATE UNIQUE INDEX IF NOT EXISTS enrollments_active ON enrollments(journey_id,lead_key) WHERE state='active';
- PRAGMA user_version=13;`)
+ CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,source_id TEXT NOT NULL UNIQUE,opportunity_id TEXT NOT NULL,payload BLOB NOT NULL);
+ CREATE INDEX IF NOT EXISTS calls_opportunity ON calls(opportunity_id);
+ CREATE TABLE IF NOT EXISTS playbooks(id TEXT PRIMARY KEY,slug TEXT NOT NULL,version INTEGER NOT NULL,status TEXT NOT NULL,payload BLOB NOT NULL,UNIQUE(slug,version));
+ CREATE INDEX IF NOT EXISTS playbooks_slug ON playbooks(slug,version);
+ CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,opportunity_id TEXT NOT NULL,quote_id TEXT NOT NULL,version INTEGER NOT NULL,state TEXT NOT NULL,payload BLOB NOT NULL);
+ CREATE INDEX IF NOT EXISTS proposals_opportunity ON proposals(opportunity_id,version);
+ PRAGMA user_version=14;`)
 	if e != nil {
 		return e
 	}
