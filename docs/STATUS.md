@@ -1,4 +1,4 @@
-# Status — alpha 0.23
+# Status — alpha 0.24
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -13,6 +13,15 @@ Host routines have a documented [operating contract](AGENT-OPERATIONS.md) and an
 optional deterministic coordinator. Source connectors, scheduler registration and
 live pilot acceptance must be provided and verified by the host; they are not
 automatically activated by CRM setup.
+
+## v0.24.0
+
+Safe explicit opportunity patches preserve omitted fields with version and scope
+checks. CLI help/version work without workspace storage. The owner console uses
+bounded pages with exact opportunity titles; MCP discovery filters by permissions
+and omits repetitive response schemas. Schema remains 19.
+See [release notes](releases/v0.24.0.md) and the
+[upgrade prompt](../prompts/upgrade-v0.24.0-and-validate.md).
 
 ## v0.23.0
 

@@ -6,12 +6,17 @@ permissions:
   contents: write
 jobs:
   binaries:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/browser-requirements.txt
+      - run: python -m playwright install --with-deps chromium
       - name: Test
         run: python3 scripts/verify.py
       - name: Build
@@ -34,11 +39,15 @@ jobs:
           mkdir -p /tmp/crm-release-check
           tar -xzf "dist/crm-${GITHUB_REF_NAME}-linux-amd64.tar.gz" -C /tmp/crm-release-check
           CRM_EXPECTED_RELEASE_VERSION="${GITHUB_REF_NAME}" python3 "/tmp/crm-release-check/crm-${GITHUB_REF_NAME}-linux-amd64/scripts/verify.py" --binary "/tmp/crm-release-check/crm-${GITHUB_REF_NAME}-linux-amd64/crm" --output "$GITHUB_WORKSPACE/artifacts/release-binary-verify.json"
+      - name: Verify packaged owner console
+        run: python3 "/tmp/crm-release-check/crm-${GITHUB_REF_NAME}-linux-amd64/scripts/e2e_console.py" "/tmp/crm-release-check/crm-${GITHUB_REF_NAME}-linux-amd64/crm" --output artifacts/release-console
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: release-verification
-          path: artifacts/*.json
+          path: |
+            artifacts/*.json
+            artifacts/release-console/
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

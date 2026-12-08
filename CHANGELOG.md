@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.24.0 — 2026-12-08
+
 - Add explicit transactional opportunity patches with version checks, omitted-field
   preservation, deliberate clearing, exact monetary integers and scoped replay.
 - Make CLI help/version work without a workspace; restore executable installer mode.
