@@ -1,0 +1,55 @@
+name: MCP Registry
+# Packages the binaries of an existing release as MCP Bundles (.mcpb), attaches
+# them to that release and publishes server.json to the official MCP Registry
+# (registry.modelcontextprotocol.io). Authentication uses GitHub OIDC, so no
+# secret is stored. Run it by hand after a release; nothing is rebuilt.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (for example v0.25.1)"
+        required: true
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Download release archives
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          gh release download "$TAG" -D assets -p 'crm-*'
+      - name: Build bundles and server.json
+        run: scripts/build-mcpb.sh "$TAG" "$PWD/assets" "$PWD/mcpb"
+      - name: Validate bundle manifests
+        run: |
+          set -euo pipefail
+          for f in mcpb/*.mcpb; do
+            rm -rf check && mkdir check && unzip -q "$f" -d check
+            npx --yes @anthropic-ai/mcpb@latest validate check/manifest.json
+          done
+      - name: Attach bundles to the release
+        run: gh release upload "$TAG" mcpb/*.mcpb --clobber
+      - name: Check published checksums
+        run: |
+          set -euo pipefail
+          jq -r '.packages[] | .identifier + " " + .fileSha256' mcpb/server.json | while read -r url sha; do
+            echo "$sha  -" > expected
+            curl -fsSL "$url" | sha256sum -c expected
+          done
+      - name: Publish to the MCP Registry
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          cp mcpb/server.json server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
