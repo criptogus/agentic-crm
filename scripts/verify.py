@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-command verification. Temporary workspaces only; no real brain writes."""
 import argparse,json,subprocess,tempfile,time,pathlib,sys,os
-p=argparse.ArgumentParser();p.add_argument('--output',default='artifacts/verify.json');p.add_argument('--binary',help='Verify an existing release binary without compiling; Go tests and cross-build are excluded');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--output',default='artifacts/verify.json');p.add_argument('--binary',help='Verify an existing release binary without compiling; Go tests, repository-only lint and cross-build are excluded');a=p.parse_args()
 root=pathlib.Path(__file__).resolve().parents[1];results=[]
 def run(name,args,expected_failure=False):
  start=time.monotonic();r=subprocess.run(args,cwd=root,text=True,capture_output=True)
@@ -9,9 +9,13 @@ def run(name,args,expected_failure=False):
  results.append(dict(name=name,exit_code=code,seconds=round(time.monotonic()-start,3),output=(r.stdout+r.stderr)[-12000:]))
  print(f'{name}: {"PASS" if code==0 else "FAIL"}',flush=True)
  return r
-run('agent-doc-tools-check',[sys.executable,'scripts/agent_doc_tools_check.py'])
+# These linters require Git-tracked source files; release archives have neither
+# repository metadata nor Go registration sources. They run before packaging.
+if not a.binary:
+ run('agent-doc-tools-check',[sys.executable,'scripts/agent_doc_tools_check.py'])
 run('agent-doc-tools-tests',[sys.executable,'scripts/test_agent_doc_tools_check.py'])
-run('personal-paths-check',[sys.executable,'scripts/check_personal_paths.py'])
+if not a.binary:
+ run('personal-paths-check',[sys.executable,'scripts/check_personal_paths.py'])
 run('personal-paths-tests',[sys.executable,'scripts/test_personal_paths.py'])
 run('text-ablation-e2e',[sys.executable,'scripts/test_text_ablation_eval.py'])
 if not a.binary:

@@ -24,13 +24,13 @@ small so agents spend context on the work.
 
 ---
 
-## Release v0.25.0
+## Release v0.25.1
 
 Adds structured call records, versioned evidence-backed playbooks, proposal
 approval records and coaching follow-through. Database schema advances to 20:
 verify a restorable pre-upgrade backup before migrating an existing workspace.
-[Release and upgrade notes](docs/releases/v0.25.0.md) ·
-[Existing installation upgrade prompt](prompts/upgrade-v0.25.0-and-validate.md) ·
+[Release and upgrade notes](docs/releases/v0.25.1.md) ·
+[Existing installation upgrade prompt](prompts/upgrade-v0.25.1-and-validate.md) ·
 [Guide by role](docs/INDEX.md).
 
 ## Why Agentic CRM

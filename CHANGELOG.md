@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-## v0.25.0 — 2026-12-08
+## v0.25.1 — 2026-12-08
+
+- Keep Git/source-only documentation linters in source verification; run their
+  regression tests and all real-binary journeys in package verification without
+  requiring repository metadata or Go source files in release archives.
+- Includes the sales-loop additions below. v0.25.0 publication was blocked by
+  its package verification gate; no public v0.25.0 release was published.
+
+## v0.25.0 — 2026-12-08 — source tag only
 
 - First-class call records over call/meeting sources: participants, outcome,
   summary and owner; one record per source with optimistic versioning; joined

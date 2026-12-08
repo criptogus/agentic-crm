@@ -14,14 +14,14 @@ optional deterministic coordinator. Source connectors, scheduler registration an
 live pilot acceptance must be provided and verified by the host; they are not
 automatically activated by CRM setup.
 
-## v0.25.0
+## v0.25.1
 
 Structured call records, versioned playbooks, proposal documents with exact-payload
 approval, coaching follow-through and temporal win-score backtesting are included.
 Database schema is 20. Host connectors and sends are not activated by the release;
 retrospective calibration does not establish live model performance.
-See [release notes](releases/v0.25.0.md) and the
-[upgrade prompt](../prompts/upgrade-v0.25.0-and-validate.md).
+See [release notes](releases/v0.25.1.md) and the
+[upgrade prompt](../prompts/upgrade-v0.25.1-and-validate.md).
 
 ## v0.24.1
 
