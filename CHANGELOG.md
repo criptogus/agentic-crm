@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add verification checks that fail when current agent-facing Markdown names an
+  unregistered MCP tool or a Git-tracked text file contains an absolute personal
+  home path; correct stale tool names in current docs and skills.
+
 ## v0.24.1 — 2026-12-08
 
 - Fix published-release console verification to use the checked-out/package scripts

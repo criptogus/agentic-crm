@@ -20,8 +20,8 @@ Each agent principal can carry three optional fields:
   visibility) keep seeing everything.
 
 Bootstrap: `--agents ana_sdr:sdr:Ana:south,bia:sales:Bia:south,caio:sales:Caio:north,ops:crm_manager:Gus`
-(format `id:role[:person[:team[:visibility]]]`). `crm_whoami` shows your person,
-team and visibility; `crm_directory` lists agents, people and teams (never tokens).
+(format `id:role[:person[:team[:visibility]]]`). `crm_status` (`section: "whoami"`) shows your person,
+team and visibility; `crm_status` (`section: "directory"`) lists agents, people and teams (never tokens).
 
 ## What visibility covers
 
@@ -46,19 +46,19 @@ are tracked by the team.
 ## Handoffs between people
 
 Changing an opportunity's owner is the handoff. Every change of owner is recorded
-with who made it and appears in `crm_timeline` as `handoff`
+with who made it and appears in `crm_get_context` timeline as `handoff`
 (`ana_sdr → caio_sales`). After a handoff to another team, the previous agent loses
 sight of the opportunity unless its visibility covers the new owner.
 
 ## Reports per person and team
 
-`crm_scoreboard {group_by: agent | person | team}` returns, for what you may see:
+`crm_reports` (`kind: "scoreboard"`, `group_by: agent | person | team`) returns, for what you may see:
 opportunities by category (open, won, lost), open and won value per currency, and
 the follow-through report (on-time rate, overdue promises, outcomes) per group.
 
 ## Limits
 
-Event metadata from `crm_wait_events` (actor, operation, record ID) and brain
+Event metadata from `crm_events` (actor, operation, record ID) and brain
 entities from `crm_search` are not filtered by visibility. Jobs are scheduler
 internals and not filtered. Visibility is an organizational boundary enforced by the
 CRM for authenticated agents; it is not encryption, and anyone with the workspace

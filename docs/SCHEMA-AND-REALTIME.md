@@ -23,7 +23,7 @@ unknown pipeline, a stage from another pipeline, unknown or mistyped fields and
 missing required fields are rejected. `category` is always derived from the stage;
 a value sent by an agent is ignored. IDs are lowercase letters, digits and `_`.
 
-Agents call `crm_schema` before saving. Invalid schemas stop the CRM at start-up.
+Agents read the `crm://schema` resource (or `crm_status` with `section: "schema"`) before saving. Invalid schemas stop the CRM at start-up.
 
 ## 2. Post-sale with the same engine
 
@@ -39,7 +39,7 @@ or changes, or it is acknowledged. Signals respect the daily signal budget.
 
 ## 3. Real-time coordination
 
-`crm_wait_events {after, operations?, record_ids?, skip_self?, timeout_seconds ≤ 30}`
+`crm_events` with `after`, optional `operations`, `record_ids`, `skip_self` and `timeout_seconds` (up to 30)
 blocks until a matching event exists, then returns `{events, cursor}`. Store the
 cursor and pass it as `after` next time; it advances past filtered-out events.
 Use it so the sales agent wakes when the SDR hands off, or the approver relay wakes
@@ -56,14 +56,13 @@ only numeric loopback addresses (localhost maps to 127.0.0.1).
 
 ## 4. Timeline and pipeline history
 
-`crm_timeline {opportunity_id | entity_id, limit?}` merges, newest first, stage
+`crm_get_context` with `opportunity_id` or `entity_id` merges, newest first, stage
 changes, sources, promises and their resolution, planned actions, approvals and
 delivery outcomes with receipts — for one opportunity or every opportunity of an
 account. This combined view requires opportunities, sources, commitments and
 actions read scopes.
 
-Each stage change is recorded with its pipeline and time. `crm_pipeline_history
-{days?}` returns per pipeline and stage how many opportunities entered and exited,
+Each stage change is recorded with its pipeline and time. `crm_reports` (`kind: "pipeline_history"`, optional `days`) returns per pipeline and stage how many opportunities entered and exited,
 average days spent (completed stays only) and how many later reached a won stage.
 History starts when schema v6 is installed; earlier changes were not recorded.
 Entries and exits count distinct opportunities per stage within the window.
