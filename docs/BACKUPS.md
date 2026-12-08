@@ -72,8 +72,8 @@ copy a database mid-write. Only `backup.dir` goes there.
 
 Option B is described step by step in
 [skills/backup-operator/SKILL.md](../skills/backup-operator/SKILL.md). The agent
-records each upload with `record_backup_upload`; the CRM accepts it only if the remote
-size (and SHA-256, when given) matches the sealed file. `crm_backup_status` lists
+records each upload with `crm_backups` (`op: "record_upload"`); the CRM accepts it only if the remote
+size (and SHA-256, when given) matches the sealed file. `crm_backups` (`op: "status"`) lists
 backups, uploads and pending uploads.
 
 ## Verify and restore (owner, with the private key)

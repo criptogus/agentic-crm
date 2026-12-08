@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Multi-agent follow-through E2E with GrokBot direct human approval, scheduled actions and strict mode."""
+"""Multi-agent follow-through E2E: owner approval credential, autonomous mode, legacy chat approval, scheduled actions and strict mode."""
 import json, pathlib, sqlite3, subprocess, sys, tempfile
 
 binary = str(pathlib.Path(sys.argv[1]).resolve())
@@ -62,9 +62,12 @@ with tempfile.TemporaryDirectory(prefix='crm-followthrough-') as tmp:
 
     act = call('closer', 'crm_actions', {'op': 'plan', 'key': 'plan', 'plan': {'opportunity_id': deal['id'], 'commitment_id': ours['id'], 'channel': 'telegram', 'recipient': '@marina', 'subject': 'Proposal', 'body': 'Hi Marina, proposal attached.'}})['value']
     assert act['state'] == 'awaiting_approval'
-    # GrokBot direct human approval requires recording the human's confirmation note.
-    assert call('closer', 'crm_actions', {'op': 'approve', 'key': 'no-note', 'approve': {'action_id': act['id'], 'payload_hash': act['payload_hash'], 'decision': 'approve'}}, ok=False)['code'] == 'approval_required'
-    call('closer', 'crm_actions', {'op': 'approve', 'key': 'human-yes', 'approve': {'action_id': act['id'], 'payload_hash': act['payload_hash'], 'decision': 'approve', 'note': 'Human approved directly in GrokBot'}})
+    # Approval mode (default): agents cannot record a human's yes; only the owner's approver credential can.
+    for agent in ('closer', 'ops'):
+        assert call(agent, 'crm_actions', {'op': 'approve', 'key': 'agent-yes-' + agent, 'approve': {'action_id': act['id'], 'payload_hash': act['payload_hash'], 'decision': 'approve', 'note': 'Human said yes in chat'}}, ok=False)['code'] == 'forbidden'
+    assert call('closer', 'crm_actions', {'op': 'dispatch', 'key': 'too-early', 'dispatch': {'action_id': act['id'], 'payload_hash': act['payload_hash']}}, ok=False)['code'] in ('approval_required', 'forbidden')
+    call('approver', 'crm_actions', {'op': 'approve', 'key': 'human-yes', 'approve': {'action_id': act['id'], 'payload_hash': act['payload_hash'], 'decision': 'approve', 'note': 'Owner approved in the owner console'}})
+    assert call('approver', 'crm_status', {'section': 'capabilities'})['approval_policy']['approved_by'] == 'owner_approver_credential'
 
     disp = call('closer', 'crm_actions', {'op': 'dispatch', 'key': 'go', 'dispatch': {'action_id': act['id'], 'payload_hash': act['payload_hash']}})['value']
     replay = call('closer', 'crm_actions', {'op': 'dispatch', 'key': 'go', 'dispatch': {'action_id': act['id'], 'payload_hash': act['payload_hash']}})['value']
@@ -80,12 +83,57 @@ with tempfile.TemporaryDirectory(prefix='crm-followthrough-') as tmp:
     report = call('ops', 'crm_reports', {'kind': 'fulfillment'})
     assert report['commitments'] == {'fulfilled_on_time': 1, 'open': 1}, report
     assert report['on_time_rate'] == 1 and report['actions'] == {'delivered': 1}, report
-    checks.append('GrokBot direct human approval, single dispatch, replay suppression and expired-unknown reconciliation')
+    checks.append('owner-credential approval, agents denied, single dispatch, replay suppression and expired-unknown reconciliation')
 
-    # Verify strict require_separate_approver mode too.
     config_path = ws / 'config.json'
     config = json.loads(config_path.read_text())
-    config['execution'] = {'require_separate_approver': True}
+
+    # Autonomous mode: agents send alone, except always_ask channels.
+    config['execution'] = {'mode': 'autonomous', 'always_ask': ['linkedin']}
+    config_path.write_text(json.dumps(config))
+    auto = call('closer', 'crm_actions', {'op': 'plan', 'key': 'auto-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'email', 'recipient': 'marina@example.test', 'body': 'Autonomous check'}})['value']
+    assert auto['state'] == 'ready' and not auto['needs_approval'], auto
+    assert auto['approval']['basis'] == 'rule' and auto['approval']['rule_ref'] == 'execution.mode=autonomous' and auto['approval']['payload_hash'] == auto['payload_hash'], auto
+    auto_disp = call('closer', 'crm_actions', {'op': 'dispatch', 'key': 'auto-go', 'dispatch': {'action_id': auto['id'], 'payload_hash': auto['payload_hash']}})['value']
+    call('closer', 'crm_actions', {'op': 'outcome', 'key': 'auto-unk', 'outcome': {'action_id': auto['id'], 'dispatch_token': auto_disp['dispatch_token'], 'outcome': 'unknown', 'detail': 'provider timeout'}})
+    blocked = call('closer', 'crm_actions', {'op': 'plan', 'key': 'auto-replacement', 'plan': {'opportunity_id': deal['id'], 'channel': 'email', 'recipient': 'marina@example.test', 'body': 'Autonomous check'}}, ok=False)
+    assert blocked['code'] == 'outcome_unknown', blocked
+    call('closer', 'crm_actions', {'op': 'outcome', 'key': 'auto-reconcile', 'outcome': {'action_id': auto['id'], 'dispatch_token': auto_disp['dispatch_token'], 'outcome': 'failed', 'detail': 'provider confirms not sent'}})
+    asked = call('closer', 'crm_actions', {'op': 'plan', 'key': 'ask-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'linkedin', 'recipient': 'marina', 'body': 'Always ask check'}})['value']
+    assert asked['state'] == 'awaiting_approval', asked
+    assert call('closer', 'crm_status', {'section': 'capabilities'})['approval_policy']['mode'] == 'autonomous'
+    config['execution'] = {'mode': 'sometimes'}
+    config_path.write_text(json.dumps(config))
+    bad_mode = subprocess.run([str(ws/'bin/crm'), 'call', '--workspace', str(ws), '--token-file', str(ws/'tokens'/'closer.token'), '--tool', 'crm_status'],
+                              input='{}', capture_output=True, text=True, timeout=30)
+    assert bad_mode.returncode != 0 and 'execution.mode' in (bad_mode.stdout + bad_mode.stderr), bad_mode
+    checks.append('autonomous mode skips approval except always_ask channels; invalid modes are rejected')
+
+    # Rule approvals must describe the policy used at dispatch, not a revoked rule.
+    config['execution'] = {'auto_approve': ['email']}
+    config_path.write_text(json.dumps(config))
+    rule_act = call('closer', 'crm_actions', {'op': 'plan', 'key': 'rule-switch-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'email', 'recipient': 'rule@example.test', 'body': 'Changed rule fixture'}})['value']
+    assert rule_act['approval']['rule_ref'] == 'execution.auto_approve=email'
+    config['execution'] = {'mode': 'autonomous'}
+    config_path.write_text(json.dumps(config))
+    result = call('closer', 'crm_actions', {'op': 'dispatch', 'key': 'rule-switch-dispatch', 'dispatch': {'action_id': rule_act['id'], 'payload_hash': rule_act['payload_hash']}})['value']
+    assert result['send_authorized']
+    with sqlite3.connect(ws/'crm.db') as db:
+        stored = json.loads(db.execute('SELECT payload FROM actions WHERE id=?', (rule_act['id'],)).fetchone()[0])
+    assert stored['approval']['rule_ref'] == 'execution.mode=autonomous'
+    assert stored['approval']['payload_hash'] == rule_act['payload_hash']
+    checks.append('dispatch records the currently applicable rule after policy changes')
+
+    # Legacy opt-in: an agent relays the human's yes from chat with a note.
+    config['execution'] = {'allow_chat_approval': True}
+    config_path.write_text(json.dumps(config))
+    chat_act = call('closer', 'crm_actions', {'op': 'plan', 'key': 'chat-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'telegram', 'recipient': '@marina', 'body': 'Chat approval check'}})['value']
+    assert call('closer', 'crm_actions', {'op': 'approve', 'key': 'chat-no-note', 'approve': {'action_id': chat_act['id'], 'payload_hash': chat_act['payload_hash'], 'decision': 'approve'}}, ok=False)['code'] == 'approval_required'
+    call('closer', 'crm_actions', {'op': 'approve', 'key': 'chat-yes', 'approve': {'action_id': chat_act['id'], 'payload_hash': chat_act['payload_hash'], 'decision': 'approve', 'note': 'Human approved in chat'}})
+    checks.append('legacy allow_chat_approval still requires a recorded note')
+
+    # Verify strict require_separate_approver mode too.
+    config['execution'] = {'require_separate_approver': True, 'allow_chat_approval': True}
     config_path.write_text(json.dumps(config))
     strict_act = call('closer', 'crm_actions', {'op': 'plan', 'key': 'strict-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'x', 'recipient': '@marina', 'body': 'Strict mode check'}})['value']
     assert call('closer', 'crm_actions', {'op': 'approve', 'key': 'strict-self', 'approve': {'action_id': strict_act['id'], 'payload_hash': strict_act['payload_hash'], 'decision': 'approve', 'note': 'human yes'}}, ok=False)['code'] == 'forbidden'

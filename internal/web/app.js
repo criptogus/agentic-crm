@@ -1,15 +1,195 @@
-const $=s=>document.querySelector(s);let state={view:'pipeline',brain:{entities:[],issues:[]},deals:[],actions:[],schema:{pipelines:[]}};
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path,data){const r=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});let v;try{v=await r.json()}catch{throw Error('Response unavailable. Try again.')}if(!r.ok)throw Error(v.error||'Operation failed.');return v}
-function fail(e){$('#error').hidden=false;$('#error').textContent=e.message;$('#error').focus()}
-async function load(){try{const [brain,deals,actions,schema]=await Promise.all([api('brain'),api('deals'),api('actions'),api('schema')]);Object.assign(state,{brain,deals,actions,schema});$('#mode').textContent=brain.read_only?'External brain · read-only':'Native brain · local workspace';$('#error').hidden=true;render()}catch(e){fail(e)}}
-const entityName=id=>state.brain.entities.find(e=>e.id===id)?.name||'Unlinked / source unavailable';
-const currentStages=()=>{const p=state.schema.pipelines?.[0];return p?.stages||[{id:'lead',name:'Lead'},{id:'qualified',name:'Qualified'},{id:'proposal',name:'Proposal'},{id:'won',name:'Won'},{id:'lost',name:'Lost'}]};
-function render(){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===state.view));$('#new-deal').hidden=state.view!=='pipeline';$('#stats').hidden=state.view!=='pipeline';const titles={pipeline:['Agent operations.','Inspect opportunities and configured stages operated by AI agents.'],people:['Entity & playbook context.','Source-backed entities and playbooks available to authorized agents.'],drafts:['Planned & scheduled actions.','Inspect unified outbound actions, approvals and delivery receipts.'],integration:['Brain provider.','Inspect source capabilities and read diagnostics.']};$('#title').innerHTML=titles[state.view][0];$('#subtitle').textContent=titles[state.view][1];$('#stats').innerHTML=[['Open opportunities',state.deals.filter(d=>d.category==='open'||(!d.category&&!['won','lost'].includes(d.stage))).length],['Entities & playbooks',state.brain.entities.length],['Actions',state.actions.length]].map(([label,n])=>`<div class="stat"><small>${label}</small><strong>${n.toString().padStart(2,'0')}</strong></div>`).join('');if(state.view==='pipeline')pipeline();if(state.view==='people')people();if(state.view==='drafts')actionsView();if(state.view==='integration')integration()}
-function pipeline(){const st=currentStages();$('#content').innerHTML='<div class="board">'+st.map(({id:stage,name:label})=>{const ds=state.deals.filter(d=>d.stage===stage);return `<section class="column"><h2>${esc(label||stage)}<span>${ds.length}</span></h2>${ds.length?ds.map(d=>`<article class="card"><span class="tag">${esc(entityName(d.entity_id))}</span><h3>${esc(d.title)}</h3><p>${esc(d.currency)} ${((d.amount_minor??0)/100).toLocaleString('en-US',{minimumFractionDigits:2})}</p><p>${esc(d.next_action||'No next action recorded')}${d.due?' · '+esc(d.due):''}</p><label>Stage<select data-stage="${d.id}">${st.map(s=>`<option value="${esc(s.id)}" ${s.id===d.stage?'selected':''}>${esc(s.name||s.id)}</option>`).join('')}</select></label><button data-edit="${d.id}">Edit</button></article>`).join(''):'<div class="empty">No opportunities in this stage.<br>Agents create them with crm_save_opportunity.</div>'}</section>`}).join('')+'</div>';document.querySelectorAll('[data-stage]').forEach(el=>el.onchange=async()=>{const d=state.deals.find(d=>d.id===el.dataset.stage);try{await api('deals',{...d,stage:el.value});await load()}catch(e){fail(e);el.value=d.stage}});document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>dealForm(state.deals.find(d=>d.id===b.dataset.edit)))}
-function people(){$('#content').innerHTML=`<div class="toolbar"><input id="search" aria-label="Search entities" placeholder="Search by name or context…">${state.brain.read_only?'':'<button id="new-person">+ Create entity</button>'}</div><div class="grid" id="entities"></div>`;const show=q=>{$('#entities').innerHTML=state.brain.entities.filter(e=>(e.name+' '+e.content).toLowerCase().includes(q.toLowerCase())).map(e=>`<article class="card"><span class="tag">${esc(e.kind)}</span><h3>${esc(e.name)}</h3><p>${esc(e.metadata?.role||e.metadata?.company||'Context available at source')}</p><details><summary>Inspect context and source</summary><pre>${esc(e.content.slice(0,4000))}</pre><p class="source">${esc(e.source)}<br>Revision ${esc(e.revision.slice(0,12))}</p></details></article>`).join('')||'<div class="empty">No entities found. Create a native entity or inspect the provider mapping.</div>'};show('');$('#search').oninput=e=>show(e.target.value);if($('#new-person'))$('#new-person').onclick=()=>modal('Create entity',`<label>Kind<select name="kind"><option value="person">Person</option><option value="organization">Organization</option><option value="playbook">Playbook</option></select></label><label>Name<input name="name" required maxlength="200"></label>`,async f=>api('entities',Object.fromEntries(f)))}
-function actionsView(){$('#content').innerHTML=state.actions.length?'<div class="grid">'+state.actions.map(a=>`<article class="card"><span class="tag">${esc(a.state)} · ${esc(a.payload?.channel||'channel')}</span><h3>${esc(a.payload?.recipient||'')}</h3><pre>${esc(a.payload?.body||'')}</pre><p class="source">Payload ${esc((a.payload_hash||'').slice(0,12))}${a.due?' · Due '+esc(a.due):''}</p></article>`).join('')+'</div>':'<div class="card empty">No actions recorded. Agents plan or schedule actions via crm_actions.</div>'}
-function integration(){$('#content').innerHTML=`<article class="card wide"><span class="tag">${state.brain.read_only?'Markdown provider':'Native provider'}</span><h2>${state.brain.read_only?'External source remains authoritative.':'Native memory is available.'}</h2><p>${state.brain.entities.length} entities/playbooks found in this scan. ${state.brain.issues.length} read diagnostics.</p><p>${state.brain.read_only?'External writes are disabled. Source changes appear automatically.':'Agents can create and update native entities and playbooks with revision checks.'}</p><p>Approval happens inside GrokBot when required; outbound delivery uses the host agent connectors with single-dispatch tokens and receipts.</p><button id="refresh">Refresh provider status</button><details><summary>Read diagnostics</summary><pre>${esc(state.brain.issues.join('\n')||'No diagnostics.')}</pre></details></article>`;$('#refresh').onclick=load}
-function modal(title,html,save){$('#dialog-title').textContent=title;$('#fields').innerHTML=html;$('#form-error').textContent='';$('#form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{await save(new FormData(e.target));$('#dialog').close();await load()}catch(err){$('#form-error').textContent=err.message;$('#form-error').focus()}finally{button.disabled=false}};$('#dialog').showModal()}
-function dealForm(d){modal(d?'Edit opportunity':'Create opportunity',`<label>Title<input name="title" required maxlength="300" value="${esc(d?.title||'')}" placeholder="Example: Operations pilot"></label><label>Entity<select name="entity_id"><option value="">Unlinked</option>${state.brain.entities.filter(e=>e.kind!=='playbook').map(e=>`<option value="${esc(e.id)}" ${e.id===d?.entity_id?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label><label>Amount<input name="amount" type="number" min="0" step="0.01" value="${(d?.amount_minor||0)/100}" required></label><label>Currency<input name="currency" maxlength="3" minlength="3" pattern="[A-Z]{3}" value="${esc(d?.currency||'BRL')}" required></label><label>Next action<input name="next_action" value="${esc(d?.next_action||'')}" placeholder="Example: Prepare scope"></label><label>Follow-up date<input name="due" type="date" value="${esc(d?.due||'')}"></label>`,async f=>{const values=Object.fromEntries(f);const amount=Math.round(Number(values.amount)*100);delete values.amount;return api('deals',{...(d||{stage:currentStages()[0]?.id||'lead'}),...values,amount_minor:amount})})}
-$('#close').onclick=()=>$('#dialog').close();$('#new-deal').onclick=()=>dealForm();document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{state.view=b.dataset.view;render()});load();
+// Owner console: approve or reject the exact text of outbound messages, and see
+// the pipeline. Every data call goes through the scoped tools API; in a policy
+// workspace the owner's approval key travels as a bearer token and stays in
+// sessionStorage for this tab only.
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const T = {
+  en: {
+    retry: 'Try again', network_error: 'Connection failed. Check the service and try again.', previous: 'Previous', next: 'Next', loading: 'Loading…', page: 'Page', console: 'OWNER CONSOLE', nav_approvals: 'Approvals', nav_pipeline: 'Pipeline', nav_messages: 'Messages', nav_report: 'Report', logout: 'Sign out',
+    report_title: 'Report.', report_sub: 'The last 7 days, in plain words.', late: 'Late promises', due_soon: 'Next steps due', waiting: 'Waiting for you', none: 'None.',
+    login_title: 'Paste your owner approval key', login_help: 'Setup created it for you (tokens/owner.token in the workspace). It stays in this browser tab only. Never give it to an agent.',
+    login_label: 'Owner key', login_button: 'Open console', footer: 'AI agents work through MCP. You decide what goes out.',
+    bad_key: 'This key was not accepted.', connecting: 'Connecting to workspace…',
+    mode_approval: 'Approval mode: a person approves each message', mode_autonomous: 'Autonomous mode: agents send on their own',
+    approvals_title: 'Messages waiting for you.', approvals_sub: 'Agents cannot send these until you approve the exact text below.',
+    approvals_auto: 'Autonomous mode is on, so only channels set to always ask wait here.',
+    none_pending: 'Nothing is waiting for your approval.', approve: 'Approve', reject: 'Reject', note: 'Note (optional)',
+    to: 'To', via: 'Channel', deal: 'Opportunity', why: 'Why the agent wants to send it', expires: 'Expires',
+    approved: 'Approved. The agent can now send it once.', rejected: 'Rejected. It will not be sent.',
+    pipeline_title: 'Pipeline.', pipeline_sub: 'Opportunities your agents are working.', none_deals: 'No opportunities yet.',
+    no_next: 'No next action recorded', messages_title: 'Messages.', messages_sub: 'What agents planned, what you approved and what was delivered.',
+    none_messages: 'No messages yet.', unlinked: 'Unlinked',
+    state: {awaiting_approval: 'Waiting for you', ready: 'Ready to send', scheduled: 'Scheduled', dispatched: 'Sending', delivered: 'Delivered', failed: 'Failed', unknown: 'Outcome unknown', rejected: 'Rejected', cancelled: 'Cancelled', expired: 'Expired'}
+  },
+  'pt-BR': {
+    retry: 'Tentar novamente', network_error: 'Falha de conexão. Verifique o serviço e tente novamente.', previous: 'Anterior', next: 'Próxima', loading: 'Carregando…', page: 'Página', console: 'PAINEL DO DONO', nav_approvals: 'Aprovações', nav_pipeline: 'Funil', nav_messages: 'Mensagens', nav_report: 'Relatório', logout: 'Sair',
+    report_title: 'Relatório.', report_sub: 'Os últimos 7 dias, em palavras simples.', late: 'Promessas atrasadas', due_soon: 'Próximos passos vencendo', waiting: 'Esperando você', none: 'Nenhum.',
+    login_title: 'Cole sua chave de aprovação', login_help: 'A instalação criou essa chave para você (tokens/owner.token na pasta do CRM). Ela fica só nesta aba do navegador. Nunca entregue a um agente.',
+    login_label: 'Chave do dono', login_button: 'Abrir painel', footer: 'Os agentes trabalham pelo MCP. Você decide o que sai.',
+    bad_key: 'Essa chave não foi aceita.', connecting: 'Conectando ao CRM…',
+    mode_approval: 'Modo aprovação: uma pessoa aprova cada mensagem', mode_autonomous: 'Modo autônomo: os agentes enviam sozinhos',
+    approvals_title: 'Mensagens esperando por você.', approvals_sub: 'Os agentes só podem enviar depois que você aprovar o texto exato abaixo.',
+    approvals_auto: 'O modo autônomo está ligado, então só esperam aqui os canais marcados para sempre perguntar.',
+    none_pending: 'Nada esperando sua aprovação.', approve: 'Aprovar', reject: 'Recusar', note: 'Observação (opcional)',
+    to: 'Para', via: 'Canal', deal: 'Oportunidade', why: 'Por que o agente quer enviar', expires: 'Expira em',
+    approved: 'Aprovada. O agente pode enviar uma vez.', rejected: 'Recusada. Não será enviada.',
+    pipeline_title: 'Funil.', pipeline_sub: 'Oportunidades em que seus agentes estão trabalhando.', none_deals: 'Nenhuma oportunidade ainda.',
+    no_next: 'Sem próximo passo registrado', messages_title: 'Mensagens.', messages_sub: 'O que os agentes planejaram, o que você aprovou e o que foi entregue.',
+    none_messages: 'Nenhuma mensagem ainda.', unlinked: 'Sem vínculo',
+    state: {awaiting_approval: 'Esperando você', ready: 'Pronta para enviar', scheduled: 'Agendada', dispatched: 'Enviando', delivered: 'Entregue', failed: 'Falhou', unknown: 'Resultado incerto', rejected: 'Recusada', cancelled: 'Cancelada', expired: 'Expirada'}
+  }
+};
+let lang = 'en', view = 'approvals', caps = null, token = '', offset = 0, renderEpoch = 0;
+const pageSize = 5;
+try { token = sessionStorage.getItem('crm-owner-key') || '' } catch {}
+const t = k => (T[lang] && T[lang][k]) || T.en[k] || k;
+const stateLabel = s => (T[lang].state || {})[s] || T.en.state[s] || s;
+
+async function tool(name, args) {
+  const headers = {'Content-Type': 'application/json'};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  let r;
+  try { r = await fetch('/api/tools/' + name, {method: 'POST', headers, body: JSON.stringify(args || {})}) } catch { throw Error(t('network_error')) }
+  if (r.status === 401) { const e = Error(t('bad_key')); e.auth = true; throw e }
+  let v; try { v = await r.json() } catch { throw Error('Response unavailable. Try again.') }
+  if (!v.ok) throw Error((v.error && v.error.message) || 'Operation failed.');
+  return v.data;
+}
+const items = d => (d && d.items) || [];
+const key = p => p + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+
+function translate() {
+  document.documentElement.lang = lang === 'pt-BR' ? 'pt-BR' : 'en-US';
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t) });
+}
+function fail(e) { $('#app').hidden = false; $('#error').hidden = false; $('#error').textContent = e.message; const retry = document.createElement('button'); retry.textContent = t('retry'); retry.onclick = () => caps ? render() : start(); $('#error').append(document.createElement('br'), retry); $('#error').focus() }
+function notice(msg) { $('#notice').textContent = msg; setTimeout(() => { if ($('#notice').textContent === msg) $('#notice').textContent = '' }, 6000) }
+
+async function start() {
+  translate();
+  $('#mode').textContent = t('connecting');
+  try {
+    caps = await tool('crm_status', {section: 'capabilities'});
+  } catch (e) {
+    if (e.auth) return showLogin(token ? e.message : '');
+    return fail(e);
+  }
+  lang = T[caps.owner_language] ? caps.owner_language : 'en';
+  translate();
+  const mode = (caps.approval_policy && caps.approval_policy.mode) || 'approval';
+  $('#mode').textContent = t('mode_' + mode);
+  $('#mode-label').textContent = mode === 'autonomous' ? t('mode_autonomous') : t('mode_approval');
+  $('#login').hidden = true; $('#app').hidden = false; $('#logout').hidden = !token;
+  render();
+}
+function showLogin(err) {
+  $('#app').hidden = true; $('#login').hidden = false; $('#mode').textContent = '';
+  $('#login-error').textContent = err || '';
+  $('#token').focus();
+}
+$('#login-form').onsubmit = e => {
+  e.preventDefault();
+  token = $('#token').value.trim();
+  try { sessionStorage.setItem('crm-owner-key', token) } catch {}
+  $('#token').value = '';
+  start();
+};
+$('#logout').onclick = () => { token = ''; try { sessionStorage.removeItem('crm-owner-key') } catch {}; showLogin('') };
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.view; offset = 0; $('#notice').textContent = ''; render() });
+
+async function render() {
+  const epoch = ++renderEpoch, selected = view;
+  const labels = {approvals: ['approvals_title','approvals_sub'], pipeline: ['pipeline_title','pipeline_sub'], messages: ['messages_title','messages_sub'], report: ['report_title','report_sub']};
+  heading(t(labels[selected][0]), t(labels[selected][1]));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === selected));
+  $('#error').hidden = true;
+  $('#pager').hidden = true;
+  $('#content').setAttribute('aria-busy', 'true');
+  $('#content').textContent = t('loading');
+  try {
+    const pending = await tool('crm_actions', {op: 'list', state: 'awaiting_approval', limit: 1, output: {fields: ['total']}});
+    if (epoch !== renderEpoch) return;
+    $('#pending-count').textContent = String(pending.total || 0).padStart(2, '0');
+    if (selected === 'report') {
+      const data = await tool('crm_reports', {kind: 'owner', days: 7});
+      if (epoch === renderEpoch) report(data);
+      return;
+    }
+    let data;
+    if (selected === 'pipeline') {
+      data = await tool('crm_list_opportunities', {limit: pageSize, offset, output: {fields: ['items.id', 'items.title', 'items.stage', 'items.currency', 'items.amount_minor', 'items.next_action', 'items.due', 'items.owner', 'total', 'next_offset'], max_bytes: 131072}});
+      if (epoch !== renderEpoch) return;
+      pipeline(items(data));
+    } else {
+      data = await tool('crm_actions', {op: 'list', ...(selected === 'approvals' ? {state: 'awaiting_approval'} : {}), limit: pageSize, offset, output: {fields: ['items.id','items.state','items.payload','items.payload_hash','items.approval_expires_at','items.updated_at','total','next_offset'], max_bytes: 131072}});
+      if (epoch !== renderEpoch) return;
+      const ids = [...new Set(items(data).map(a => a.payload && a.payload.opportunity_id).filter(Boolean))];
+      const deals = ids.length ? await tool('crm_list_opportunities', {ids, limit: pageSize, output: {fields: ['items.id','items.title']}}) : {items: []};
+      if (epoch !== renderEpoch) return;
+      const titles = Object.fromEntries(items(deals).map(d => [d.id, d.title]));
+      if (selected === 'approvals') approvals(items(data), titles); else messages(items(data), titles);
+    }
+    $('#pager').hidden = false;
+    $('#page-label').textContent = t('page') + ' ' + (Math.floor(offset / pageSize) + 1);
+    $('#previous').textContent = t('previous'); $('#next').textContent = t('next');
+    $('#previous').disabled = offset === 0; $('#next').disabled = data.next_offset == null;
+    $('#previous').onclick = () => { offset = Math.max(0, offset - pageSize); render() };
+    $('#next').onclick = () => { if (data.next_offset != null) { offset = data.next_offset; render() } };
+  } catch (e) {
+    if (epoch !== renderEpoch) return;
+    $('#content').textContent = '';
+    e.auth ? showLogin(e.message) : fail(e);
+  } finally {
+    if (epoch === renderEpoch) $('#content').removeAttribute('aria-busy');
+  }
+}
+function heading(title, sub) { $('#title').textContent = title; $('#subtitle').textContent = sub }
+
+function messageCard(a, titles, withButtons) {
+  const p = a.payload || {};
+  return `<article class="card"><span class="tag">${esc(stateLabel(a.state))} · ${esc(p.channel)}</span>
+    <h3>${esc(t('to'))}: ${esc(p.recipient)}</h3>
+    <p>${esc(t('deal'))}: ${esc(titles[p.opportunity_id] || t('unlinked'))}</p>
+    ${p.subject ? `<p><strong>${esc(p.subject)}</strong></p>` : ''}<pre>${esc(p.body)}</pre>
+    ${p.rationale ? `<p>${esc(t('why'))}: ${esc(p.rationale)}</p>` : ''}
+    ${a.approval_expires_at && withButtons ? `<p class="source">${esc(t('expires'))}: ${esc(new Date(a.approval_expires_at).toLocaleString(lang))}</p>` : ''}
+    ${withButtons ? `<label>${esc(t('note'))}<input data-note="${esc(a.id)}" maxlength="500"></label>
+    <div class="actions"><button class="primary" data-decide="approve" data-id="${esc(a.id)}" data-hash="${esc(a.payload_hash)}">${esc(t('approve'))}</button>
+    <button data-decide="reject" data-id="${esc(a.id)}" data-hash="${esc(a.payload_hash)}">${esc(t('reject'))}</button></div>` : ''}</article>`;
+}
+function approvals(list, titles) {
+  const auto = caps && caps.approval_policy && caps.approval_policy.mode === 'autonomous';
+  heading(t('approvals_title'), auto ? t('approvals_auto') : t('approvals_sub'));
+  $('#content').innerHTML = list.length ? '<div class="grid">' + list.map(a => messageCard(a, titles, true)).join('') + '</div>' : `<div class="card empty">${esc(t('none_pending'))}</div>`;
+  document.querySelectorAll('[data-decide]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const decision = b.dataset.decide;
+    const typed = (document.querySelector(`[data-note="${CSS.escape(b.dataset.id)}"]`) || {}).value || '';
+    try {
+      await tool('crm_actions', {op: 'approve', key: key('owner-' + decision), approve: {action_id: b.dataset.id, payload_hash: b.dataset.hash, decision, note: typed.trim() || 'Decided by the owner in the owner console'}});
+      notice(decision === 'approve' ? t('approved') : t('rejected'));
+      render();
+    } catch (e) { b.disabled = false; e.auth ? showLogin(e.message) : fail(e) }
+  });
+}
+function pipeline(deals) {
+  heading(t('pipeline_title'), t('pipeline_sub'));
+  if (!deals.length) { $('#content').innerHTML = `<div class="card empty">${esc(t('none_deals'))}</div>`; return }
+  const stages = [...new Set(deals.map(d => d.stage))];
+  $('#content').innerHTML = '<div class="board">' + stages.map(stage => {
+    const ds = deals.filter(d => d.stage === stage);
+    return `<section class="column"><h2>${esc(stage)}<span>${ds.length}</span></h2>${ds.map(d => `<article class="card"><h3>${esc(d.title)}</h3><p>${esc(d.currency)} ${((d.amount_minor || 0) / 100).toLocaleString(lang, {minimumFractionDigits: 2})}</p><p>${esc(d.next_action || t('no_next'))}${d.due ? ' · ' + esc(d.due) : ''}</p>${d.owner ? `<p class="source">${esc(d.owner)}</p>` : ''}</article>`).join('')}</section>`;
+  }).join('') + '</div>';
+}
+function messages(list, titles) {
+  heading(t('messages_title'), t('messages_sub'));
+  list.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  $('#content').innerHTML = list.length ? '<div class="grid">' + list.map(a => messageCard(a, titles, false)).join('') + '</div>' : `<div class="card empty">${esc(t('none_messages'))}</div>`;
+}
+function report(r) {
+  heading(t('report_title'), t('report_sub'));
+  const list = (label, rows) => `<article class="card"><h3>${esc(label)}</h3>${rows.length ? '<ul>' + rows.map(x => `<li>${esc(x.opportunity ? x.opportunity + ': ' : '')}${esc(x.what)}${x.due ? ' · ' + esc(x.due.slice(0, 10)) : ''}</li>`).join('') + '</ul>' : `<p>${esc(t('none'))}</p>`}</article>`;
+  $('#content').innerHTML = `<article class="card wide"><pre>${esc(r.text)}</pre></article><div class="grid">${list(t('waiting'), r.waiting_for_you)}${list(t('late'), r.late_promises)}${list(t('due_soon'), r.next_actions_due)}</div>`;
+}
+start();

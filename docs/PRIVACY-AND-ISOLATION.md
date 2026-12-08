@@ -11,7 +11,8 @@ access to the CRM. Everything here is configured by the owner; agents cannot cha
   "blocked_levels": ["restricted", "secret", "family"],
   "confidential_levels": ["confidential"],
   "hidden_statuses": ["archived", "superseded", "inactive"],
-  "read_audit_days": 180
+  "read_audit_days": 180,
+  "read_audit_required": false
 }
 ```
 
@@ -26,16 +27,21 @@ access to the CRM. Everything here is configured by the owner; agents cannot cha
 ```json
 {"id": "marketing", "role": "sdr", "token_sha256": "...",
  "brain": {"allow_folders": ["Companies"], "deny_tags": ["board", "family"],
+           "deny_folders": ["Companies/Private"], "deny_ids": ["native:example"],
+           "deny_values": {"relationship": ["family", "board"], "company": ["Acme Holdings"]},
            "fields": ["role", "company", "tier"]}}
 ```
 
 - `allow_folders`: brain-relative folders this agent may read (empty = all mapped).
+- `deny_folders`: excluded brain-relative folders and their descendants; takes precedence over `allow_folders`. Absolute paths and traversal are rejected for both lists.
+- `deny_ids`: exact entity IDs, as returned by `crm_search`, that are invisible.
+- `deny_values`: hide entities when a scalar or list frontmatter value matches a listed value, ignoring case, surrounding whitespace and quotes. Up to 20 fields and 50 values per field; field names contain 1–64 ASCII letters, digits, underscores or hyphens.
 - `deny_tags`: entities with any of these tags are invisible.
 - `fields`: metadata returned; add `"body"` to include note text. Name and type are
   always returned. Empty = the default safe set plus body.
 
 The projection is applied where the brain is read, so search, entity reads,
-`crm_get_context`, briefs, insights, the playbooks resource and link validation all
+`crm_get_context`, briefs, insights, events, the playbooks resource and link validation all
 obey it. No copy of the data is made. Hidden entities answer `not_found`.
 
 ## 3. Read audit
@@ -46,6 +52,15 @@ insights, opportunity lists, reports, events) and every refusal (`forbidden`,
 and time. No content, query text or payload is stored. Read it with
 `crm_reports {kind: "access_audit", audit: {actor?, record_id?, decision?: allow|denied, since?}}`
 (scope `audit:read`). Rows older than `read_audit_days` are pruned.
+
+Set `access.read_audit_required` to `true` to withhold successful audited tool
+results if any audit row fails to write. The tool returns retryable
+`audit_unavailable`; retry later or ask the owner to restore auditing. Refusals
+remain refusals. The playbooks resource also withholds its documents on an audit
+write failure. The default is `false`, which returns results despite audit failures.
+`crm_status` readiness reports `read_audit.required` and
+`read_audit.failures_since_start`: a process-wide count of failed row writes since
+startup, without record content. This counter resets on process restart.
 
 ## 4. Data subject requests (owner CLI)
 

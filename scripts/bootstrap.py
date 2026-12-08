@@ -8,6 +8,9 @@ import tempfile
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--workspace', required=True)
+parser.add_argument('--profile', choices=['core', 'agent-full'], default='core')
+parser.add_argument('--mode', choices=['approval', 'autonomous'], default='approval')
+parser.add_argument('--language', choices=['en', 'pt-BR'], default='en')
 parser.add_argument('--brain-config', default='')
 parser.add_argument('--native-tasks', action='store_true')
 parser.add_argument('--binary', default='')
@@ -24,7 +27,7 @@ args = parser.parse_args()
 repo = pathlib.Path(__file__).resolve().parents[1]
 
 def invoke(binary_path: str) -> int:
-    cmd = [binary_path, 'setup', '--workspace', args.workspace, '--worker-interval', args.worker_interval,
+    cmd = [binary_path, 'setup', '--workspace', args.workspace, '--profile', args.profile, '--mode', args.mode, '--language', args.language, '--worker-interval', args.worker_interval,
            '--wake-cooldown-seconds', str(args.wake_cooldown_seconds),
            '--backup-interval-hours', str(args.backup_interval_hours)]
     if args.brain_config:

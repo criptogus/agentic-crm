@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -23,7 +24,7 @@ import (
 )
 
 func main() {
-	if e := run(); e != nil {
+	if e := run(); e != nil && !errors.Is(e, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
@@ -52,6 +53,17 @@ func readPrivateTokenFile(path string) (string, error) {
 }
 
 func run() error {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--help", "-h", "help":
+			fmt.Println("Agentic CRM — structured CRM for AI agents\nUsage: crm <command> [options]\nCommands: setup init mcp call serve work doctor search export reference version\nOwner tools: import-suggest import shadow-report assign-ids backup-keygen backup verify-backup restore subject-export subject-erase\nUse crm <command> -h for command options.")
+			return nil
+		case "version", "--version":
+			fmt.Println("agentic-crm " + agent.Version())
+			return nil
+		}
+	}
+
 	if len(os.Args) < 2 {
 		return fmt.Errorf("usage: crm setup|init|mcp|call|work|serve|doctor|search|export|backup-keygen|backup|verify-backup|restore|subject-export|subject-erase|import-suggest|import|shadow-report|assign-ids --workspace DIR [--token-file FILE] [--config FILE]")
 	}
@@ -79,6 +91,7 @@ func run() error {
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	dir := f.String("workspace", "data", "private CRM workspace")
 	cfg := f.String("config", "", "brain config; defaults to workspace/config.json")
+	requireProfile := f.String("require-profile", "", "doctor: require agent-full configuration readiness")
 	query := f.String("query", "", "search text")
 	tool := f.String("tool", "", "tool name for call; JSON arguments are read from stdin")
 	policyPath := f.String("policy", "", "owner-controlled policy file")
@@ -90,7 +103,13 @@ func run() error {
 	port := f.Int("port", 7331, "loopback port")
 	remote := f.String("remote", "", "mcp/call: forward tools to a crm serve URL (isolated mode; needs --token-file, never opens the workspace)")
 	if e := f.Parse(os.Args[2:]); e != nil {
+		if errors.Is(e, flag.ErrHelp) {
+			return nil
+		}
 		return e
+	}
+	if *requireProfile != "" && (cmd != "doctor" || *requireProfile != "agent-full") {
+		return errors.New("--require-profile agent-full is supported only by doctor")
 	}
 	if *remote != "" {
 		return runRemote(cmd, *remote, *tokenFile, *tool)
@@ -128,7 +147,7 @@ func run() error {
 			}
 		}
 		if cmd != "serve" && cmd != "mcp" && cmd != "call" && cmd != "work" && cmd != "doctor" {
-			return fmt.Errorf("policy mode supports only serve, mcp, call and work; use scoped tools")
+			return fmt.Errorf("policy mode supports only serve, mcp, call, work and doctor; use scoped tools")
 		}
 	}
 	if cmd == "init" {
@@ -150,8 +169,26 @@ func run() error {
 		if cmd == "doctor" {
 			report := map[string]any{"mode": c.Mode, "read_only": v.ReadOnly, "entities": len(v.Entities), "issues": v.Issues, "external_writes": false, "outbound_sending": false}
 			if ids, err := crm.AssignIDs(c, false, false); err == nil {
-				report["identity"] = map[string]any{"notes": ids.Notes, "without_id": ids.WithoutID, "duplicate_ids": ids.DuplicateIDs, "fix": "crm assign-ids --workspace DIR [--apply]"}
+				report["identity"] = map[string]any{"notes": ids.Notes, "without_id": ids.WithoutID, "duplicate_ids": ids.DuplicateIDs, "identity_sources": v.IdentitySources, "fix": "crm assign-ids --workspace DIR [--apply]"}
 			}
+			var covStore *crm.Store
+			if dbPath := filepath.Join(*dir, "crm.db"); fileExists(dbPath) {
+				if st, err := crm.Open(dbPath); err == nil {
+					covStore = st
+					defer st.DB.Close()
+				}
+			}
+			var withConf []string
+			if policy != nil {
+				withConf = []string{}
+				for _, p := range policy.Principals {
+					if p.Scopes["brain:read_confidential"] == "allow" {
+						withConf = append(withConf, p.ID)
+					}
+				}
+			}
+			sort.Strings(withConf)
+			report["coverage"] = crm.BuildCoverage(c, v, covStore, nil, policy == nil, withConf)
 			report["modules"] = map[string]bool{}
 			for _, m := range crm.KnownModules {
 				report["modules"].(map[string]bool)[m] = c.ModuleOn(m)
@@ -178,9 +215,18 @@ func run() error {
 				}
 				report["policy"] = pol
 			}
+			profileReady := true
+			if *requireProfile == "agent-full" {
+				profile := c.FullProfileReadiness(v)
+				report["profile_readiness"] = profile
+				profileReady = profile.Ready
+			}
 			e = encode(report)
 			if e != nil {
 				return e
+			}
+			if !profileReady {
+				return errors.New("agent-full configuration is not ready; inspect profile_readiness.blockers")
 			}
 			if len(v.Entities) == 0 {
 				return fmt.Errorf("no entities found: create native entities or review mapping")
@@ -194,6 +240,10 @@ func run() error {
 			}
 		}
 		return encode(filtered)
+	}
+	workspaceInfo, workspaceErr := os.Stat(*dir)
+	if workspaceErr != nil || !workspaceInfo.IsDir() {
+		return errors.New("workspace unavailable: initialize explicitly or restore the configured directory")
 	}
 	s, e := crm.Open(filepath.Join(*dir, "crm.db"))
 	if e != nil {
@@ -210,7 +260,7 @@ func run() error {
 		svc := agent.Service{Store: s, Brain: c, Principal: principal}
 		httpClient := &http.Client{Timeout: 5 * time.Second}
 		for {
-			result := svc.Cycle(agent.CycleInput{MaxActions: *maxActions})
+			result := svc.WorkerCycle(agent.CycleInput{MaxActions: *maxActions})
 			if result.OK {
 				backup := svc.ScheduledBackup(time.Now().UTC())
 				if !backup.OK {
@@ -229,7 +279,7 @@ func run() error {
 					fmt.Fprintln(os.Stderr, "wake delivery:", err)
 				}
 			}
-			if e := encode(result); e != nil {
+			if e := json.NewEncoder(os.Stdout).Encode(result); e != nil {
 				return e
 			}
 			if *once {
@@ -264,7 +314,7 @@ func run() error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		result := (agent.Service{Store: s, Brain: c, Principal: principal}).CallContext(ctx, *tool, raw)
-		if e := encode(result); e != nil {
+		if e := json.NewEncoder(os.Stdout).Encode(result); e != nil {
 			return e
 		}
 		if !result.OK {

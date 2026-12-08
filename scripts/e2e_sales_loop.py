@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory(prefix='crm-sales-loop-e2e-') as tmp:
     config_path = ws / 'config.json'
     config = json.loads(config_path.read_text())
     config['execution']['require_separate_approver'] = True
+    config['modules'] = {'learning': True, 'revenue': True}
     config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD'}]
     config_path.write_text(json.dumps(config))
     tokens = {name: 'synthetic-loop-' + name for name in ('sales', 'manager')}

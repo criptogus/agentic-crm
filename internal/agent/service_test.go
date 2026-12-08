@@ -26,6 +26,13 @@ func setup(t *testing.T) Service {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { s.DB.Close() })
+	// Tests exercise every tool, so the modules that are off by default are on here.
+	if c.Modules == nil {
+		c.Modules = map[string]bool{}
+	}
+	for _, m := range crm.DefaultOffModules {
+		c.Modules[m] = true
+	}
 	return Service{Store: s, Brain: c}
 }
 

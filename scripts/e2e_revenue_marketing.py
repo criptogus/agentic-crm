@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Synthetic real-binary revenue and marketing authorization through CLI, stdio MCP and loopback HTTP."""
+import datetime
 import hashlib
 import json
 import os
@@ -15,18 +16,28 @@ import urllib.request
 
 binary = str(pathlib.Path(sys.argv[1]).resolve())
 checks = []
+fit_customer_ids=[]
 with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     ws = pathlib.Path(tmp) / 'workspace'
     subprocess.run([binary, 'init', '--workspace', str(ws)], check=True, capture_output=True)
     config_path = ws / 'config.json'
     config = json.loads(config_path.read_text())
     config.setdefault('execution', {})['auto_approve'] = ['*']
+    config['modules'] = {'learning': True, 'revenue': True, 'marketing': True}
     config['execution']['require_separate_approver'] = True
-    config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD', 'recurring': True, 'interval': 'month'}]
+    config['products'] = [{'id': 'seat', 'name': 'Synthetic seat', 'price_minor': 10000, 'currency': 'USD', 'recurring': True, 'interval': 'month', 'family': 'software', 'format': 'subscription', 'attributes': {'deployment': 'cloud'}}, {'id': 'diagnostic', 'name': 'Diagnostic service'}, {'id': 'implementation', 'name': 'Implementation project'}, {'id': 'equipment', 'name': 'Equipment'}, {'id':'course','name':'Synthetic education service'}]
+    for product in config['products']:
+        if product['id'] in ('seat','equipment','implementation','course'):
+            product['available']=True
+            product['recommendation_rules']=[{'id':'repeat','from_product':product['id'],'intent':'renewal' if product['id']=='seat' else 'replenishment' if product['id']=='equipment' else 'expansion','priority':60}]
+    config['products'].append({'id':'advanced','name':'Synthetic advanced offering','recommendation_rules':[{'id':'fit','from_product':'seat','intent':'upgrade','priority':90,'minimum_attributes':{'employees':100}}]})
+    config['profile_fields']=['profile_installed_model','profile_operating_sites','profile_objective']
+    config['products'].append({'id':'consumable','name':'Synthetic compatible supplies','available':True,'recommendation_rules':[{'id':'compatible','from_product':'equipment','intent':'replenishment','priority':80,'required_attributes':{'profile_installed_model':'model-a'},'minimum_attributes':{'profile_operating_sites':2}}]})
+    next(p for p in config['products'] if p['id']=='implementation')['recommendation_rules'].append({'id':'follow_diagnostic','from_product':'diagnostic','intent':'complement','priority':75,'required_attributes':{'profile_objective':'implementation'}})
     config_path.write_text(json.dumps(config))
     tokens = {name: 'synthetic-growth-' + name for name in ('north', 'south', 'manager')}
     policy = {'principals': [{'id': name, 'role': 'crm_manager' if name == 'manager' else 'sales', 'person': name,
-        'team': name, 'visibility': 'all' if name == 'manager' else 'own', 'scopes': {'brain:write': 'allow'},
+        'team': name, 'visibility': 'all' if name == 'manager' else 'own', 'scopes': dict({'brain:write': 'allow'}, **({'brain:read_confidential':'allow'} if name=='manager' else {})),
         'token_sha256': hashlib.sha256(token.encode()).hexdigest()}
         for name, token in tokens.items()]}
     (ws / 'policy.json').write_text(json.dumps(policy))
@@ -35,6 +46,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         p = subprocess.run([binary, 'call', '--workspace', str(ws), '--tool', tool],
             input=json.dumps(args), text=True, capture_output=True, timeout=20,
             env=dict(os.environ, CRM_AGENT_TOKEN=tokens[actor]))
+        assert p.stdout.strip(), (p.returncode,p.stderr)
         result = json.loads(p.stdout)
         assert (p.returncode == 0) == result['ok'], (result, p.stderr)
         return result
@@ -62,12 +74,240 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         'kind': 'message', 'external_ref': 'synthetic-private-proof', 'visibility': 'private',
         'occurred_at': '2026-12-01T10:00:00Z', 'text': 'Synthetic private acceptance proof.'}}))['value']
 
+    cohort=[]
+    for i in range(5):
+        customer=ok(cli('north','crm_save_entity',{'key':'cohort-'+str(i),'entity':{'kind':'organization','name':'Synthetic cohort '+str(i)}}))['value']['id']
+        cohort.append(customer)
+        products=['diagnostic','implementation'] if i<2 else ['diagnostic'] if i==2 else ['equipment']
+        ok(cli('north','crm_save_opportunity',{'key':'purchase-'+str(i),'opportunity':{'title':'Synthetic purchase','entity_id':customer,'stage':'won','currency':'USD','products':products}}))
+    ok(cli('south','crm_save_opportunity',{'key':'hidden-cohort-open','opportunity':{'title':'Hidden coordination','entity_id':cohort[2],'stage':'lead','currency':'USD'}}))
+
+    yesterday=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=1)).date().isoformat()
+    ok(cli('manager','crm_marketing',{'op':'spend','key':'analytics-spend','spend':[{'day':yesterday,'platform':'meta','campaign':'synthetic-analytics','currency':'USD','amount_minor':1200}]}))
+    manager_report=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
+    assert manager_report['ads_status']=='available' and manager_report['ads'][0]['spend_minor']==1200,manager_report
+    assert manager_report['economics'][0]['cac']['value'] is None and manager_report['economics'][0]['ltv']['value'] is None
+
+    economics_ids=[]
+    evidence_ids=[]
+    economics_input={
+        'period_start':'2026-01-01','period_end':'2026-02-01','currency':'USD',
+        'coverage_complete':True,'acquired_customers':2,'census_ref':'synthetic-census',
+        'reconciliation_ref':'synthetic-close',
+        'costs':[{'id':cat,'category':cat,'amount_minor':1000 if cat=='advertising' else 2000 if cat=='payroll' else 0,
+                  'acquisition_bps':5000 if cat=='payroll' else 10000,'evidence_ref':'synthetic-ledger-'+cat}
+                 for cat in ('advertising','payroll','commissions','agencies','tools','events','other')],
+        'ltv':{'revenue_per_customer_period_minor':10000,'contribution_margin_bps':5000,
+               'retention_bps':5000,'discount_bps':0,'period_months':1,'horizon_periods':3,'evidence_ref':'synthetic-model'}}
+
+    def economics_journey(label, call):
+        payload=dict(economics_input,census_ref='synthetic-census-'+label)
+        args={'op':'economics_snapshot','key':'economics-'+label,'economics':payload}
+        saved=ok(call('crm_marketing',args))['value']
+        economics_ids.append(saved['id'])
+        assert saved['allocated_acquisition_cost_minor']==2000 and saved['cac']['value']==1000,saved
+        assert saved['cac']['status']=='declared_complete' and saved['ltv']['value']==8750 and saved['ltv_to_cac']==8.75,saved
+        assert ok(call('crm_marketing',args))['replayed']
+        read=ok(call('crm_reports',{'kind':'unit_economics','snapshot_id':saved['id']}))
+        assert read==saved,read
+        compact=ok(call('crm_reports',{'kind':'unit_economics','snapshot_id':saved['id'],'output':{'fields':['cac.value','ltv.value']}}))
+        assert compact['cac']['value']==1000 and compact['ltv']['value']==8750,compact
+        bad=dict(payload,coverage_complete=False)
+        denied(call('crm_marketing',{'op':'economics_snapshot','key':'incomplete-'+label,'economics':bad}),'invalid_input')
+        for missing in (True,False):
+            invalid_costs=json.loads(json.dumps(payload))
+            if missing:
+                del invalid_costs['costs'][0]['amount_minor']
+            else:
+                invalid_costs['costs'][0]['amount_minor']=None
+            invalid_result=call('crm_marketing',{'op':'economics_snapshot','key':'missing-cost-'+label+str(missing),'economics':invalid_costs})
+            denied(invalid_result)
+            assert invalid_result['error']['code'] in ('invalid_input','mcp_schema_validation'),invalid_result
+        denied(cli('north','crm_reports',{'kind':'unit_economics','snapshot_id':saved['id']}),'forbidden')
+        corrected=dict(payload,supersedes=saved['id'],acquired_customers=4)
+        update=ok(call('crm_marketing',{'op':'economics_snapshot','key':'correction-'+label,'economics':corrected}))['value']
+        assert update['cac']['value']==500 and update['id']!=saved['id'],update
+        assert ok(call('crm_reports',{'kind':'unit_economics','snapshot_id':saved['id']}))['cac']['value']==1000
+        checks.append(label+': complete declared CAC, finite LTV, immutable corrections, retry and access controls')
+        close={'period_start':payload['period_start'],'period_end':payload['period_end'],'currency':'USD',
+               'complete':True,'first_ever_only':True,'costs':payload['costs'],
+               'category_totals_minor':{'advertising':1000,'payroll':2000,'commissions':0,'agencies':0,'tools':0,'events':0,'other':0},
+               'census_total':2,'census':[{'day':(datetime.date(2026,1,1)+datetime.timedelta(days=i)).isoformat(),'customers':2 if i==0 else 0} for i in range(31)]}
+        imported={'source_ref':'synthetic-accounting-'+label,'revision':'1','cac':close}
+        args={'op':'economics_evidence','key':'evidence-'+label,'evidence':imported}
+        evidence=ok(call('crm_marketing',args))['value']
+        evidence_ids.append(evidence['id'])
+        assert ok(call('crm_marketing',args))['replayed']
+        reconciled=ok(call('crm_reports',{'kind':'cac_reconciliation','evidence_id':evidence['id'],'snapshot_id':saved['id']}))
+        assert reconciled['status']=='import_reconciled' and reconciled['imported_cac']['value']==1000 and reconciled['differences']==[],reconciled
+        differences=ok(call('crm_reports',{'kind':'cac_reconciliation','evidence_id':evidence['id'],'snapshot_id':update['id']}))
+        assert differences['status']=='mismatch' and differences['differences']==['acquired_customers_mismatch'],differences
+        bad=json.loads(json.dumps(imported));bad['revision']='bad';bad['cac']['category_totals_minor']['payroll']=1
+        denied(call('crm_marketing',{'op':'economics_evidence','key':'bad-control-'+label,'evidence':bad}),'invalid_input')
+        null_control=json.loads(json.dumps(imported));null_control['revision']='null';null_control['cac']['category_totals_minor']['other']=None
+        denied(call('crm_marketing',{'op':'economics_evidence','key':'null-control-'+label,'evidence':null_control}),'invalid_input')
+        changed=json.loads(json.dumps(imported));changed['cac']['census_total']=3;changed['cac']['census'][0]['customers']=3
+        denied(call('crm_marketing',{'op':'economics_evidence','key':'changed-source-'+label,'evidence':changed}),'idempotency_conflict')
+        today=datetime.datetime.now(datetime.timezone.utc).date()
+        date=lambda days:(today+datetime.timedelta(days=days)).isoformat()
+        history={'currency':'USD','population_ref':'synthetic-generic-population','horizon_days':30,'observed_through':date(0),
+                 'train_before':date(-120),'calibrate_before':date(-60),'complete':True,'disjoint_customers':True,
+                 'feature_known_at_acquisition':True,'customer_total':70,'cells':[]}
+        for fold,day in enumerate((-180,-100,-50)):
+            for i in range(10):
+                x=(i+1)*100
+                noise=(20//fold)*(-1 if i%2==0 else 1) if fold else 0
+                history['cells'].append({'acquired_on':date(day),'initial_value_minor':x,'contribution_minor':2*x+500+noise,'customers':2 if fold else 3})
+        import_history={'source_ref':'synthetic-outcomes-'+label,'revision':'1','ltv':history}
+        dataset=ok(call('crm_marketing',{'op':'economics_evidence','key':'history-'+label,'evidence':import_history}))['value']
+        evidence_ids.append(dataset['id'])
+        forecast=ok(call('crm_reports',{'kind':'ltv_forecast','evidence_id':dataset['id'],'initial_value_minor':550}))
+        assert forecast['status']=='calibrated_holdout' and forecast['value_minor']==1600 and forecast['lower_minor']==1580 and forecast['upper_minor']==1620,forecast
+        assert forecast['test_coverage']==1 and forecast['test_mae_minor']==10 and forecast['train_customers']==30 and forecast['test_customers']==20,forecast
+        outside=ok(call('crm_reports',{'kind':'ltv_forecast','evidence_id':dataset['id'],'initial_value_minor':1001}))
+        assert outside['status']=='outside_feature_support' and outside['value_minor'] is None,outside
+        drift=json.loads(json.dumps(import_history));drift['revision']='drift'
+        for cell in drift['ltv']['cells'][20:]: cell['contribution_minor']+=100000
+        changed=ok(call('crm_marketing',{'op':'economics_evidence','key':'drift-'+label,'evidence':drift}))['value']
+        failed=ok(call('crm_reports',{'kind':'ltv_forecast','evidence_id':changed['id'],'initial_value_minor':550}))
+        assert failed['status']=='calibration_failed' and failed['value_minor'] is None,failed
+        denied(cli('north','crm_reports',{'kind':'ltv_forecast','evidence_id':dataset['id'],'initial_value_minor':550}),'forbidden')
+        baseline=json.loads(json.dumps(import_history));baseline['revision']='monitor-base'
+        for field in ('observed_through','train_before','calibrate_before'):
+            baseline['ltv'][field]=(datetime.date.fromisoformat(history[field])-datetime.timedelta(days=60)).isoformat()
+        for cell in baseline['ltv']['cells']:
+            cell['acquired_on']=(datetime.date.fromisoformat(cell['acquired_on'])-datetime.timedelta(days=60)).isoformat()
+        base=ok(call('crm_marketing',{'op':'economics_evidence','key':'monitor-base-'+label,'evidence':baseline}))['value']
+        later=json.loads(json.dumps(baseline));later['revision']='monitor-later';later['ltv']['observed_through']=date(0)
+        later['ltv']['customer_total']=92
+        later['ltv']['cells'] += [{'acquired_on':date(-40),'initial_value_minor':550,'contribution_minor':1610,'customers':20},
+                                 {'acquired_on':date(-5),'initial_value_minor':550,'contribution_minor':None,'customers':2}]
+        new=ok(call('crm_marketing',{'op':'economics_evidence','key':'monitor-later-'+label,'evidence':later}))['value']
+        monitor_args={'kind':'ltv_monitor','evidence_id':base['id'],'evaluation_evidence_id':new['id']}
+        monitored=ok(call('crm_reports',monitor_args))
+        assert monitored['status']=='within_gates' and monitored['mae_minor']==10 and monitored['evaluated_customers']==20,monitored
+        assert monitored['evaluation_mode']=='retrospective' and monitored['overlap_excluded_customers']==70 and monitored['censored_customers']==2,monitored
+        denied(cli('north','crm_reports',monitor_args),'forbidden')
+        later['revision']='monitor-drift';later['ltv']['cells'][30]['contribution_minor']=5000
+        new=ok(call('crm_marketing',{'op':'economics_evidence','key':'monitor-drift-'+label,'evidence':later}))['value']
+        monitor_args['evaluation_evidence_id']=new['id']
+        monitored=ok(call('crm_reports',monitor_args))
+        assert monitored['alerts']==['quality_degraded'] and monitored['mae_minor']==3400 and monitored['coverage']==0,monitored
+        if label=='CLI':
+            source=pathlib.Path(tmp)/'financial-source';source.mkdir()
+            subprocess.run(['git','init',str(source)],check=True,capture_output=True)
+            (source/'close.json').write_text(json.dumps({'cac':imported['cac']}))
+            (source/'note.md').write_text('---\nstage: proposal\n---\nA quote is not a payment.')
+            subprocess.run(['git','-C',str(source),'add','.'],check=True,capture_output=True)
+            subprocess.run(['git','-C',str(source),'-c','user.name=Synthetic','-c','user.email=test@example.invalid','commit','-m','Synthetic financial export'],check=True,capture_output=True)
+            revision=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
+            manifest={'schema_version':1,'repository':'synthetic/brain','revision':revision,'documents':[{'path':'close.json','mode':'evidence_json'}]}
+            manifest_path=pathlib.Path(tmp)/'source-manifest.json';manifest_path.write_text(json.dumps(manifest))
+            token_path=pathlib.Path(tmp)/'finance-token';token_path.write_text(tokens['manager']);token_path.chmod(0o600)
+            adapter=str(pathlib.Path(__file__).with_name('economics_source.py'))
+            command=[sys.executable,adapter,'--manifest',str(manifest_path),'--local-root',str(source)]
+            output=pathlib.Path(tmp)/'import-result.json'
+            run=subprocess.run(command+['--output',str(output),'--apply','--binary',binary,'--workspace',str(ws),'--token-file',str(token_path)],capture_output=True,text=True)
+            assert run.returncode==0,(run.stdout,run.stderr)
+            imported_result=json.loads(output.read_text());assert imported_result['status']=='imported' and len(imported_result['receipts'])==1
+            assert output.stat().st_mode & 0o777 == 0o600
+            assert ok(call('crm_reports',{'kind':'cac_reconciliation','evidence_id':imported_result['receipts'][0]['id']}))['status']=='import_reconciled'
+            run=subprocess.run(command+['--output',str(output)],capture_output=True,text=True);assert run.returncode==1
+            retry=pathlib.Path(tmp)/'import-retry.json'
+            run=subprocess.run(command+['--output',str(retry),'--apply','--binary',binary,'--workspace',str(ws),'--token-file',str(token_path)],capture_output=True,text=True)
+            assert run.returncode==0 and json.loads(retry.read_text())['receipts']==imported_result['receipts']
+            manifest['documents']=[{'path':'note.md','mode':'audit_markdown','required_fields':['acquired_on','contribution_minor']}]
+            manifest_path.write_text(json.dumps(manifest))
+            audit=pathlib.Path(tmp)/'audit.json'
+            run=subprocess.run(command+['--output',str(audit)],capture_output=True,text=True)
+            assert run.returncode==2 and json.loads(audit.read_text())['gap_count']==1
+            from economics_source import pointer
+            assert pointer({'a/b': [{'~key': 7}]}, '/a~1b/0/~0key')==7
+            for invalid_pointer in ('/-1','/01','/+1','/~2','/0/~'):
+                try:
+                    pointer([{'~':1}], invalid_pointer)
+                except (ValueError, KeyError):
+                    pass
+                else:
+                    raise AssertionError('Invalid JSON pointer accepted: '+invalid_pointer)
+            manifest['revision']=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD^{tree}'],text=True).strip()
+            manifest_path.write_text(json.dumps(manifest))
+            run=subprocess.run(command+['--output',str(pathlib.Path(tmp)/'tree-invalid.json')],capture_output=True,text=True)
+            assert run.returncode==1
+            manifest['revision']='main';manifest_path.write_text(json.dumps(manifest))
+            run=subprocess.run(command+['--output',str(pathlib.Path(tmp)/'invalid.json')],capture_output=True,text=True)
+            assert run.returncode==1
+            checks.append('Pinned financial source: real Git objects, authenticated import, retry, private output, data gaps and mutable-ref rejection')
+        checks.append(label+': frozen LTV monitoring, drift, censoring, overlap exclusion and retrospective provenance')
+        duplicate=ok(call('crm_save_entity',{'key':'merge-duplicate-'+label,'entity':{'kind':'person','name':'Synthetic duplicate '+label}}))['value']['id']
+        survivor=ok(call('crm_save_entity',{'key':'merge-survivor-'+label,'entity':{'kind':'person','name':'Synthetic survivor '+label}}))['value']['id']
+        observed=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        proof=ok(cli('north','crm_sources',{'op':'record','key':'merge-proof-'+label,'source':{'kind':'message','external_ref':'merge-proof-'+label,'entity_ids':[duplicate],'occurred_at':observed,'text':'I prefer message.','visibility':'shared'}}))['value']
+        claim={'subject_id':duplicate,'kind':'channel_preference','value':'message','basis':'declared','confidence':1,'status':'active','observed_at':observed,
+               'expires_at':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=30)).strftime('%Y-%m-%dT%H:%M:%SZ'),
+               'evidence':[{'kind':'source','id':proof['id'],'revision':proof['revision'],'quote':'I prefer message.'}]}
+        before=ok(call('crm_learning',{'op':'record_observation','key':'merge-claim-'+label,'observation':claim}))['value']
+        ok(call('crm_contacts',{'op':'merge','key':'merge-identity-'+label,'merge':{'survivor_id':survivor,'duplicate_id':duplicate,'reason':'Synthetic duplicate'}}))
+        merged=ok(call('crm_learning',{'op':'relationship','entity_id':survivor}))
+        assert merged['preferred_channel']=='message' and merged['observations'][0]['input']['subject_id']==duplicate,merged
+        correction=dict(claim,subject_id=survivor,status='disputed',supersedes=before['id'])
+        ok(call('crm_learning',{'op':'record_observation','key':'merge-correction-'+label,'observation':correction}))
+        merged=ok(call('crm_learning',{'op':'relationship','entity_id':survivor}))
+        assert merged['preferred_channel'] is None and len(merged['observations'])==2,merged
+        checks.append(label+': identity merge preserves immutable observation provenance and subsequent correction')
+        checks.append(label+': automatic CAC reconciliation, immutable source revisions, temporal LTV calibration and drift abstention')
+
+
+    economics_journey('CLI',lambda tool,args:cli('manager',tool,args))
+
     def journey(label, call):
+        denied(call("crm_reports",{"kind":"cac_reconciliation","evidence_id":evidence_ids[0]}),"forbidden")
+        denied(call("crm_reports",{"kind":"ltv_forecast","evidence_id":evidence_ids[1],"initial_value_minor":550}),"forbidden")
+        denied(call("crm_reports",{"kind":"ltv_monitor","evidence_id":evidence_ids[1],"evaluation_evidence_id":"hidden"}),"forbidden")
+        denied(call("crm_reports",{"kind":"unit_economics","snapshot_id":economics_ids[0]}),"forbidden")
+        denied(call("crm_marketing",{"op":"economics_snapshot","key":"denied-econ-"+label,"economics":economics_input}),"forbidden")
         def invoke(tool, args):
             args = dict(args)
             if 'key' in args:
                 args['key'] = label + '-' + args['key']
             return call(tool, args)
+        catalog = ok(invoke('crm_revenue', {'op': 'catalog'}))['products']
+        assert catalog[0]['attributes']['deployment'] == 'cloud'
+        person = ok(invoke('crm_save_entity', {'key':'person','entity':{'kind':'person','name':'Synthetic '+label}}))['value']
+        entity_id = person['id']
+        stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        src = ok(invoke('crm_sources', {'op':'record','key':'relationship-source','source':{
+            'kind':'email','external_ref':label+'-email','entity_ids':[entity_id],
+            'occurred_at':stamp,'text':'Synthetic message. Please send an agenda. Please contact me by message.','visibility':'shared'}}))['value']
+        secret_src = ok(cli('south','crm_sources',{'op':'record','key':label+'-secret-source','source':{
+            'kind':'meeting','external_ref':label+'-private','entity_ids':[entity_id],
+            'occurred_at':stamp,'text':'PRIVATE RELATIONSHIP SECRET','visibility':'private'}}))['value']
+        brief = ok(invoke('crm_learning', {'op':'relationship','entity_id':entity_id}))
+        assert brief['by_channel']=={'email':1} and brief['observed_sources']==1 and brief['preferred_channel'] is None, brief
+        assert brief['evidence'][0]['source_id']==src['id'] and brief['evidence'][0]['revision'], brief
+        assert secret_src['id'] not in json.dumps(brief) and 'SECRET' not in json.dumps(brief)
+        denied(invoke('crm_learning', {'op':'relationship','entity_id':'native:missing'}),'not_found')
+        denied(invoke('crm_learning', {'op':'relationship','entity_id':entity_id,'days':-1}),'invalid_input')
+        assert ok(invoke('crm_revenue', {'op':'product_history','customer':entity_id}))['rows']==[]
+        claim={'subject_id':entity_id,'kind':'channel_preference','value':'message','basis':'declared','confidence':0.9,
+               'observed_at':stamp,'expires_at':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=30)).strftime('%Y-%m-%dT%H:%M:%SZ'),
+               'status':'active','evidence':[{'kind':'source','id':src['id'],'revision':src['revision'],'quote':'Please contact me by message.'}]}
+        observation=ok(invoke('crm_learning',{'op':'record_observation','key':'channel-observation','observation':claim}))['value']
+        assert ok(invoke('crm_learning',{'op':'record_observation','key':'channel-retry','observation':claim}))['value']['id']==observation['id']
+        brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
+        assert brief['preferred_channel']=='message' and len(brief['observations'])==1,brief
+        disagree=dict(claim,value='email')
+        second=ok(invoke('crm_learning',{'op':'record_observation','key':'channel-conflict','observation':disagree}))['value']
+        brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
+        assert brief['preferred_channel'] is None and brief['conflicts']==['channel_preference'],brief
+        retract=dict(disagree,status='retracted',supersedes=second['id'])
+        ok(invoke('crm_learning',{'op':'record_observation','key':'channel-retract','observation':retract}))
+        brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
+        assert brief['preferred_channel']=='message' and brief['conflicts']==[],brief
+        denied(invoke('crm_learning',{'op':'record_observation','key':'hidden-observation','observation':dict(claim,evidence=[{'kind':'source','id':secret_src['id'],'revision':secret_src['revision'],'quote':'PRIVATE'}])}),'not_found')
+        denied(invoke('crm_learning',{'op':'record_observation','key':'unsupported-trait','observation':dict(claim,kind='personality')}),'invalid_input')
+        checks.append(label+': relationship observations, explicit preference, conflicts, retraction, retry and private-source isolation')
+        checks.append(label+': generic catalog, relationship evidence, private source isolation and missing entity')
         recipient = label.lower() + '@example.test'
         capture = {'recipient': recipient, 'title': 'Synthetic ' + label, 'currency': 'USD',
             'external_ids': [{'platform': 'ga4', 'id': 'synthetic-device-' + label}],
@@ -109,7 +349,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         checks.append(label + ': capture replay, URL privacy, consent and journey lifecycle')
 
         priced = ok(invoke('crm_save_opportunity', {'key': 'priced', 'opportunity': dict(opp,
-            line_items=[{'product': 'seat', 'quantity': 2, 'discount_bps': 2000}],
+            entity_id=entity_id, line_items=[{'product': 'seat', 'quantity': 2, 'discount_bps': 2000}],
             close_date=time.strftime('%Y-%m-%d', time.gmtime()), forecast_category='commit')}))['value']
         assert priced['amount_minor'] == 16000, priced
         quote = ok(invoke('crm_revenue', {'op': 'quote', 'key': 'quote-v1', 'quote': {'opportunity_id': opp['id']}}))['value']
@@ -132,6 +372,76 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         assert accepted['state'] == 'accepted', accepted
         versions = ok(invoke('crm_revenue', {'op': 'quotes', 'opportunity_id': opp['id']}))['quotes']
         assert [v['state'] for v in versions] == ['superseded', 'accepted'], versions
+        history = ok(invoke('crm_revenue', {'op':'product_history','customer':entity_id}))
+        assert len(history['rows'])==3 and not history['truncated'], history
+        assert {r['state'] for r in history['rows']}=={'open','superseded','accepted'}, history
+        assert all(r['products']==['seat'] for r in history['rows']), history
+        assert len([r for r in history['rows'] if r['basis']=='quote_version_snapshot'])==2
+        assert ok(cli('south','crm_revenue',{'op':'product_history','customer':entity_id}))['rows']==[]
+        offers = ok(invoke('crm_learning', {'op':'offers','customer':entity_id}))
+        assert offers['offers']==[], offers
+        ranked=ok(invoke('crm_learning',{'op':'offers','customer':cohort[2],'min_support':2}))['offers']
+        assert len(ranked)==1 and ranked[0]['product']=='implementation', ranked
+        offer=ranked[0]
+        assert offer['purchase_probability'] is None and offer['score_basis']=='co_purchase_association_with_nps_adjustment',offer
+        assert offer['supporting_customers']==2 and offer['eligible_customers']==3 and not offer.get('blocked'),offer
+        analytics=ok(invoke('crm_reports',{'kind':'commercial','customer':entity_id}))
+        assert analytics['cohort_size']==1 and analytics['cohort_open']==1 and analytics['cohort_won']==0,analytics
+        assert analytics['opportunity_cohort_conversion']['denominator']==1 and analytics['opportunity_cohort_conversion']['value']==0,analytics
+        assert analytics['ads']==[] and analytics['ads_status']=='unavailable_customer_cost_allocation',analytics
+        scoped=ok(invoke('crm_reports',{'kind':'commercial','include_ads':True}))
+        assert scoped['ads_status']=='unavailable_partial_visibility' and scoped['ads']==[],scoped
+        assert 'synthetic-analytics' not in json.dumps(scoped),scoped
+        empty=ok(cli('south','crm_reports',{'kind':'commercial','customer':entity_id}))
+        assert empty['cohort_size']==0 and empty['opportunity_cohort_conversion']['value'] is None,empty
+        denied(invoke('crm_reports',{'kind':'commercial','days':731}),'invalid_input')
+        compact=ok(invoke('crm_reports',{'kind':'commercial','customer':entity_id,'output':{'fields':['cohort_size','opportunity_cohort_conversion']}}))
+        assert set(compact)=={'cohort_size','opportunity_cohort_conversion'},compact
+        fact={'opportunity_id':opp['id'],'expected_version':priced['version'],'customer':entity_id,'product':'seat',
+              'kind':'paid','quantity':2,'unit_price_minor':8000,'currency':'USD','occurred_at':stamp,
+              'source_ref':'synthetic-orders','external_ref':'payment-'+label,
+              'evidence':[{'kind':'source','id':src['id'],'revision':src['revision'],'quote':'Synthetic message.'}]}
+        event=ok(invoke('crm_revenue',{'op':'record_event','key':'paid-event','event':fact}))['value']
+        assert event['input']['unit_price_minor']==8000 and event['product_snapshot']['price_minor']==10000,event
+        replay=ok(invoke('crm_revenue',{'op':'record_event','key':'paid-event','event':fact}))
+        assert replay['replayed'] and replay['value']['id']==event['id']
+        dedup=ok(invoke('crm_revenue',{'op':'record_event','key':'paid-new-key','event':fact}))['value']
+        assert dedup['id']==event['id']
+        denied(cli('south','crm_revenue',{'op':'record_event','key':'steal-'+label,'event':fact}),'not_found')
+        correction=dict(fact,external_ref='corrected-'+label,supersedes=event['id'],unit_price_minor=7500)
+        corrected=ok(invoke('crm_revenue',{'op':'record_event','key':'correct-event','event':correction}))['value']
+        refund=dict(fact,external_ref='refund-'+label,kind='refunded',related_event_id=corrected['id'],quantity=1,unit_price_minor=7500)
+        ok(invoke('crm_revenue',{'op':'record_event','key':'refund-event','event':refund}))
+        denied(invoke('crm_revenue',{'op':'record_event','key':'excess-refund','event':dict(refund,external_ref='excess-'+label,quantity=2)}),'invalid_input')
+        ledger=ok(invoke('crm_revenue',{'op':'commercial_history','customer':entity_id}))
+        assert len(ledger['events'])==3 and any(e.get('superseded_by')==corrected['id'] for e in ledger['events']),ledger
+        assert ok(cli('south','crm_revenue',{'op':'commercial_history','customer':entity_id}))['events']==[]
+        private_fact=dict(fact,external_ref='private-fact-'+label,evidence=[{'kind':'source','id':secret_src['id'],'revision':secret_src['revision'],'quote':'PRIVATE'}])
+        denied(invoke('crm_revenue',{'op':'record_event','key':'private-fact','event':private_fact}),'not_found')
+        denied(invoke('crm_revenue',{'op':'record_event','key':'paid-event','event':fact}),'conflict')
+        for product in ('seat','equipment','implementation','course'):
+            prefix=label+'-'+product
+            contract_fact=dict(fact,product=product,kind='contracted',unit_price_minor=100,external_ref=prefix+'-contract')
+            contract=ok(invoke('crm_revenue',{'op':'record_event','key':prefix+'-contract','event':contract_fact}))['value']
+            for kind in ('requested','delivered','paid'):
+                ok(invoke('crm_revenue',{'op':'record_event','key':prefix+'-'+kind,'event':dict(contract_fact,kind=kind,external_ref=prefix+'-'+kind)}))
+            cancelled=dict(contract_fact,kind='cancelled',external_ref=prefix+'-cancel',related_event_id=contract['id'],quantity=1)
+            ok(invoke('crm_revenue',{'op':'record_event','key':prefix+'-cancel','event':cancelled}))
+            denied(invoke('crm_revenue',{'op':'record_event','key':prefix+'-over-cancel','event':dict(cancelled,external_ref=prefix+'-over-cancel',quantity=2)}),'invalid_input')
+        recommendations=ok(invoke('crm_learning',{'op':'recommendations','customer':entity_id}))
+        rows=recommendations['recommendations']
+        assert len(rows)==6 and all(r['purchase_probability'] is None for r in rows),recommendations
+        assert all(not r['review_ready'] and 'open_opportunity' in r['blocks'] for r in rows),recommendations
+        advanced=next(r for r in rows if r['product_id']=='advanced')
+        assert not advanced['review_ready'] and 'product_availability' in advanced['missing_inputs'] and 'customer.employees' in advanced['missing_inputs'],advanced
+        assert ok(cli('south','crm_learning',{'op':'recommendations','customer':entity_id}))['recommendations']==[]
+        denied(invoke('crm_learning',{'op':'recommendations','customer':'missing-customer'}),'not_found')
+        compact_recs=ok(invoke('crm_learning',{'op':'recommendations','customer':entity_id,'output':{'fields':['customer','history_truncated']}}))
+        assert set(compact_recs)=={'customer','history_truncated'},compact_recs
+        checks.append(label+': rule-based goods, software, projects and education recommendations, missing fit and source privacy')
+        checks.append(label+': goods, software, projects and education request/contract/pay/deliver/cancel journeys')
+        checks.append(label+': immutable commercial history, source deduplication, corrections, bounded refunds and privacy')
+        checks.append(label + ': commercial customer cohort, null metrics, scoped ads and compact reads')
         checks.append(label + ': priced MRR, approval separation/hash, versions and receipt-bound status')
 
         denied(invoke('crm_revenue', {'op': 'quotes', 'opportunity_id': hidden['id']}), 'not_found')
@@ -157,40 +467,67 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         denied(replay_hidden, 'not_found')
         assert captured['id'] not in json.dumps(replay_hidden) and captured['title'] not in json.dumps(replay_hidden), replay_hidden
         checks.append(label + ': capture replay rechecks visibility after manager handoff')
+        fit_customer=ok(invoke('crm_save_entity',{'key':'fit-customer','entity':{'kind':'organization','name':'Synthetic fit '+label,'metadata':{'profile_installed_model':'model-a','profile_operating_sites':'2','profile_objective':'implementation'}}}))['value']
+        fit_customer_ids.append(fit_customer['id'])
+        fit_deal=ok(invoke('crm_save_opportunity',{'key':'fit-deal','opportunity':{'title':'Synthetic completed purchase','entity_id':fit_customer['id'],'stage':'won','currency':'USD'}}))['value']
+        fit_source=ok(invoke('crm_sources',{'op':'record','key':'fit-proof','source':{'kind':'note','external_ref':'fit-proof-'+label,'opportunity_id':fit_deal['id'],'entity_ids':[fit_customer['id']],'occurred_at':stamp,'text':'Synthetic equipment and diagnostic were paid.','visibility':'shared'}}))['value']
+        for seed_product in ('equipment','diagnostic'):
+            ok(invoke('crm_revenue',{'op':'record_event','key':'fit-paid-'+seed_product,'event':{'opportunity_id':fit_deal['id'],'expected_version':fit_deal['version'],'customer':fit_customer['id'],'product':seed_product,'kind':'paid','quantity':1,'unit_price_minor':100,'currency':'USD','occurred_at':stamp,'source_ref':'synthetic-fit','external_ref':label+'-'+seed_product,'evidence':[{'kind':'source','id':fit_source['id'],'revision':fit_source['revision'],'quote':'Synthetic equipment and diagnostic were paid.'}]}}))
+        fit_rows=ok(invoke('crm_learning',{'op':'recommendations','customer':fit_customer['id']}))['recommendations']
+        assert {r['product_id'] for r in fit_rows if r['review_ready']}=={'equipment','consumable','implementation'},fit_rows
+        updated_fit=ok(invoke('crm_save_entity',{'key':'fit-mismatch','entity':{'id':fit_customer['id'],'expected_revision':fit_customer['revision'],'kind':'organization','name':'Synthetic fit '+label,'metadata':{'profile_installed_model':'model-b','profile_operating_sites':'2','profile_objective':'implementation'}}}))['value']
+        mismatch=ok(invoke('crm_learning',{'op':'recommendations','customer':fit_customer['id']}))
+        assert mismatch['customer_revision']==updated_fit['revision']
+        supplies=next(r for r in mismatch['recommendations'] if r['product_id']=='consumable')
+        assert not supplies['review_ready'] and 'attribute_mismatch:profile_installed_model' in supplies['blocks'],supplies
+        checks.append(label+': positive compatible replenishment and diagnostic-to-project rules; changed customer fit blocks')
+
 
     journey('CLI', lambda tool, args: cli('north', tool, args))
-    mcp = subprocess.Popen([binary, 'mcp', '--workspace', str(ws)], stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
-        env=dict(os.environ, CRM_AGENT_TOKEN=tokens['north']))
-    selector = selectors.DefaultSelector()
-    selector.register(mcp.stdout, selectors.EVENT_READ)
-    counter = 0
-    def request(method, params):
-        global counter
-        counter += 1
-        mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': counter, 'method': method, 'params': params}) + '\n')
-        mcp.stdin.flush()
-        deadline = time.monotonic() + 15
-        while time.monotonic() < deadline:
-            assert selector.select(max(0, deadline - time.monotonic())), 'MCP timeout'
-            line = mcp.stdout.readline()
-            assert line, 'MCP exited'
-            result = json.loads(line)
-            if result.get('id') == counter:
-                assert 'error' not in result, result
-                return result['result']
-        raise AssertionError('MCP timeout')
-    try:
-        request('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
-            'clientInfo': {'name': 'revenue-marketing-e2e', 'version': '1'}})
-        mcp.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-        mcp.stdin.flush()
-        journey('MCP', lambda tool, args: request('tools/call', {'name': tool, 'arguments': args})['structuredContent'])
-    finally:
-        selector.close()
-        mcp.stdin.close()
-        try: mcp.wait(timeout=5)
-        except subprocess.TimeoutExpired: mcp.kill(); mcp.wait(timeout=5)
+    def mcp_call(tool,args):
+        result=request('tools/call',{'name':tool,'arguments':args})
+        if 'structuredContent' in result:
+            return result['structuredContent']
+        # MCP validates required schema fields before invoking the service.
+        assert result.get('isError') and 'amount_minor' in json.dumps(result),result
+        return {'ok':False,'error':{'code':'mcp_schema_validation'}}
+
+    for mcp_actor in ('north','manager'):
+        mcp = subprocess.Popen([binary, 'mcp', '--workspace', str(ws)], stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
+            env=dict(os.environ, CRM_AGENT_TOKEN=tokens[mcp_actor]))
+        selector = selectors.DefaultSelector()
+        selector.register(mcp.stdout, selectors.EVENT_READ)
+        counter = 0
+        def request(method, params):
+            global counter
+            counter += 1
+            mcp.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': counter, 'method': method, 'params': params}) + '\n')
+            mcp.stdin.flush()
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                assert selector.select(max(0, deadline - time.monotonic())), 'MCP timeout'
+                line = mcp.stdout.readline()
+                assert line, 'MCP exited'
+                result = json.loads(line)
+                if result.get('id') == counter:
+                    assert 'error' not in result, result
+                    return result['result']
+            raise AssertionError('MCP timeout')
+        try:
+            request('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
+                'clientInfo': {'name': 'revenue-marketing-e2e', 'version': '1'}})
+            mcp.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+            mcp.stdin.flush()
+            if mcp_actor=='north':
+                journey('MCP', mcp_call)
+            else:
+                economics_journey('MCP', mcp_call)
+        finally:
+            selector.close()
+            mcp.stdin.close()
+            try: mcp.wait(timeout=5)
+            except subprocess.TimeoutExpired: mcp.kill(); mcp.wait(timeout=5)
 
     sock = socket.socket()
     sock.bind(('127.0.0.1', 0))
@@ -198,9 +535,9 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     sock.close()
     server = subprocess.Popen([binary, 'serve', '--workspace', str(ws), '--port', str(port)],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    def http(tool, args):
+    def http(tool, args, actor="north"):
         req = urllib.request.Request(f'http://127.0.0.1:{port}/api/tools/{tool}', json.dumps(args).encode(),
-            {'Authorization': 'Bearer ' + tokens['north'], 'Content-Type': 'application/json'})
+            {'Authorization': 'Bearer ' + tokens[actor], 'Content-Type': 'application/json'})
         try:
             with urllib.request.urlopen(req, timeout=5) as response: return json.load(response)
         except urllib.error.HTTPError as error: return json.load(error)
@@ -212,6 +549,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
                 assert time.monotonic() < deadline, 'HTTP startup timeout'
                 time.sleep(.05)
         journey('HTTP', http)
+        economics_journey('HTTP',lambda tool,args:http(tool,args,'manager'))
     finally:
         server.terminate()
         try: server.wait(timeout=5)
@@ -231,7 +569,33 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     assert all(not exported.get(kind) for kind in ('touches', 'consents', 'identities', 'journey_enrollments')), exported
     unrelated = subject('subject-export', email='mcp@example.test')['related_records']
     assert unrelated.get('touches') and unrelated.get('consents') and unrelated.get('journey_enrollments'), unrelated
+    config['modules']['marketing']=False
+    config_path.write_text(json.dumps(config))
+    disabled=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
+    assert disabled['ads_status']=='module_disabled' and disabled['ads']==[],disabled
+    denied(cli('manager','crm_reports',{'kind':'unit_economics','snapshot_id':economics_ids[0]}),'module_disabled')
+    denied(cli('manager','crm_reports',{'kind':'cac_reconciliation','evidence_id':evidence_ids[0]}),'module_disabled')
+    config['modules']['marketing']=True
+    config_path.write_text(json.dumps(config))
+    manager=next(p for p in policy['principals'] if p['id']=='manager')
+    manager['brain']={'deny_ids':[cohort[0]]}
+    (ws/'policy.json').write_text(json.dumps(policy))
+    denied(cli('manager','crm_reports',{'kind':'commercial','customer':cohort[0]}),'not_found')
+    denied(cli('manager','crm_reports',{'kind':'unit_economics','snapshot_id':economics_ids[0]}),'forbidden')
+    denied(cli('manager','crm_marketing',{'op':'economics_snapshot','key':'economics-CLI','economics':dict(economics_input,census_ref='synthetic-census-CLI')}),'forbidden')
+    denied(cli('manager','crm_reports',{'kind':'ltv_forecast','evidence_id':evidence_ids[1],'initial_value_minor':550}),'forbidden')
+    projected=ok(cli('manager','crm_reports',{'kind':'commercial','include_ads':True}))
+    assert projected['ads_status']=='unavailable_partial_visibility' and projected['ads']==[],projected
+    assert sum(e['customers'] for e in projected['economics'])==4+len(fit_customer_ids),projected
+    manager['brain']={'fields':['id','title']}
+    (ws/'policy.json').write_text(json.dumps(policy))
+    projected_rules=ok(cli('manager','crm_learning',{'op':'recommendations','customer':fit_customer_ids[-1]}))
+    projected_supplies=next(r for r in projected_rules['recommendations'] if r['product_id']=='consumable')
+    assert not projected_supplies['review_ready'] and set(projected_supplies['missing_inputs'])=={'customer.profile_installed_model','customer.profile_operating_sites'},projected_rules
+    assert not any('attribute_mismatch' in b for b in projected_supplies['blocks']),projected_supplies
+    checks.append('CLI: projected-out customer attributes remain unknown in fit rules')
+    checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 13, checks
+assert len(checks) == 49, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

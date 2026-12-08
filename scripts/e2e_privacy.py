@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Synthetic real-binary privacy regressions, never a production brain."""
-import hashlib,json,pathlib,selectors,socket,subprocess,sys,tempfile,time
+import hashlib,json,os,pathlib,selectors,socket,subprocess,sys,tempfile,time
 binary=str(pathlib.Path(sys.argv[1]).resolve()); checks=[]
 with tempfile.TemporaryDirectory(prefix='crm-privacy-') as tmp:
     ws=pathlib.Path(tmp)/'server'
@@ -51,7 +51,9 @@ with tempfile.TemporaryDirectory(prefix='crm-privacy-') as tmp:
                     return r['result']
             raise AssertionError('MCP timeout')
         try:
-            request(1,'initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'privacy-test','version':'1'}})
+            initialized=request(1,'initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'privacy-test','version':'1'}})
+            assert initialized['serverInfo']['version']!='0.18.0-alpha',initialized
+            if os.environ.get('CRM_EXPECTED_RELEASE_VERSION'): assert initialized['serverInfo']['version']==os.environ['CRM_EXPECTED_RELEASE_VERSION'],initialized
             r=request(2,'tools/call',{'name':'crm_get_entity','arguments':{'id':hidden['id']}})['structuredContent']
             assert not r['ok'] and r['error']['code']=='not_found',r
             r=request(3,'tools/call',{'name':'crm_search','arguments':{}})['structuredContent']

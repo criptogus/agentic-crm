@@ -54,7 +54,23 @@ func TestPeopleTeamsVisibilityAndScheduledActionIsolation(t *testing.T) {
 		json.Unmarshal(r.Data.(crm.CommandResult).Value, out)
 	}
 	total := func(id string) int {
-		return call(id, "crm_list_opportunities", map[string]any{}).Data.(PageResult).Total
+		r := call(id, "crm_list_opportunities", map[string]any{})
+		if !r.OK {
+			t.Fatalf("%+v", r.Error)
+		}
+		switch d := r.Data.(type) {
+		case PageResult:
+			return d.Total
+		case map[string]any:
+			switch n := d["total"].(type) {
+			case float64:
+				return int(n)
+			case int:
+				return n
+			}
+		}
+		t.Fatalf("unexpected list data %T", r.Data)
+		return 0
 	}
 	var south, north, bias crm.Deal
 	value(call("ana_sdr", "crm_save_opportunity", SaveOpportunityCall{Key: "s", Opportunity: crm.Deal{Title: "South deal", Stage: "lead", Currency: "BRL", Amount: 100}}), &south)

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "timezone": "America/Sao_Paulo",
+  "agents": {"leads": "lead_gen", "sdr": "sdr", "seller": "sales", "ops": "crm_manager"},
+  "sources": [{"id": "inbound", "connector": "", "binding": "", "enabled": false, "authorized": false}],
+  "routines": [
+    {"id":"intake","kind":"ingest","agent":"leads","enabled":false,"sources":["inbound"],"schedule":{"every_seconds":1800},"budget":{"max_items":20,"max_seconds":120,"max_model_calls":2}},
+    {"id":"qualify","kind":"qualify","agent":"sdr","enabled":false,"depends_on":["intake"],"sources":[],"schedule":{"every_seconds":1800},"budget":{"max_items":5,"max_seconds":120,"max_model_calls":2}},
+    {"id":"follow-up","kind":"follow_up","agent":"seller","enabled":false,"depends_on":["intake"],"sources":[],"schedule":{"every_seconds":1800},"budget":{"max_items":5,"max_seconds":120,"max_model_calls":2}},
+    {"id":"pipeline","kind":"pipeline_review","agent":"ops","enabled":false,"depends_on":["intake"],"sources":[],"schedule":{"at":"08:00","weekdays":[0,1,2,3,4]},"budget":{"max_items":10,"max_seconds":180,"max_model_calls":2}},
+    {"id":"owner-report","kind":"owner_report","agent":"ops","enabled":false,"depends_on":["intake"],"sources":[],"schedule":{"at":"17:00","weekdays":[4]},"budget":{"max_items":1,"max_seconds":120,"max_model_calls":1}}
+  ]
+}

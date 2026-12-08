@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "scenario_sha256": "bb9df78de9a1e0cba802f4d6148dcd709fe135028195b22dfd70e310c17fedb6",
+  "repeats": 3,
+  "configurations": [
+    {
+      "id": "configuration_a",
+      "kind": "model",
+      "runtime": "REPLACE_WITH_ACTUAL_RUNTIME",
+      "runtime_version": "REPLACE_WITH_ACTUAL_VERSION",
+      "model": "REPLACE_WITH_ACTUAL_MODEL_VERSION",
+      "prompt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "skills_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "configuration_b",
+      "kind": "model",
+      "runtime": "REPLACE_WITH_ACTUAL_RUNTIME",
+      "runtime_version": "REPLACE_WITH_ACTUAL_VERSION",
+      "model": "REPLACE_WITH_ACTUAL_MODEL_VERSION",
+      "prompt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "skills_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "trials": []
+}

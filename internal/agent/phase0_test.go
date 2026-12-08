@@ -124,13 +124,15 @@ func TestScopeMatrixNoScopesNoData(t *testing.T) {
 	base := phase0Fixture(t)
 	nobody := asAgent(base, map[string]string{}, nil)
 	ops := map[string][]string{
-		"crm_sources": {"list", "record"}, "crm_commitments": {"list", "save", "resolve"},
-		"crm_actions": {"list", "plan", "approve", "dispatch", "outcome", "cancel", "claim", "activate", "retry"},
+		"crm_revenue":   {"catalog", "product_history", "record_event", "commercial_history"},
+		"crm_marketing": {"economics_snapshot", "economics_evidence"},
+		"crm_sources":   {"list", "record"}, "crm_commitments": {"list", "save", "resolve"},
+		"crm_actions": {"list", "plan", "approve", "dispatch", "outcome", "cancel", "claim", "activate", "retry", "record_historical", "reconcile_historical"},
 		"crm_tasks":   {"list", "save"}, "crm_signals": {"list", "ack", "run_cycle"},
 		"crm_insights": {"list", "reserve", "save"}, "crm_backups": {"status", "run", "record_upload"},
-		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "access_audit"},
+		"crm_reports":  {"summary", "analytics", "fulfillment", "scoreboard", "pipeline_history", "commercial", "unit_economics", "cac_reconciliation", "ltv_forecast", "ltv_monitor", "access_audit"},
 		"crm_contacts": {"rules", "check_list", "optout", "takeover"},
-		"crm_learning": {"messages", "record_response", "experiment", "assign", "experiments", "decide", "icp", "fit", "win_score", "offers", "record_nps", "nps", "nps_due", "review", "benchmark", "coach", "weekly"},
+		"crm_learning": {"messages", "record_response", "experiment", "assign", "experiments", "decide", "icp", "fit", "win_score", "offers", "recommendations", "record_nps", "nps", "nps_due", "review", "benchmark", "coach", "weekly", "relationship", "record_observation"},
 	}
 	for _, tool := range Names {
 		variants := []string{`{}`}
@@ -347,4 +349,109 @@ func TestReadAuditTracksReturnedRecordsWithoutContent(t *testing.T) {
 		t.Fatal(ids)
 	}
 	Service{}.audit("crm_get_entity", []byte(`{}`), failure("forbidden", "denied", ""))
+}
+
+func TestProjectionRecordDenyRules(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, front string
+		projection        BrainProjection
+	}{
+		{"folder", "people/private/folder.md", "id: folder\ntype: person\ntitle: Folder Hidden", BrainProjection{AllowFolders: []string{"people"}, DenyFolders: []string{"people/private"}}},
+		{"id", "people/id.md", "id: idhidden\ntype: person\ntitle: ID Hidden", BrainProjection{DenyIDs: []string{"native:idhidden"}}},
+		{"scalar", "people/scalar.md", "id: scalar\ntype: person\ntitle: Scalar Hidden\ncompany: Acme Holdings", BrainProjection{DenyValues: map[string][]string{"company": {"  ACME HOLDINGS "}}}},
+		{"list", "people/list.md", "id: listhidden\ntype: person\ntitle: List Hidden\nrelationship: [friend, family]", BrainProjection{DenyValues: map[string][]string{"relationship": {" FAMILY "}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := phase0Fixture(t)
+			writeNote(t, base.Brain.Root, tc.file, tc.front)
+			id := map[string]string{"folder": "native:folder", "id": "native:idhidden", "scalar": "native:scalar", "list": "native:listhidden"}[tc.name]
+			if _, err := base.Store.DB.Exec("INSERT INTO command_events(actor,operation,command_key,request_hash,record_id,at) VALUES('owner','save_entity',?,'hash',?,'2026-12-01T00:00:00Z')", id, id); err != nil {
+				t.Fatal(err)
+			}
+			created := base.Call("crm_save_opportunity", []byte(`{"key":"owner-deal","opportunity":{"title":"Public Deal","stage":"lead","currency":"BRL","entity_id":"`+id+`"}}`))
+			if !created.OK {
+				t.Fatal(dump(created))
+			}
+			var deal crm.Deal
+			if err := json.Unmarshal(created.Data.(crm.CommandResult).Value, &deal); err != nil {
+				t.Fatal(err)
+			}
+			scopes := allRead()
+			scopes["opportunities:write"] = "allow"
+			a := asAgent(base, scopes, &tc.projection)
+			for _, call := range []struct{ tool, args string }{{"crm_search", `{}`}, {"crm_get_entity", `{"id":"` + id + `"}`}, {"crm_get_context", `{"entity_id":"` + id + `"}`}, {"crm_insights", `{"op":"list"}`}, {"crm_events", `{}`}, {"crm_save_opportunity", `{"key":"deny","opportunity":{"title":"x","stage":"lead","currency":"BRL","entity_id":"` + id + `"}}`}} {
+				r := a.Call(call.tool, []byte(call.args))
+				out := dump(r)
+				if strings.Contains(out, id) || strings.Contains(out, "Hidden") {
+					t.Errorf("%s leaked: %s", call.tool, out)
+				}
+				if (call.tool == "crm_get_entity" || call.tool == "crm_get_context") && (r.OK || r.Error.Code != "not_found") {
+					t.Errorf("%s: %s", call.tool, out)
+				}
+				if call.tool == "crm_save_opportunity" && r.OK {
+					t.Errorf("hidden link accepted: %s", out)
+				}
+			}
+			brief := a.Call("crm_get_context", []byte(`{"opportunity_id":"`+deal.ID+`"}`))
+			if strings.Contains(dump(brief), "Hidden") {
+				t.Errorf("brief leaked hidden entity: %s", dump(brief))
+			}
+			if r := a.Call("crm_get_entity", []byte(`{"id":"native:ana"}`)); !r.OK {
+				t.Fatalf("visible record: %s", dump(r))
+			}
+		})
+	}
+}
+
+func TestProjectionValidation(t *testing.T) {
+	for _, p := range []*BrainProjection{
+		{DenyFolders: []string{"../private"}}, {DenyFolders: []string{"/private"}}, {AllowFolders: []string{"/private"}},
+		{DenyValues: map[string][]string{"bad field": {"x"}}}, {DenyValues: map[string][]string{strings.Repeat("x", 65): {"x"}}},
+		{DenyValues: map[string][]string{"field": make([]string, 51)}},
+	} {
+		if err := validateProjection(p); err == nil {
+			t.Errorf("accepted invalid projection: %+v", p)
+		}
+	}
+	fields := map[string][]string{}
+	for i := 0; i < 21; i++ {
+		fields[strings.Repeat("x", i+1)] = []string{"x"}
+	}
+	if err := validateProjection(&BrainProjection{DenyValues: fields}); err == nil {
+		t.Error("accepted too many fields")
+	}
+}
+
+func TestCommercialHistoryAuditsHistoricalBuyingContacts(t *testing.T) {
+	ids := map[string]bool{}
+	auditRecordIDs(crm.CommercialHistory{Customer: "customer", Events: []crm.CommercialEvent{{ID: "event", BuyingContacts: []string{"buyer"}, Input: crm.CommercialEventInput{OpportunityID: "deal", Beneficiary: "branch", Evidence: []crm.Evidence{{ID: "proof"}}}}}}, ids)
+	for _, id := range []string{"customer", "event", "buyer", "deal", "branch", "proof"} {
+		if !ids[id] {
+			t.Fatal("missing read-audit identity", id)
+		}
+	}
+}
+
+func TestEvidenceSourceFilterRejectsProjectedOpportunityContacts(t *testing.T) {
+	base := phase0Fixture(t)
+	deal, err := base.Store.SaveWith(base.Brain.Effective(), crm.Deal{Title: "Synthetic linked source", Stage: "lead", Currency: "USD", EntityID: "native:acme", ContactIDs: []string{"native:ana", "native:board"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := allRead()
+	scopes["brain:read_confidential"] = "allow"
+	agent := asAgent(base, scopes, &BrainProjection{DenyIDs: []string{"native:board"}}).withView()
+	filter, err := agent.evidenceSourceFilter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := crm.Source{ID: "proof", Visibility: "shared", OpportunityID: deal.ID}
+	if filter(src) {
+		t.Fatal("source with empty entity IDs exposed hidden opportunity contact")
+	}
+	unrestricted := asAgent(base, scopes, nil).withView()
+	filter, err = unrestricted.evidenceSourceFilter(nil)
+	if err != nil || !filter(src) {
+		t.Fatal("authorized evidence hidden", err)
+	}
 }

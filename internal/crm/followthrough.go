@@ -1,9 +1,9 @@
 package crm
 
 // Follow-through & unified scheduled actions: the CRM records what was promised,
-// schedules or prepares actions, gates approval (asked directly by the GrokBot
-// agent to the human, or via a separate approver when configured), enforces
-// single dispatch and records honest outcomes including "unknown".
+// schedules or prepares actions, gates approval (the owner's approver credential
+// in execution mode "approval"; no gate in mode "autonomous" except always_ask
+// channels), enforces single dispatch and records honest outcomes including "unknown".
 
 import (
 	"crypto/rand"
@@ -21,16 +21,31 @@ import (
 var (
 	ErrApproval   = errors.New("action is not approved for this exact payload")
 	ErrDispatched = errors.New("action already dispatched; record or reconcile its outcome instead of sending again")
-	ErrSelfGrant  = errors.New("separate approver identity required by workspace policy")
-	ErrLease      = errors.New("lease is expired, stale or owned by another agent")
+	// ErrUnknownOutcome blocks a replacement action while an earlier send to
+	// the same recipient has an unreconciled unknown outcome (CRP-17).
+	ErrUnknownOutcome = errors.New("an earlier send to this recipient has an unknown outcome; reconcile it to delivered or failed before planning or dispatching a replacement")
+	ErrSelfGrant      = errors.New("separate approver identity required by workspace policy")
+	ErrLease          = errors.New("lease is expired, stale or owned by another agent")
 )
 
-// ExecutionPolicy is owner-controlled configuration. Channels listed in
-// AutoApprove (or "*") skip the approval gate; everything else requires approval.
-// By default (RequireSeparateApprover=false), the GrokBot agent asks the human
-// directly in chat and records the human's decision with a confirmation note.
+// ExecutionPolicy is owner-controlled configuration.
+//
+// Mode chooses how much the agents may do on their own, like the permission
+// modes of a coding agent:
+//   - "approval" (default): every outbound action waits for a human approval,
+//     except channels listed in AutoApprove (or "*").
+//   - "autonomous": agents send on their own within the outbound guards, except
+//     channels listed in AlwaysAsk (or "*"), which still wait for a human.
+//
+// When a policy file is in use, an approval must come from a principal with the
+// approver role: the owner's own credential, used in the owner console or the
+// CLI and never handed to an agent. AllowChatApproval restores the weaker legacy
+// flow in which an agent relays the human's yes from chat with a note.
 type ExecutionPolicy struct {
+	Mode                    string   `json:"mode,omitempty" jsonschema:"approval (default) or autonomous"`
 	AutoApprove             []string `json:"auto_approve,omitempty"`
+	AlwaysAsk               []string `json:"always_ask,omitempty"`
+	AllowChatApproval       bool     `json:"allow_chat_approval,omitempty"`
 	ApprovalHours           int      `json:"approval_hours,omitempty"`
 	RequireSeparateApprover bool     `json:"require_separate_approver,omitempty"`
 	// External approval authorities (e.g. a one-time token issued by another
@@ -38,6 +53,31 @@ type ExecutionPolicy struct {
 	// approval must cite one of them and its reference.
 	ExternalAuthorities      []string `json:"external_authorities,omitempty"`
 	RequireExternalAuthority bool     `json:"require_external_authority,omitempty"`
+}
+
+// ExecutionModes lists the accepted values of execution.mode.
+var ExecutionModes = []string{"approval", "autonomous"}
+
+// ExecutionMode returns the effective mode ("approval" when unset).
+func (c Config) ExecutionMode() string {
+	if c.Execution.Mode == "" {
+		return "approval"
+	}
+	return c.Execution.Mode
+}
+
+func validateExecution(x ExecutionPolicy) error {
+	if x.Mode != "" && !has(ExecutionModes, x.Mode) {
+		return errors.New("execution.mode must be approval or autonomous")
+	}
+	for _, list := range [][]string{x.AutoApprove, x.AlwaysAsk} {
+		for _, ch := range list {
+			if ch != "*" && !Channels[ch] {
+				return errors.New("unknown channel in execution: " + ch)
+			}
+		}
+	}
+	return nil
 }
 
 var Channels = map[string]bool{
@@ -50,6 +90,14 @@ func (c Config) needsApproval(channel string) bool {
 	if c.Execution.RequireExternalAuthority {
 		return true
 	}
+	if c.ExecutionMode() == "autonomous" {
+		for _, v := range c.Execution.AlwaysAsk {
+			if v == "*" || v == channel {
+				return true
+			}
+		}
+		return false
+	}
 	for _, v := range c.Execution.AutoApprove {
 		if v == "*" || v == channel {
 			return false
@@ -57,6 +105,9 @@ func (c Config) needsApproval(channel string) bool {
 	}
 	return true
 }
+
+// NeedsApproval reports whether an outbound action on channel waits for a human.
+func (c Config) NeedsApproval(channel string) bool { return c.needsApproval(channel) }
 
 func (c Config) approvalWindow() time.Duration {
 	h := c.Execution.ApprovalHours
@@ -446,33 +497,71 @@ type Attempt struct {
 }
 
 type Approval struct {
-	Actor        string `json:"actor"`
-	Decision     string `json:"decision"`
+	Actor    string `json:"actor"`
+	Decision string `json:"decision"`
+	// Basis is "owner" (direct owner decision), "rule" (autonomous or
+	// auto_approve rule configured by the owner, CRP-7) or "external".
+	Basis string `json:"basis,omitempty"`
+	// RuleRef names the configured rule for Basis "rule".
+	RuleRef string `json:"rule_ref,omitempty"`
+	// PayloadHash is the exact payload hash this decision covers.
+	PayloadHash  string `json:"payload_hash,omitempty"`
 	Note         string `json:"note,omitempty"`
 	Authority    string `json:"authority,omitempty"`
 	AuthorityRef string `json:"authority_ref,omitempty"`
 	At           string `json:"at"`
 }
 
+// ruleApproval records the authorization for an action that needs no human
+// approval under the owner's execution policy, so autonomous sends are as
+// auditable as approved ones (CRP-7). It returns nil when a human approval
+// is required.
+func (c Config) ruleApproval(a Action, now time.Time) *Approval {
+	if c.needsApproval(a.Input.Channel) {
+		return nil
+	}
+	ref := ""
+	if c.ExecutionMode() == "autonomous" {
+		ref = "execution.mode=autonomous"
+	} else {
+		for _, v := range c.Execution.AutoApprove {
+			if v == "*" || v == a.Input.Channel {
+				ref = "execution.auto_approve=" + v
+				break
+			}
+		}
+	}
+	if ref == "" {
+		return nil
+	}
+	return &Approval{
+		Actor: "policy:execution", Decision: "approve", Basis: "rule",
+		RuleRef: ref, PayloadHash: a.PayloadHash, At: now.Format(time.RFC3339Nano),
+	}
+}
+
 type Action struct {
-	ID               string      `json:"id"`
-	Input            ActionInput `json:"payload"`
-	PayloadHash      string      `json:"payload_hash"`
-	State            string      `json:"state"`
-	NeedsApproval    bool        `json:"needs_approval"`
-	ApprovalBy       string      `json:"approval_expires_at,omitempty"`
-	Approval         *Approval   `json:"approval,omitempty"`
-	Attempts         []Attempt   `json:"attempts"`
-	Due              string      `json:"due,omitempty"`
-	MaxAttempts      int         `json:"max_attempts,omitempty"`
-	ScheduleAttempts int         `json:"schedule_attempts,omitempty"`
-	LeaseOwner       string      `json:"lease_owner,omitempty"`
-	LeaseToken       string      `json:"lease_token,omitempty"`
-	LeaseUntil       string      `json:"lease_until,omitempty"`
-	Reason           string      `json:"reason,omitempty"`
-	Actor            string      `json:"actor"`
-	Created          string      `json:"created_at"`
-	Updated          string      `json:"updated_at"`
+	HistoricalOutcomeHistory []Attempt   `json:"historical_outcome_history,omitempty"`
+	Historical               bool        `json:"historical,omitempty"`
+	HistoricalRef            string      `json:"historical_ref,omitempty"`
+	ID                       string      `json:"id"`
+	Input                    ActionInput `json:"payload"`
+	PayloadHash              string      `json:"payload_hash"`
+	State                    string      `json:"state"`
+	NeedsApproval            bool        `json:"needs_approval"`
+	ApprovalBy               string      `json:"approval_expires_at,omitempty"`
+	Approval                 *Approval   `json:"approval,omitempty"`
+	Attempts                 []Attempt   `json:"attempts"`
+	Due                      string      `json:"due,omitempty"`
+	MaxAttempts              int         `json:"max_attempts,omitempty"`
+	ScheduleAttempts         int         `json:"schedule_attempts,omitempty"`
+	LeaseOwner               string      `json:"lease_owner,omitempty"`
+	LeaseToken               string      `json:"lease_token,omitempty"`
+	LeaseUntil               string      `json:"lease_until,omitempty"`
+	Reason                   string      `json:"reason,omitempty"`
+	Actor                    string      `json:"actor"`
+	Created                  string      `json:"created_at"`
+	Updated                  string      `json:"updated_at"`
 }
 
 type ClaimInput struct {
@@ -520,6 +609,39 @@ func taskReady(tx *sql.Tx, c Config, ref TaskRef, now time.Time) error {
 	return nil
 }
 
+// checkUnknownReplacement refuses a replacement for a send whose outcome is
+// still unknown (CRP-17): same recipient and channel with an equivalent body,
+// or the same linked commitment, until the unknown is reconciled to
+// delivered or failed. excludeID is the action being dispatched itself.
+func checkUnknownReplacement(tx *sql.Tx, in ActionInput, excludeID string) error {
+	rows, e := tx.Query("SELECT payload FROM actions WHERE state='unknown'")
+	if e != nil {
+		return e
+	}
+	defer rows.Close()
+	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	for rows.Next() {
+		var raw []byte
+		if e = rows.Scan(&raw); e != nil {
+			return e
+		}
+		var prior Action
+		if e = json.Unmarshal(raw, &prior); e != nil {
+			return e
+		}
+		if prior.ID == excludeID || prior.Input.Channel != in.Channel ||
+			!strings.EqualFold(strings.TrimSpace(prior.Input.Recipient), strings.TrimSpace(in.Recipient)) {
+			continue
+		}
+		sameBody := norm(prior.Input.Body) == norm(in.Body) && norm(prior.Input.Subject) == norm(in.Subject)
+		sameCommitment := in.CommitmentID != "" && prior.Input.CommitmentID == in.CommitmentID
+		if sameBody || sameCommitment {
+			return ErrUnknownOutcome
+		}
+	}
+	return rows.Err()
+}
+
 func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Time) (Action, error) {
 	var a Action
 	if !Channels[in.Channel] {
@@ -538,6 +660,9 @@ func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Tim
 		if _, e := time.LoadLocation(in.RecipientTimezone); e != nil || len(in.RecipientTimezone) > 64 {
 			return a, errors.New("recipient_timezone must be an IANA zone")
 		}
+	}
+	if e := checkUnknownReplacement(tx, in, ""); e != nil {
+		return a, e
 	}
 	if e := checkBeforePlan(tx, in); e != nil {
 		return a, e
@@ -600,6 +725,8 @@ func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Tim
 	if a.NeedsApproval {
 		a.State = "awaiting_approval"
 		a.ApprovalBy = now.Add(c.approvalWindow()).Format(time.RFC3339Nano)
+	} else {
+		a.Approval = c.ruleApproval(a, now)
 	}
 	return a, putAction(tx, a, true)
 }
@@ -746,11 +873,17 @@ func activateAction(tx *sql.Tx, c Config, actor string, in LeaseInput, now time.
 			return a, e
 		}
 	}
+	if e = checkUnknownReplacement(tx, a.Input, a.ID); e != nil {
+		return a, e
+	}
 	a.NeedsApproval = c.needsApproval(a.Input.Channel)
 	a.State = "ready"
 	if a.NeedsApproval {
 		a.State = "awaiting_approval"
 		a.ApprovalBy = now.Add(c.approvalWindow()).Format(time.RFC3339Nano)
+		a.Approval = nil
+	} else {
+		a.Approval = c.ruleApproval(a, now)
 	}
 	clearActionLease(&a)
 	a.Updated = now.Format(time.RFC3339Nano)
@@ -859,7 +992,11 @@ func grantApproval(tx *sql.Tx, c Config, actor string, in GrantInput, now time.T
 	default:
 		return a, errors.New("decision must be approve or reject")
 	}
-	a.Approval = &Approval{Actor: actor, Decision: in.Decision, Note: strings.TrimSpace(in.Note), Authority: in.Authority, AuthorityRef: strings.TrimSpace(in.AuthorityRef), At: now.Format(time.RFC3339Nano)}
+	basis := "owner"
+	if in.Authority != "" {
+		basis = "external"
+	}
+	a.Approval = &Approval{Actor: actor, Decision: in.Decision, Basis: basis, PayloadHash: a.PayloadHash, Note: strings.TrimSpace(in.Note), Authority: in.Authority, AuthorityRef: strings.TrimSpace(in.AuthorityRef), At: now.Format(time.RFC3339Nano)}
 	a.Updated = now.Format(time.RFC3339Nano)
 	a.LeaseToken = ""
 	return a, putAction(tx, a, false)
@@ -883,6 +1020,9 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 	if e != nil {
 		return r, e
 	}
+	if a.Historical {
+		return r, ErrDispatched
+	}
 	if in.PayloadHash != a.PayloadHash {
 		return r, ErrApproval
 	}
@@ -893,11 +1033,21 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 	default:
 		return r, ErrApproval
 	}
+	if e = checkUnknownReplacement(tx, a.Input, a.ID); e != nil {
+		return r, e
+	}
+	if a.Approval != nil && a.Approval.PayloadHash != "" && a.Approval.PayloadHash != a.PayloadHash {
+		return r, ErrApproval
+	}
 	if a.NeedsApproval || c.needsApproval(a.Input.Channel) {
 		expires, err := time.Parse(time.RFC3339Nano, a.ApprovalBy)
-		if a.Approval == nil || a.Approval.Decision != "approve" || err != nil || !now.Before(expires) {
+		if a.Approval == nil || a.Approval.Decision != "approve" || a.Approval.Basis == "rule" || err != nil || !now.Before(expires) {
 			return r, ErrApproval
 		}
+	} else if a.Approval == nil || a.Approval.Basis == "rule" {
+		// Record the currently applicable rule, including policy changes since
+		// planning. This does not replace the approval with dispatch authority.
+		a.Approval = c.ruleApproval(a, now)
 	}
 	if c.Execution.RequireExternalAuthority {
 		if a.Approval == nil || strings.TrimSpace(a.Approval.AuthorityRef) == "" {
@@ -951,6 +1101,9 @@ func recordOutcome(tx *sql.Tx, c Config, in OutcomeInput, now time.Time) (Action
 	if e != nil {
 		return a, e
 	}
+	if a.Historical {
+		return a, errors.New("historical records require reconcile_historical, never a dispatch token")
+	}
 	if len(a.Attempts) == 0 {
 		return a, errors.New("no dispatch attempt exists")
 	}
@@ -995,6 +1148,139 @@ func recordOutcome(tx *sql.Tx, c Config, in OutcomeInput, now time.Time) (Action
 			}
 		}
 	}
+	return a, putAction(tx, a, false)
+}
+
+// HistoricalActionInput records a send that already happened outside the CRM.
+// It never authorizes delivery: no dispatch token is issued and SendAuthorized is not set.
+type HistoricalActionInput struct {
+	ExternalRef   string       `json:"external_ref" jsonschema:"Stable namespaced source record ID; unique across historical records"`
+	OpportunityID string       `json:"opportunity_id"`
+	Channel       string       `json:"channel" jsonschema:"email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other"`
+	Recipient     string       `json:"recipient"`
+	Subject       string       `json:"subject,omitempty"`
+	Body          string       `json:"body" jsonschema:"Record of what was already sent; this operation never authorizes delivery"`
+	Rationale     string       `json:"rationale,omitempty"`
+	OccurredAt    string       `json:"occurred_at" jsonschema:"RFC3339 timestamp when the message was already sent"`
+	Outcome       string       `json:"outcome" jsonschema:"delivered, failed or unknown"`
+	ReceiptRef    string       `json:"receipt_ref,omitempty" jsonschema:"Provider message ID or other verifiable receipt; required for delivered"`
+	Detail        string       `json:"detail,omitempty"`
+	Tags          *MessageTags `json:"tags,omitempty"`
+}
+
+func recordHistoricalAction(tx *sql.Tx, actor string, in HistoricalActionInput, now time.Time) (Action, error) {
+	var a Action
+	if strings.TrimSpace(in.ExternalRef) == "" || len(in.ExternalRef) > 500 {
+		return a, errors.New("external_ref required, max 500")
+	}
+	var exists int
+	err := tx.QueryRow("SELECT 1 FROM actions WHERE json_extract(payload,'$.historical_ref')=? LIMIT 1", in.ExternalRef).Scan(&exists)
+	if err == nil {
+		return a, errors.New("historical external_ref already exists; reconcile the existing record")
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return a, err
+	}
+	if !Channels[in.Channel] {
+		return a, errors.New("unsupported channel")
+	}
+	if strings.TrimSpace(in.Recipient) == "" || len(in.Recipient) > 500 || strings.TrimSpace(in.Body) == "" || len(in.Body) > 20000 || len(in.Subject) > 500 || len(in.Rationale) > 2000 {
+		return a, errors.New("recipient (max 500) and body (max 20000) required")
+	}
+	if len(in.ReceiptRef) > 500 || len(in.Detail) > 2000 {
+		return a, errors.New("receipt_ref max 500, detail max 2000")
+	}
+	if _, e := dealFrom(tx, in.OpportunityID); e != nil {
+		return a, errors.New("opportunity not found")
+	}
+	if e := validateTags(in.Tags); e != nil {
+		return a, e
+	}
+	if in.Tags != nil && (in.Tags.ExperimentID != "" || in.Tags.Variant != "") {
+		return a, errors.New("historical imports cannot claim experiment assignment")
+	}
+	switch in.Outcome {
+	case "delivered":
+		if strings.TrimSpace(in.ReceiptRef) == "" {
+			return a, errors.New("delivered requires a receipt_ref from the provider")
+		}
+	case "failed", "unknown":
+		if strings.TrimSpace(in.Detail) == "" {
+			return a, errors.New("failed or unknown requires detail")
+		}
+	default:
+		return a, errors.New("outcome must be delivered, failed or unknown")
+	}
+	occurred, e := time.Parse(time.RFC3339Nano, in.OccurredAt)
+	if e != nil {
+		occurred, e = time.Parse(time.RFC3339, in.OccurredAt)
+	}
+	if e != nil || occurred.Year() < 1970 || occurred.After(now) {
+		return a, errors.New("occurred_at must be RFC3339 between 1970 and the current time")
+	}
+	ts := occurred.UTC().Format(time.RFC3339Nano)
+	payload := ActionInput{
+		OpportunityID: in.OpportunityID,
+		Channel:       in.Channel,
+		Recipient:     in.Recipient,
+		Subject:       in.Subject,
+		Body:          in.Body,
+		Rationale:     in.Rationale,
+		Tags:          in.Tags,
+	}
+	a = Action{
+		ID:         newID(),
+		Historical: true, HistoricalRef: in.ExternalRef,
+		Input:         payload,
+		PayloadHash:   actionHash(payload),
+		NeedsApproval: false,
+		State:         in.Outcome,
+		Attempts: []Attempt{{
+			Actor: actor,
+
+			Started:    ts,
+			Outcome:    in.Outcome,
+			ReceiptRef: in.ReceiptRef,
+			Detail:     in.Detail,
+			Recorded:   now.Format(time.RFC3339Nano),
+		}},
+		Actor:   actor,
+		Created: now.Format(time.RFC3339Nano),
+		Updated: now.Format(time.RFC3339Nano),
+	}
+	return a, putAction(tx, a, true)
+}
+
+// HistoricalOutcomeInput reconciles an imported unknown without dispatch authority.
+type HistoricalOutcomeInput struct {
+	ActionID        string `json:"action_id"`
+	ExpectedUpdated string `json:"expected_updated_at"`
+	Outcome         string `json:"outcome" jsonschema:"delivered or failed"`
+	ReceiptRef      string `json:"receipt_ref" jsonschema:"Evidence reference supporting reconciliation, required for either outcome"`
+	Detail          string `json:"detail"`
+}
+
+func reconcileHistoricalAction(tx *sql.Tx, in HistoricalOutcomeInput, now time.Time) (Action, error) {
+	a, err := actionFrom(tx, in.ActionID)
+	if err != nil {
+		return a, err
+	}
+	if !a.Historical || a.State != "unknown" || len(a.Attempts) == 0 {
+		return a, errors.New("only an unknown historical record can be reconciled")
+	}
+	if in.ExpectedUpdated == "" || in.ExpectedUpdated != a.Updated {
+		return a, ErrConflict
+	}
+	if in.Outcome != "delivered" && in.Outcome != "failed" {
+		return a, errors.New("reconciliation outcome must be delivered or failed")
+	}
+	if strings.TrimSpace(in.ReceiptRef) == "" || len(in.ReceiptRef) > 500 || strings.TrimSpace(in.Detail) == "" || len(in.Detail) > 2000 {
+		return a, errors.New("reconciliation requires receipt_ref (max 500) and detail (max 2000)")
+	}
+	ts := now.Format(time.RFC3339Nano)
+	a.HistoricalOutcomeHistory = append(a.HistoricalOutcomeHistory, a.Attempts[0])
+	a.Attempts[0] = Attempt{Actor: a.Attempts[0].Actor, Started: a.Attempts[0].Started, Outcome: in.Outcome, ReceiptRef: in.ReceiptRef, Detail: in.Detail, Recorded: ts}
+	a.State, a.Updated = in.Outcome, ts
 	return a, putAction(tx, a, false)
 }
 
@@ -1095,7 +1381,7 @@ func (s *Store) FulfillmentFor(now time.Time, allow func(opportunityID string) b
 		case "unknown":
 			r.Attention = append(r.Attention, AttentionItem{"outcome_unknown", a.ID, a.Input.OpportunityID, "Delivery outcome unknown; check the provider and reconcile before any resend", ""})
 		case "awaiting_approval":
-			r.Attention = append(r.Attention, AttentionItem{"awaiting_approval", a.ID, a.Input.OpportunityID, "Ask the human in GrokBot to approve or reject " + a.Input.Channel + " to " + a.Input.Recipient, ""})
+			r.Attention = append(r.Attention, AttentionItem{"awaiting_approval", a.ID, a.Input.OpportunityID, "Owner approval pending in the owner console for " + a.Input.Channel + " to " + a.Input.Recipient, ""})
 		case "ready":
 			r.Attention = append(r.Attention, AttentionItem{"ready_to_dispatch", a.ID, a.Input.OpportunityID, "Approved/ready action waiting for dispatch on " + a.Input.Channel, ""})
 		case "dispatched":

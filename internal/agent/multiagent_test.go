@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -78,14 +79,22 @@ func TestMultiAgentRolesOwnershipAndGrokBotApproval(t *testing.T) {
 		t.Fatal("handoff not visible in sales book", mine)
 	}
 
-	// Sales plans; inside GrokBot, approval requires asking the human and recording a non-empty note.
+	// Approval mode (default): the planning agent and other agents cannot record a
+	// human's yes; only the owner's approver credential can approve.
 	act := must(call(as("sales"), "crm_actions", `{"op":"plan","key":"p","plan":{"opportunity_id":"`+deal.ID+`","channel":"whatsapp","recipient":"+5531","body":"Proposta enviada"}}`))["value"].(map[string]any)
-	noNote := `{"op":"approve","key":"g-bad","approve":{"action_id":"` + act["id"].(string) + `","payload_hash":"` + act["payload_hash"].(string) + `","decision":"approve"}}`
-	if r := call(as("sales"), "crm_actions", noNote); r.OK || r.Error.Code != "approval_required" {
-		t.Fatal("planner approved without recording human confirmation note", r)
+	if act["needs_approval"] != true {
+		t.Fatal("approval mode did not require approval", act)
 	}
 	withNote := `{"op":"approve","key":"g-ok","approve":{"action_id":"` + act["id"].(string) + `","payload_hash":"` + act["payload_hash"].(string) + `","decision":"approve","note":"Human replied sim in GrokBot"}}`
-	must(call(as("sales"), "crm_actions", withNote))
+	for _, agent := range []string{"sales", "manager"} {
+		if r := call(as(agent), "crm_actions", withNote); r.OK || r.Error.Code != "forbidden" {
+			t.Fatal(agent+" recorded a human approval in approval mode", r)
+		}
+	}
+	if r := call(as("sales"), "crm_actions", `{"op":"dispatch","key":"early","dispatch":{"action_id":"`+act["id"].(string)+`","payload_hash":"`+act["payload_hash"].(string)+`"}}`); r.OK {
+		t.Fatal("dispatched before the owner approved")
+	}
+	must(call(as("approver"), "crm_actions", withNote))
 
 	if r := call(as("approver"), "crm_actions", `{"op":"dispatch","key":"d","dispatch":{"action_id":"`+act["id"].(string)+`","payload_hash":"`+act["payload_hash"].(string)+`"}}`); r.OK {
 		t.Fatal("approver could dispatch")
@@ -174,5 +183,74 @@ func TestContextRequiresEveryContributingReadScope(t *testing.T) {
 	}
 	if r := s.Call("crm_get_context", args); !r.OK {
 		t.Fatal(r.Error)
+	}
+}
+
+func mustOK(t *testing.T, r Result) map[string]any {
+	t.Helper()
+	if !r.OK {
+		t.Fatalf("%+v", r.Error)
+	}
+	b, _ := json.Marshal(r.Data)
+	var m map[string]any
+	json.Unmarshal(b, &m)
+	return m
+}
+
+func TestLegacyChatApprovalRequiresNote(t *testing.T) {
+	must := func(r Result) map[string]any { return mustOK(t, r) }
+	p := Policy{}
+	for i, id := range []string{"sales", "approver"} {
+		h := sha256.Sum256([]byte("token-" + id))
+		p.Principals = append(p.Principals, Principal{ID: id, Role: []string{"sales", "approver"}[i], TokenSHA256: hex.EncodeToString(h[:])})
+	}
+	raw, _ := json.Marshal(p)
+	path := filepath.Join(t.TempDir(), "policy.json")
+	os.WriteFile(path, raw, 0600)
+	policy, e := LoadPolicy(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	s := setup(t)
+	s.Brain.Execution.AllowChatApproval = true
+	s.Principal, _ = policy.Authenticate("token-sales")
+	deal := must(s.Call("crm_save_opportunity", []byte(`{"key":"o","opportunity":{"title":"Pilot","stage":"lead","currency":"BRL"}}`)))["value"].(map[string]any)
+	act := must(s.Call("crm_actions", []byte(`{"op":"plan","key":"p","plan":{"opportunity_id":"`+deal["id"].(string)+`","channel":"email","recipient":"x@example.test","body":"Hello"}}`)))["value"].(map[string]any)
+	base := `{"op":"approve","key":"%s","approve":{"action_id":"` + act["id"].(string) + `","payload_hash":"` + act["payload_hash"].(string) + `","decision":"approve"%s}}`
+	if r := s.Call("crm_actions", []byte(fmt.Sprintf(base, "no-note", ""))); r.OK || r.Error.Code != "approval_required" {
+		t.Fatal("legacy chat approval accepted without a note", r)
+	}
+	must(s.Call("crm_actions", []byte(fmt.Sprintf(base, "note", `,"note":"Human said yes in chat"`))))
+	st := must(s.Call("crm_status", []byte(`{"section":"capabilities"}`)))
+	if st["approval_policy"].(map[string]any)["approved_by"] != "agent_relays_human_yes_from_chat" {
+		t.Fatal(st["approval_policy"])
+	}
+}
+
+func TestAutonomousModeAndDefaultOffModules(t *testing.T) {
+	must := func(r Result) map[string]any { return mustOK(t, r) }
+	s := setup(t)
+	s.Brain.Execution.Mode = "autonomous"
+	s.Brain.Execution.AlwaysAsk = []string{"linkedin"}
+	deal := must(s.Call("crm_save_opportunity", []byte(`{"key":"o","opportunity":{"title":"Pilot","stage":"lead","currency":"BRL"}}`)))["value"].(map[string]any)
+	plan := func(key, channel string) map[string]any {
+		return must(s.Call("crm_actions", []byte(`{"op":"plan","key":"`+key+`","plan":{"opportunity_id":"`+deal["id"].(string)+`","channel":"`+channel+`","recipient":"x","body":"Hello"}}`)))["value"].(map[string]any)
+	}
+	if a := plan("e", "email"); a["needs_approval"] != false || a["state"] != "ready" {
+		t.Fatal("autonomous email should not wait", a)
+	}
+	if a := plan("l", "linkedin"); a["needs_approval"] != true {
+		t.Fatal("always_ask channel should wait for the owner", a)
+	}
+	fresh := crm.Config{}
+	for _, m := range crm.DefaultOffModules {
+		if fresh.ModuleOn(m) {
+			t.Fatal(m + " should be off by default")
+		}
+	}
+	for _, m := range []string{"intelligence", "outbound", "tasks", "backups", "reports"} {
+		if !fresh.ModuleOn(m) {
+			t.Fatal(m + " should be on by default")
+		}
 	}
 }

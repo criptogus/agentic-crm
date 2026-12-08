@@ -1,0 +1,78 @@
+{
+  "protocol": "commitment-receipt-protocol",
+  "protocol_version": "1.0.0-draft",
+  "note": "Fictional example. All people, addresses and references are invented (example.test).",
+  "source": {
+    "id": "src_example_001",
+    "kind": "meeting",
+    "body": "Alex: Can you send me the pilot timeline this week? Owner: I will send you the pilot timeline by Friday.",
+    "recorded_by": "agent:example-sdr",
+    "recorded_at": "2026-01-05T14:00:00Z",
+    "origin_ref": "meeting:example-001"
+  },
+  "commitment": {
+    "id": "cmt_example_001",
+    "source_id": "src_example_001",
+    "quote": "I will send you the pilot timeline by Friday",
+    "direction": "us",
+    "counterparty_ref": "contact:alex-example",
+    "due_at": "2026-01-09T23:59:59Z",
+    "status": "kept",
+    "status_reason": "Closed by delivered receipt rcpt_example_001."
+  },
+  "action": {
+    "id": "act_example_001",
+    "commitment_ids": [
+      "cmt_example_001"
+    ],
+    "channel": "email",
+    "payload": {
+      "channel": "email",
+      "to": "alex@example.test",
+      "subject": "Follow-up: pilot timeline",
+      "body": "Hi Alex,\n\nAs promised in our meeting, here is the pilot timeline: kickoff next week, first review two weeks later.\n\nBest regards,\nExample Team"
+    },
+    "payload_hash": "ddba38fe4e4f3191735b67528f07cb00e6d36c0f9180c4616fd4fe04bbcc5095",
+    "payload_hash_algorithm": "sha256(canonical-json)",
+    "planned_by": "agent:example-sdr",
+    "idempotency_key": "plan:act_example_001:v1",
+    "state": "delivered"
+  },
+  "approval": {
+    "id": "apr_example_001",
+    "action_id": "act_example_001",
+    "payload_hash": "ddba38fe4e4f3191735b67528f07cb00e6d36c0f9180c4616fd4fe04bbcc5095",
+    "decision": "approved",
+    "actor": "owner",
+    "basis": "owner",
+    "rule_ref": null,
+    "decided_at": "2026-01-06T09:00:00Z",
+    "expires_at": "2026-01-09T09:00:00Z"
+  },
+  "dispatch": {
+    "id": "dsp_example_001",
+    "action_id": "act_example_001",
+    "dispatch_token": "dsp_token_example_001",
+    "idempotency_key": "dispatch:act_example_001:v1",
+    "opened_at": "2026-01-06T09:05:00Z",
+    "opened_by": "agent:example-sdr",
+    "send_authorized": true,
+    "replay_example": {
+      "same_idempotency_key_returns": {
+        "id": "dsp_example_001",
+        "send_authorized": false,
+        "note": "Replay is for reconciliation only and must not authorize a second send (CRP-11)."
+      }
+    }
+  },
+  "receipt": {
+    "id": "rcpt_example_001",
+    "dispatch_id": "dsp_example_001",
+    "outcome": "delivered",
+    "receipt_ref": "provider-message:example-123",
+    "reported_by": "agent:example-sdr",
+    "reported_at": "2026-01-06T09:06:00Z",
+    "evidence_level": "agent_reported",
+    "detail": null
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: backup-operator
-description: Ship Agentic CRM encrypted backups to the customer's preferred storage (Dropbox, OneDrive, Google Drive) with the host agent's own connectors, verify each upload and record the receipt. Use on the backup heartbeat or when crm_backup_status shows pending uploads.
+description: Ship Agentic CRM encrypted backups to the customer's preferred storage (Dropbox, OneDrive, Google Drive) with the host agent's own connectors, verify each upload and record the receipt. Use on the backup heartbeat or when crm_backups with op=status shows pending uploads.
 ---
 # Backup operator
 
@@ -28,11 +28,11 @@ Never choose a provider on your own.
 
 ## 1. Daily loop
 
-1. `crm_backup_status`. If `configured` is false, report it once to the owner with
+1. `crm_backups` (`op: "status"`). If `configured` is false, report it once to the owner with
    docs/BACKUPS.md and stop.
 2. If `last` is missing or older than `interval_hours` plus one hour while the worker
    should be running, report that the worker is not creating backups (you may call
-   `crm_run_backup` if your role allows it).
+   `crm_backups` (`op: "run"`) if your role allows it).
 3. For each file in `pending_uploads`, oldest first, run the mode below.
 4. Report a one-line summary: backups present, uploaded today, anything failing.
 
@@ -42,7 +42,7 @@ The desktop app uploads by itself. Your job is to confirm it did:
 
 1. Look the file up in the provider with your connector (search by name inside
    `remote_folder`).
-2. If it exists and its size equals the manifest `bytes`, call `record_backup_upload`
+2. If it exists and its size equals the manifest `bytes`, call `crm_backups` (`op: "record_upload"`)
    with the remote path or ID and the reported size.
 3. If it is missing for more than 6 hours, tell the owner the sync app may be paused,
    signed out or out of space. Do not upload a second copy unless the owner asks.
@@ -58,8 +58,8 @@ The desktop app uploads by itself. Your job is to confirm it did:
    which are not SHA-256: compare size only, or download the file and hash it yourself
    if the owner asked for full verification. Google Drive can return `sha256Checksum`
    for binary files when you request that field.
-4. Call `crm_execute_command` `record_backup_upload` with
-   `{file, destination, remote_ref, remote_bytes, remote_sha256?}` and a stable key
+4. Call `crm_backups` (`op: "record_upload"`) with `upload:
+   {file, destination, remote_ref, remote_bytes, remote_sha256?}` and a stable key
    such as `upload:<file>:<destination>`.
 5. On `size mismatch` or `checksum mismatch`, delete only the bad remote copy you just
    created, upload again once, and report if it fails twice.

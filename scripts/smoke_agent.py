@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the actual JSON CLI and stdio MCP binary (20 tools + 3 resources) in a synthetic workspace."""
+"""Exercise the actual JSON CLI and stdio MCP binary (17 default tools + 3 resources; learning, revenue and marketing are off by default) in a synthetic workspace."""
 import hashlib, json, os, pathlib, selectors, subprocess, sys, time
 
 binary, workspace = sys.argv[1:]
@@ -11,9 +11,9 @@ def cli(tool, args):
     assert value['ok'], value
     return value['data']
 
-status = cli('crm_status', {})
+status = cli('crm_status', {'section':'all'})
 cap = status['capabilities']
-assert cap['primary_client'] == 'ai_agent' and not cap['outbound_execution'] and len(cap["tools"]) == 20
+assert cap['primary_client'] == 'ai_agent' and not cap['outbound_execution'] and len(cap["tools"]) == 17 and 'crm_revenue' not in cap["tools"]
 
 entity = cli('crm_save_entity', {'key': 'e1', 'entity': {'kind': 'person', 'name': 'Alex Example', 'metadata': {'email': 'alex@example.test'}}})['value']
 deal = cli('crm_save_opportunity', {'key': 'd1', 'opportunity': {'title': 'Headless pilot', 'entity_id': entity['id'], 'stage': 'lead', 'currency': 'USD'}})['value']
@@ -82,10 +82,14 @@ def request(i, method, params):
     raise AssertionError('MCP response timeout')
 
 try:
-    request(1, 'initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'agent-smoke', 'version': '1'}})
+    initialized = request(1, 'initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'agent-smoke', 'version': '1'}})
+    assert initialized['serverInfo']['name']=='agentic-crm' and initialized['serverInfo']['version']!='0.18.0-alpha', initialized
+    expected_version=os.environ.get('CRM_EXPECTED_RELEASE_VERSION')
+    if expected_version: assert initialized['serverInfo']['version']==expected_version, initialized
     send({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
     tools = request(2, 'tools/list', {})['tools']
-    assert len(tools) == 20
+    assert {t['name'] for t in tools} == set(scoped_cli('crm_status', {'section':'capabilities'})['tools'])
+    assert 'crm_save_entity' not in {t['name'] for t in tools}
     resources = request(3, 'resources/list', {})['resources']
     assert len(resources) == 3
     res_status = request(4, 'resources/read', {'uri': 'crm://status'})
@@ -93,6 +97,10 @@ try:
 
     result = request(5, 'tools/call', {'name': 'crm_search', 'arguments': {'query': 'Alex', 'limit': 1}})
     assert result['structuredContent']['ok'] and result['structuredContent']['data']['total'] == 1
+    focused = request(50, 'tools/call', {'name':'crm_search', 'arguments':{'query':'Alex','limit':1,'output':{'fields':['items.id'],'max_bytes':512}}})['structuredContent']
+    assert focused['ok'] and list(focused['data']['items'][0]) == ['id'] and 'next_offset' in focused['data']
+    invalid_budget = request(51, 'tools/call', {'name':'crm_search','arguments':{'output':{'max_bytes':1}}})
+    assert invalid_budget['isError'] and invalid_budget['structuredContent']['error']['code'] == 'invalid_input'
     result = request(6, 'tools/call', {'name': 'crm_search', 'arguments': {'limit': 101}})
     assert result['isError'] and result['structuredContent']['error']['code'] == 'invalid_input'
     result = request(7, 'tools/call', {'name': 'crm_save_opportunity', 'arguments': op_cmd})

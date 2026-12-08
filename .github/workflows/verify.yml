@@ -17,3 +17,27 @@ jobs:
         with:
           name: verification
           path: artifacts/verify.json
+
+  console:
+    # Pin the OS supported by the pinned Playwright browser dependencies.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/browser-requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          mkdir -p artifacts
+          go build -o artifacts/crm-console ./cmd/crm
+      - run: python scripts/e2e_console.py artifacts/crm-console
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: console-verification
+          path: artifacts/console-e2e/

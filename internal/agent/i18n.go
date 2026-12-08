@@ -5,8 +5,9 @@ import "strings"
 // Recovery guidance in the workspace language (config.json "language"). Codes,
 // tool names and messages stay in English so agents and logs remain stable.
 var recoveryPT = map[string]string{
+	"response_too_large":   "Restrinja filtros, limit ou output.fields. Aumente output.max_bytes apenas para evidências necessárias; não repita a mesma chamada.",
 	"already_dispatched":   "Verifique no provedor se a mensagem saiu. Registre delivered com o recibo ou failed; nunca reenvie enquanto o resultado for unknown.",
-	"approval_required":    "Aguarde a aprovação do texto exato (payload_hash). Qualquer mudança exige novo plan e nova aprovação.",
+	"approval_required":    "Aguarde o dono aprovar o texto exato (payload_hash) no painel do dono. Qualquer mudança exige novo plan e nova aprovação.",
 	"budget_exhausted":     "O orçamento diário acabou. Espere o próximo dia (UTC) ou peça ao dono para ajustar os limites.",
 	"command_required":     "Informe uma key de idempotência estável para esta intenção e reutilize-a nas novas tentativas.",
 	"conflict":             "O registro mudou. Leia a versão atual e reconcilie antes de gravar de novo.",
@@ -22,6 +23,7 @@ var recoveryPT = map[string]string{
 	"not_configured":       "Recurso não configurado. Peça ao dono para configurá-lo em config.json.",
 	"not_found":            "Registro inexistente ou fora da sua visibilidade. Trabalhe com o que sua identidade enxerga.",
 	"operation_failed":     "Falha inesperada. Repita com a mesma key e o mesmo conteúdo; se persistir, avise o dono.",
+	"outcome_unknown":      "Verifique no provedor ou com o destinatário e reconcilie o resultado unknown anterior para delivered ou failed; não planeje nem despache substituta antes disso.",
 	"opted_out":            "Essa pessoa pediu para não ser contatada. Nunca mais a contate, por nenhum canal, e retire-a das listas.",
 	"read_only":            "Esta fonte é somente leitura. Altere-a pelo sistema de origem.",
 	"source_unavailable":   "A fonte de dados está indisponível. Restaure o acesso; não crie uma fonte substituta.",
@@ -52,8 +54,8 @@ func (s Service) localize(r Result) Result {
 
 // Translate contextual remedies before falling back to code-wide guidance.
 var recoveryContextPT = map[string]string{
-	"This workspace requires a separate approver identity (require_separate_approver=true).": "Este workspace exige uma identidade separada para aprovar (require_separate_approver=true). Use o aprovador autorizado; a identidade que planejou a ação não pode aprová-la.",
-	"Ask the owner to hand off the opportunity or use opportunities:manage.":                 "Peça ao dono para transferir a oportunidade ou use uma identidade autorizada com opportunities:manage.",
-	"External brains are read-only; use the source's authorized writer.":                     "A base externa é somente leitura. Use o gravador autorizado do sistema de origem.",
-	"Restore a fresh canonical task source; no native fallback is permitted.":                "Restaure uma fonte atualizada das tarefas canônicas; não é permitido substituir essa fonte por tarefas nativas.",
+	"Leave the action awaiting approval and tell the owner to approve the exact text in the owner console (crm serve) or the CLI, then dispatch.": "Deixe a ação aguardando aprovação e avise o dono para aprovar o texto exato no painel do dono (crm serve) ou pela linha de comando; depois faça o dispatch.",
+	"Ask the owner to hand off the opportunity or use opportunities:manage.":                                                                      "Peça ao dono para transferir a oportunidade ou use uma identidade autorizada com opportunities:manage.",
+	"External brains are read-only; use the source's authorized writer.":                                                                          "A base externa é somente leitura. Use o gravador autorizado do sistema de origem.",
+	"Restore a fresh canonical task source; no native fallback is permitted.":                                                                     "Restaure uma fonte atualizada das tarefas canônicas; não é permitido substituir essa fonte por tarefas nativas.",
 }

@@ -1,7 +1,7 @@
 # Follow-through and multi-agent operation
 
 Agentic CRM tracks commercial promises from verbatim source to verified receipt:
-**source → commitment → action (immediate or scheduled) → human approval → single dispatch → receipt**.
+**source → commitment → action (immediate or scheduled) → owner approval (in approval mode) → single dispatch → receipt**.
 The CRM contains **no connectors**: GrokBot ingests meetings/messages and sends
 outbound messages through its own tools while the CRM enforces provenance, approvals,
 single-attempt tokens and honest outcomes (`delivered`, `failed`, `unknown`).
@@ -11,31 +11,85 @@ single-attempt tokens and honest outcomes (`delivered`, `failed`, `unknown`).
 | Store verbatim meeting/message | Host agent | `crm_sources` (`op="record"`, `opportunity_id`, `entity_ids`) |
 | Extract quoted promises (`us`/`them`) | Host model | `crm_commitments` (`op="save"`, exact quotes required) |
 | Plan or schedule outbound message | Host agent | `crm_actions` (`op="plan"`, optional `scheduled_for` + `task`) |
-| Ask human & record approval | GrokBot agent in chat (or separate `approver`) | `crm_actions` (`op="approve"`, `payload_hash`, `note`) |
+| Approve the exact text (approval mode) | The owner, with the owner approval key, in the owner console or CLI | `crm_actions` (`op="approve"`, `payload_hash`, `decision`) |
 | Open single send attempt | Host agent | `crm_actions` (`op="dispatch"`) → `dispatch_token` |
 | Deliver via connector & report receipt | Host agent | `crm_actions` (`op="outcome"`, `receipt_ref` or `unknown`) |
+| Record a send that already happened | Host agent | `crm_actions` (`op="record_historical"`) — record only; never authorizes or performs delivery |
 | Measure follow-through | Any reader | `crm_reports` (`kind="fulfillment"` or `"summary"`) |
+| Track follow-up obligations, triage unmatched contacts, read the single panel | Any agent | `crm_tasks` (`kind="follow_up"`), `crm_contacts` (`op="triage_add"`/`"triage_list"`), `crm_reports` (`kind="panel"`) — see [FOLLOWUP-TRIAGE-PANEL](FOLLOWUP-TRIAGE-PANEL.md) |
 
-## Channels & Approval Policy
+## Channels & approval modes
 
 Supported channels: `email`, `whatsapp`, `sms`, `linkedin`, `x`, `telegram`, `slack`,
 `discord`, `call`, `meeting`, `other`.
 
+Approval modes (`approval` default, `autonomous` within outbound guards,
+`always_ask`, weaker `allow_chat_approval`, `require_separate_approver`) are
+defined in [APPROVAL-MODES](APPROVAL-MODES.md).
+
+Actions that need no human approval record `basis: "rule"`, the configured
+`rule_ref` and exact `payload_hash`. Dispatch records the currently applicable
+rule if policy changed after planning. Owner decisions record `basis: "owner"`
+(or `"external"` with an authority reference).
+
+Replaying a `dispatch` key returns `send_authorized: false` for reconciliation
+only. An `unknown` outcome also blocks replacement planning, activation and dispatch
+to the same recipient/channel with equivalent subject/body or the same commitment.
+The `outcome_unknown` error persists until reconciliation to `delivered` or `failed`
+(CRP-11, CRP-17; record-level checks in `scripts/crp_check.py`).
+
+
+## Import historical evidence without sending
+
+`crm_actions op=record_historical` records a past external attempt. It requires
+`actions:plan` and `opportunities:read`, current visibility of the opportunity,
+a stable namespaced `external_ref`, a past `occurred_at`, recipient and body.
+`delivered` requires a `receipt_ref`; `failed`/`unknown` require explanatory
+`detail`. These are source assertions, not independently verified delivery.
+Experiment IDs and variants are rejected: historical imports cannot establish
+experimental assignment or results. Generic descriptive tags remain supported.
+
+The result is marked `historical: true`. It contains no dispatch token and never
+authorizes delivery, including when its outcome is `failed`. A source reference
+can be recorded only once; retry the same key/payload to recover its original
+result. A different key with the same reference fails instead of duplicating it.
+Historical timestamps are retained in the attempt's `started_at`; creation and
+recording timestamps describe the actual import time.
+
+An imported `unknown` blocks equivalent replacement sends until reconciled. Use
+`crm_actions op=reconcile_historical` with `historical_outcome` containing:
+
 ```json
 {
-  "execution": {
-    "auto_approve": ["call"],
-    "approval_hours": 72,
-    "require_separate_approver": false
-  }
+  "action_id": "ACTION_ID",
+  "expected_updated_at": "CURRENT_ACTION_UPDATED_AT",
+  "outcome": "failed",
+  "receipt_ref": "provider:reconciliation-evidence-id",
+  "detail": "Provider records confirm that the historical attempt was not delivered."
 }
 ```
 
-- Set `"auto_approve": ["*"]` to skip approval gates on all channels.
-- By default (`require_separate_approver: false`), when an action enters
-  `awaiting_approval`, the GrokBot agent asks the human directly in chat and relays
-  their confirmation with a non-empty `note` bound to the exact `payload_hash`.
-- Set `"require_separate_approver": true` when an organization requires a separate
-  `approver` principal to grant approvals.
-- Replaying a `dispatch` key returns `send_authorized: false` for reconciliation
-  only; `unknown` outcomes lock the action against blind resends until reconciled.
+Only `delivered` or `failed` are accepted, both with evidence and a reason.
+This requires `actions:plan`, `actions:read`, `opportunities:read` and current
+opportunity visibility, including before cached replay after a handoff. It never
+uses `dispatch`/`outcome` or accepts a synthetic token. The original outcome is
+retained in `historical_outcome_history`; the original send attribution and count
+are preserved. The command audit identifies the reconciliation actor. Repeated
+keys are idempotent; stale revisions and changes to an already final outcome fail.
+Subject erasure also redacts the historical reference and reconciliation history.
+
+## Updating opportunity amounts
+
+For JSON opportunity updates, omitting `amount_minor` preserves the stored amount.
+Explicit integer zero clears it; null, duplicate fields and noncanonical spelling
+of `amount_minor` are rejected. Line items retain control of their computed total.
+The omission/zero distinction is part of command identity: changing that intent
+under the same key fails. Native Go callers and CSV imports retain explicit-zero
+semantics. This does not change other fields to partial-update semantics: preserve
+fields such as owner when preparing a full opportunity update.
+
+Old persisted commands whose zero field was omitted from serialization may now
+fail closed with an idempotency conflict. Inspect the stored opportunity/result
+before choosing a new key; do not blindly replay a financial change. No database
+schema migration is required. These operations require v0.23.0 or later; the v0.22.0 binary
+does not implement them. Validate deployment separately from synthetic E2E.

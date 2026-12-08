@@ -45,7 +45,6 @@ func runRemote(cmd, remote, tokenFile, tool string) error {
 		}
 		result := call(context.Background(), tool, raw)
 		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
 		if err = enc.Encode(result); err != nil {
 			return err
 		}

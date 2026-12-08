@@ -23,7 +23,18 @@ type CycleReport struct {
 	At        string            `json:"at"`
 }
 
+// WorkerCycle records direct CLI worker executions separately from tool calls.
+func (s Service) WorkerCycle(in CycleInput) Result {
+	started := time.Now()
+	result := s.Cycle(in)
+	s.persistUsage("worker_cycle", "default", result, time.Since(started))
+	return result
+}
+
 func (s Service) Cycle(in CycleInput) Result {
+	if err := s.Brain.ValidateRoot(); err != nil {
+		return failure("source_unavailable", err.Error(), "Restore the configured brain directory before resuming worker operations.")
+	}
 	scopes := []string{"automation:write"}
 	if s.Brain.ModuleOn("intelligence") || s.Brain.ModuleOn("outbound") {
 		scopes = append(scopes, "opportunities:read")
@@ -123,6 +134,7 @@ func (s Service) Readiness() map[string]any {
 	_ = s.Store.DB.QueryRow("SELECT at FROM worker_status ORDER BY at DESC LIMIT 1").Scan(&workerAt)
 	return map[string]any{
 		"core_ready":                   s.Store.DB.Ping() == nil,
+		"read_audit":                   map[string]any{"required": s.Brain.Access.ReadAuditRequired, "failures_since_start": auditFailures.Load()},
 		"brain_available":              brainErr == nil,
 		"entity_count":                 len(scan.Entities),
 		"brain_diagnostic_count":       len(scan.Issues),

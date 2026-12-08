@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -17,7 +18,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const SchemaVersion = 14
+const SchemaVersion = 20
 
 var ErrConflict = errors.New("conflict: record changed; reload before retrying")
 
@@ -49,6 +50,66 @@ type Deal struct {
 	Version          int            `json:"version,omitempty"`
 	Updated          string         `json:"updated_at,omitempty"`
 	lastActor        string
+	amountPresent    bool
+	amountDecoded    bool
+}
+
+// UnmarshalJSON records whether amount_minor was present so an omitted value
+// can keep the previous amount on update instead of clearing it to zero.
+func (d *Deal) UnmarshalJSON(b []byte) error {
+	type dealJSON Deal
+	var aux dealJSON
+	decoder := json.NewDecoder(bytes.NewReader(b))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&aux); err != nil {
+		return err
+	}
+	raw := map[string]json.RawMessage{}
+	scan := json.NewDecoder(bytes.NewReader(b))
+	if _, err := scan.Token(); err != nil {
+		return err
+	}
+	for scan.More() {
+		token, err := scan.Token()
+		if err != nil {
+			return err
+		}
+		key, ok := token.(string)
+		if !ok {
+			return errors.New("opportunity requires an object")
+		}
+		if _, duplicate := raw[key]; duplicate {
+			return errors.New("duplicate opportunity field")
+		}
+		if strings.EqualFold(key, "amount_minor") && key != "amount_minor" {
+			return errors.New("use canonical amount_minor field name")
+		}
+		var value json.RawMessage
+		if err := scan.Decode(&value); err != nil {
+			return err
+		}
+		raw[key] = value
+	}
+	if v, ok := raw["amount_minor"]; ok && bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+		return errors.New("amount_minor must be an integer, not null")
+	}
+	*d = Deal(aux)
+	d.amountDecoded = true
+	_, d.amountPresent = raw["amount_minor"]
+	return nil
+}
+
+// MarshalJSON keeps explicit JSON zero distinct from omission in command identity.
+// Native Go zero values are explicit too, so their identity differs from JSON omission.
+func (d Deal) MarshalJSON() ([]byte, error) {
+	type plain Deal
+	if d.Amount == 0 && (!d.amountDecoded || d.amountPresent) {
+		return json.Marshal(struct {
+			plain
+			Amount int64 `json:"amount_minor"`
+		}{plain(d), 0})
+	}
+	return json.Marshal(plain(d))
 }
 
 func newID() string {
@@ -386,6 +447,9 @@ func migrate(db *sql.DB) error {
  CREATE INDEX IF NOT EXISTS actions_due ON actions(state,due);
  CREATE INDEX IF NOT EXISTS actions_lease ON actions(state,lease_until);
  CREATE TABLE IF NOT EXISTS read_audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,tool TEXT NOT NULL,record_id TEXT NOT NULL,decision TEXT NOT NULL,detail TEXT NOT NULL DEFAULT '',at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS tool_usage(hour INTEGER NOT NULL,actor TEXT NOT NULL,tool TEXT NOT NULL,operation TEXT NOT NULL,outcome TEXT NOT NULL,calls INTEGER NOT NULL,total_ms REAL NOT NULL,max_ms REAL NOT NULL,last_at TEXT NOT NULL,PRIMARY KEY(hour,actor,tool,operation,outcome));
+ CREATE TABLE IF NOT EXISTS usage_metadata(id INTEGER PRIMARY KEY CHECK(id=1),started_at TEXT NOT NULL);
+ INSERT OR IGNORE INTO usage_metadata(id,started_at) VALUES(1,strftime('%Y-%m-%dT%H:%M:%SZ','now'));
  CREATE INDEX IF NOT EXISTS read_audit_at ON read_audit(at);
  CREATE INDEX IF NOT EXISTS read_audit_record ON read_audit(record_id);
  CREATE TABLE IF NOT EXISTS subject_requests(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,subject_hash TEXT NOT NULL,summary TEXT NOT NULL,at TEXT NOT NULL);
@@ -413,13 +477,26 @@ func migrate(db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS journeys(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS enrollments(id TEXT PRIMARY KEY,journey_id TEXT NOT NULL,lead_key TEXT NOT NULL,recipient TEXT NOT NULL,opportunity_id TEXT NOT NULL,entity_id TEXT NOT NULL,step INTEGER NOT NULL,next_due INTEGER NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,enrolled_at TEXT NOT NULL);
  CREATE UNIQUE INDEX IF NOT EXISTS enrollments_active ON enrollments(journey_id,lead_key) WHERE state='active';
+ CREATE TABLE IF NOT EXISTS entity_merges(duplicate_id TEXT PRIMARY KEY,survivor_id TEXT NOT NULL,payload BLOB NOT NULL,at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS entity_merges_survivor ON entity_merges(survivor_id);
+ CREATE TABLE IF NOT EXISTS economics_snapshots(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
+ CREATE TABLE IF NOT EXISTS economics_evidence(id TEXT PRIMARY KEY,source_ref TEXT NOT NULL,revision TEXT NOT NULL,payload BLOB NOT NULL,UNIQUE(source_ref,revision));
+ CREATE TABLE IF NOT EXISTS commercial_events(id TEXT PRIMARY KEY,source_ref TEXT NOT NULL,external_ref TEXT NOT NULL,customer TEXT NOT NULL,opportunity_id TEXT NOT NULL,related_id TEXT NOT NULL,supersedes TEXT NOT NULL,payload BLOB NOT NULL,UNIQUE(source_ref,external_ref));
+ CREATE INDEX IF NOT EXISTS commercial_events_customer ON commercial_events(customer);
+ CREATE INDEX IF NOT EXISTS commercial_events_related ON commercial_events(related_id);
+ CREATE UNIQUE INDEX IF NOT EXISTS commercial_events_correction ON commercial_events(supersedes) WHERE supersedes!='';
+ CREATE TABLE IF NOT EXISTS relationship_observations(id TEXT PRIMARY KEY,subject_id TEXT NOT NULL,supersedes TEXT NOT NULL,payload BLOB NOT NULL);
+ CREATE TABLE IF NOT EXISTS triage_items(id TEXT PRIMARY KEY,ref TEXT NOT NULL,payload BLOB NOT NULL,state TEXT NOT NULL);
+ CREATE UNIQUE INDEX IF NOT EXISTS triage_open_ref ON triage_items(ref) WHERE state='open';
+ CREATE INDEX IF NOT EXISTS relationship_observations_subject ON relationship_observations(subject_id);
+ CREATE UNIQUE INDEX IF NOT EXISTS relationship_observations_correction ON relationship_observations(supersedes) WHERE supersedes!='';
  CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,source_id TEXT NOT NULL UNIQUE,opportunity_id TEXT NOT NULL,payload BLOB NOT NULL);
  CREATE INDEX IF NOT EXISTS calls_opportunity ON calls(opportunity_id);
  CREATE TABLE IF NOT EXISTS playbooks(id TEXT PRIMARY KEY,slug TEXT NOT NULL,version INTEGER NOT NULL,status TEXT NOT NULL,payload BLOB NOT NULL,UNIQUE(slug,version));
  CREATE INDEX IF NOT EXISTS playbooks_slug ON playbooks(slug,version);
  CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,opportunity_id TEXT NOT NULL,quote_id TEXT NOT NULL,version INTEGER NOT NULL,state TEXT NOT NULL,payload BLOB NOT NULL);
  CREATE INDEX IF NOT EXISTS proposals_opportunity ON proposals(opportunity_id,version);
- PRAGMA user_version=14;`)
+ PRAGMA user_version=20;`)
 	if e != nil {
 		return e
 	}

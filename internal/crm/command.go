@@ -15,52 +15,63 @@ var ErrOwnership = errors.New("opportunity is owned by another agent")
 var ErrKeyReuse = errors.New("idempotency key already used with different arguments")
 
 type Command struct {
-	Key           string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
-	Operation     string                  `json:"operation"`
-	Entity        *SaveEntityInput        `json:"entity,omitempty"`
-	Opportunity   *Deal                   `json:"opportunity,omitempty"`
-	Task          *Task                   `json:"task,omitempty"`
-	Reserve       *ReserveInput           `json:"reserve,omitempty"`
-	Insight       *InsightInput           `json:"insight,omitempty"`
-	Monitor       *MonitorInput           `json:"monitor,omitempty"`
-	Ack           *AckInput               `json:"ack,omitempty"`
-	Source        *SourceInput            `json:"source,omitempty"`
-	Commitments   *CommitmentsInput       `json:"commitments,omitempty"`
-	Resolve       *ResolveCommitmentInput `json:"resolve,omitempty"`
-	Action        *ActionInput            `json:"action,omitempty"`
-	Claim         *ClaimInput             `json:"claim,omitempty"`
-	Activate      *LeaseInput             `json:"activate,omitempty"`
-	Retry         *RetryInput             `json:"retry,omitempty"`
-	Cancel        *CancelInput            `json:"cancel,omitempty"`
-	Grant         *GrantInput             `json:"grant,omitempty"`
-	Dispatch      *DispatchInput          `json:"dispatch,omitempty"`
-	Outcome       *OutcomeInput           `json:"outcome,omitempty"`
-	Upload        *UploadInput            `json:"upload,omitempty"`
-	OptOut        *OptOutInput            `json:"optout,omitempty"`
-	Takeover      *TakeoverInput          `json:"takeover,omitempty"`
-	Response      *ResponseInput          `json:"response,omitempty"`
-	Experiment    *ExperimentInput        `json:"experiment,omitempty"`
-	Assign        *AssignInput            `json:"assign,omitempty"`
-	Decide        *DecideInput            `json:"decide,omitempty"`
-	Review        *ReviewInput            `json:"review,omitempty"`
-	NPS           *NPSInput               `json:"nps,omitempty"`
-	Capture       *CaptureInput           `json:"capture,omitempty"`
-	Touches       *TouchesInput           `json:"touches,omitempty"`
-	Spend         *SpendInput             `json:"spend,omitempty"`
-	Segment       *SavedSegment           `json:"segment,omitempty"`
-	Journey       *Journey                `json:"journey,omitempty"`
-	Enroll        *EnrollInput            `json:"enroll,omitempty"`
-	Advance       *AdvanceInput           `json:"advance,omitempty"`
-	Quote         *QuoteInput             `json:"quote,omitempty"`
-	QuoteDecision *QuoteApprovalInput     `json:"quote_decision,omitempty"`
-	QuoteUpdate   *QuoteUpdateInput       `json:"quote_update,omitempty"`
-	Snapshot      *SnapshotInput          `json:"snapshot,omitempty"`
-	Call          *CallInput              `json:"call,omitempty"`
-	Playbook      *PlaybookInput          `json:"playbook,omitempty"`
-	PlaybookAct   *PlaybookActivation     `json:"playbook_activation,omitempty"`
-	Proposal      *ProposalInput          `json:"proposal,omitempty"`
-	ProposalDec   *ProposalDecisionInput  `json:"proposal_decision,omitempty"`
-	ProposalUpd   *ProposalUpdateInput    `json:"proposal_update,omitempty"`
+	OpportunityChanges OpportunityChanges      `json:"opportunity_changes,omitempty"`
+	Observation        *ObservationInput       `json:"observation,omitempty"`
+	CommercialEvent    *CommercialEventInput   `json:"commercial_event,omitempty"`
+	EconomicsEvidence  *EconomicsEvidenceInput `json:"economics_evidence,omitempty"`
+	Economics          *EconomicsInput         `json:"economics,omitempty"`
+	Key                string                  `json:"key" jsonschema:"Stable unique retry key, 1 to 200 bytes; never reuse for another intent"`
+	Operation          string                  `json:"operation"`
+	Entity             *SaveEntityInput        `json:"entity,omitempty"`
+	Opportunity        *Deal                   `json:"opportunity,omitempty"`
+	Task               *Task                   `json:"task,omitempty"`
+	Reserve            *ReserveInput           `json:"reserve,omitempty"`
+	Insight            *InsightInput           `json:"insight,omitempty"`
+	Monitor            *MonitorInput           `json:"monitor,omitempty"`
+	Ack                *AckInput               `json:"ack,omitempty"`
+	Source             *SourceInput            `json:"source,omitempty"`
+	Commitments        *CommitmentsInput       `json:"commitments,omitempty"`
+	Resolve            *ResolveCommitmentInput `json:"resolve,omitempty"`
+	Action             *ActionInput            `json:"action,omitempty"`
+	Claim              *ClaimInput             `json:"claim,omitempty"`
+	Activate           *LeaseInput             `json:"activate,omitempty"`
+	Retry              *RetryInput             `json:"retry,omitempty"`
+	Cancel             *CancelInput            `json:"cancel,omitempty"`
+	Grant              *GrantInput             `json:"grant,omitempty"`
+	Dispatch           *DispatchInput          `json:"dispatch,omitempty"`
+	Outcome            *OutcomeInput           `json:"outcome,omitempty"`
+	Upload             *UploadInput            `json:"upload,omitempty"`
+	OptOut             *OptOutInput            `json:"optout,omitempty"`
+	Merge              *MergeInput             `json:"merge,omitempty"`
+	Triage             *TriageInput            `json:"triage,omitempty"`
+	TriageResolve      *TriageResolveInput     `json:"triage_resolve,omitempty"`
+	TriageAssign       *TriageAssignInput      `json:"triage_assign,omitempty"`
+	Takeover           *TakeoverInput          `json:"takeover,omitempty"`
+	Response           *ResponseInput          `json:"response,omitempty"`
+	Experiment         *ExperimentInput        `json:"experiment,omitempty"`
+	Assign             *AssignInput            `json:"assign,omitempty"`
+	Decide             *DecideInput            `json:"decide,omitempty"`
+	Review             *ReviewInput            `json:"review,omitempty"`
+	NPS                *NPSInput               `json:"nps,omitempty"`
+	Capture            *CaptureInput           `json:"capture,omitempty"`
+	Touches            *TouchesInput           `json:"touches,omitempty"`
+	Spend              *SpendInput             `json:"spend,omitempty"`
+	Segment            *SavedSegment           `json:"segment,omitempty"`
+	Journey            *Journey                `json:"journey,omitempty"`
+	Enroll             *EnrollInput            `json:"enroll,omitempty"`
+	Advance            *AdvanceInput           `json:"advance,omitempty"`
+	Quote              *QuoteInput             `json:"quote,omitempty"`
+	QuoteDecision      *QuoteApprovalInput     `json:"quote_decision,omitempty"`
+	QuoteUpdate        *QuoteUpdateInput       `json:"quote_update,omitempty"`
+	Snapshot           *SnapshotInput          `json:"snapshot,omitempty"`
+	HistoricalOutcome  *HistoricalOutcomeInput `json:"historical_outcome,omitempty"`
+	Historical         *HistoricalActionInput  `json:"historical,omitempty"`
+	Call               *CallInput              `json:"call,omitempty"`
+	Playbook           *PlaybookInput          `json:"playbook,omitempty"`
+	PlaybookAct        *PlaybookActivation     `json:"playbook_activation,omitempty"`
+	Proposal           *ProposalInput          `json:"proposal,omitempty"`
+	ProposalDec        *ProposalDecisionInput  `json:"proposal_decision,omitempty"`
+	ProposalUpd        *ProposalUpdateInput    `json:"proposal_update,omitempty"`
 }
 
 type CommandResult struct {
@@ -108,14 +119,16 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	count := 0
 	for _, present := range []bool{
-		in.Entity != nil, in.Opportunity != nil, in.Task != nil,
+		in.Observation != nil, in.CommercialEvent != nil, in.EconomicsEvidence != nil, in.Economics != nil, in.Entity != nil, in.Opportunity != nil, in.Task != nil,
 		in.Reserve != nil, in.Insight != nil, in.Monitor != nil, in.Ack != nil,
 		in.Source != nil, in.Commitments != nil, in.Resolve != nil,
 		in.Action != nil, in.Claim != nil, in.Activate != nil, in.Retry != nil, in.Cancel != nil,
 		in.Grant != nil, in.Dispatch != nil, in.Outcome != nil, in.Upload != nil,
 		in.OptOut != nil, in.Takeover != nil, in.Response != nil, in.Experiment != nil, in.Assign != nil, in.Decide != nil, in.Review != nil, in.NPS != nil,
 		in.Capture != nil, in.Touches != nil, in.Spend != nil, in.Segment != nil, in.Journey != nil, in.Enroll != nil, in.Advance != nil,
-		in.Quote != nil, in.QuoteDecision != nil, in.QuoteUpdate != nil, in.Snapshot != nil,
+		in.Quote != nil, in.QuoteDecision != nil, in.QuoteUpdate != nil, in.Snapshot != nil, in.Merge != nil,
+		in.Triage != nil, in.TriageResolve != nil, in.TriageAssign != nil,
+		in.Historical != nil, in.HistoricalOutcome != nil,
 		in.Call != nil, in.Playbook != nil, in.PlaybookAct != nil,
 		in.Proposal != nil, in.ProposalDec != nil, in.ProposalUpd != nil,
 	} {
@@ -124,53 +137,66 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		}
 	}
 	valid := map[string]bool{
-		"save_entity":          in.Entity != nil,
-		"save_opportunity":     in.Opportunity != nil,
-		"save_task":            in.Task != nil,
-		"reserve_reasoning":    in.Reserve != nil,
-		"save_insight":         in.Insight != nil,
-		"monitor":              in.Monitor != nil,
-		"ack_signal":           in.Ack != nil,
-		"record_source":        in.Source != nil,
-		"save_commitments":     in.Commitments != nil,
-		"resolve_commitment":   in.Resolve != nil,
-		"plan_action":          in.Action != nil,
-		"claim_action":         in.Claim != nil,
-		"activate_action":      in.Activate != nil,
-		"retry_action":         in.Retry != nil,
-		"cancel_action":        in.Cancel != nil,
-		"grant_approval":       in.Grant != nil,
-		"begin_dispatch":       in.Dispatch != nil,
-		"record_outcome":       in.Outcome != nil,
-		"record_backup_upload": in.Upload != nil,
-		"record_optout":        in.OptOut != nil,
-		"takeover":             in.Takeover != nil,
-		"record_response":      in.Response != nil,
-		"create_experiment":    in.Experiment != nil,
-		"assign_variant":       in.Assign != nil,
-		"decide_experiment":    in.Decide != nil,
-		"save_review":          in.Review != nil,
-		"record_nps":           in.NPS != nil,
-		"capture_lead":         in.Capture != nil,
-		"record_touches":       in.Touches != nil,
-		"record_spend":         in.Spend != nil,
-		"save_segment":         in.Segment != nil,
-		"save_journey":         in.Journey != nil,
-		"enroll_journey":       in.Enroll != nil,
-		"advance_journey":      in.Advance != nil,
-		"save_quote":           in.Quote != nil,
-		"decide_quote":         in.QuoteDecision != nil,
-		"update_quote":         in.QuoteUpdate != nil,
-		"snapshot_forecast":    in.Snapshot != nil,
-		"save_call":            in.Call != nil,
-		"save_playbook":        in.Playbook != nil,
-		"activate_playbook":    in.PlaybookAct != nil,
-		"save_proposal":        in.Proposal != nil,
-		"decide_proposal":      in.ProposalDec != nil,
-		"update_proposal":      in.ProposalUpd != nil,
+		"save_entity":                 in.Entity != nil,
+		"save_opportunity":            in.Opportunity != nil,
+		"save_task":                   in.Task != nil,
+		"reserve_reasoning":           in.Reserve != nil,
+		"save_insight":                in.Insight != nil,
+		"monitor":                     in.Monitor != nil,
+		"ack_signal":                  in.Ack != nil,
+		"record_source":               in.Source != nil,
+		"save_commitments":            in.Commitments != nil,
+		"resolve_commitment":          in.Resolve != nil,
+		"plan_action":                 in.Action != nil,
+		"claim_action":                in.Claim != nil,
+		"activate_action":             in.Activate != nil,
+		"retry_action":                in.Retry != nil,
+		"cancel_action":               in.Cancel != nil,
+		"grant_approval":              in.Grant != nil,
+		"begin_dispatch":              in.Dispatch != nil,
+		"record_outcome":              in.Outcome != nil,
+		"record_backup_upload":        in.Upload != nil,
+		"record_optout":               in.OptOut != nil,
+		"takeover":                    in.Takeover != nil,
+		"record_response":             in.Response != nil,
+		"create_experiment":           in.Experiment != nil,
+		"assign_variant":              in.Assign != nil,
+		"decide_experiment":           in.Decide != nil,
+		"save_review":                 in.Review != nil,
+		"record_nps":                  in.NPS != nil,
+		"capture_lead":                in.Capture != nil,
+		"record_touches":              in.Touches != nil,
+		"record_spend":                in.Spend != nil,
+		"record_economics":            in.Economics != nil,
+		"record_economics_evidence":   in.EconomicsEvidence != nil,
+		"record_commercial_event":     in.CommercialEvent != nil,
+		"record_observation":          in.Observation != nil,
+		"save_segment":                in.Segment != nil,
+		"save_journey":                in.Journey != nil,
+		"enroll_journey":              in.Enroll != nil,
+		"advance_journey":             in.Advance != nil,
+		"save_quote":                  in.Quote != nil,
+		"decide_quote":                in.QuoteDecision != nil,
+		"update_quote":                in.QuoteUpdate != nil,
+		"snapshot_forecast":           in.Snapshot != nil,
+		"merge_entities":              in.Merge != nil,
+		"add_triage":                  in.Triage != nil,
+		"resolve_triage":              in.TriageResolve != nil,
+		"assign_triage":               in.TriageAssign != nil,
+		"record_historical_action":    in.Historical != nil,
+		"reconcile_historical_action": in.HistoricalOutcome != nil,
+		"save_call":                   in.Call != nil,
+		"save_playbook":               in.Playbook != nil,
+		"activate_playbook":           in.PlaybookAct != nil,
+		"save_proposal":               in.Proposal != nil,
+		"decide_proposal":             in.ProposalDec != nil,
+		"update_proposal":             in.ProposalUpd != nil,
 	}
 	if count != 1 || !valid[in.Operation] {
 		return result, errors.New("exactly the payload matching operation is required")
+	}
+	if len(in.OpportunityChanges) > 0 && in.Operation != "save_opportunity" {
+		return result, errors.New("changes require save_opportunity")
 	}
 	// Resolve marketing references through the caller's brain view even on deduplication.
 	var links []Deal
@@ -187,6 +213,13 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	for _, link := range links {
 		if err := ValidateLink(c, link); err != nil {
+			return result, err
+		}
+	}
+	mergeKind := ""
+	if in.Merge != nil {
+		var err error
+		if mergeKind, err = ValidateMerge(c, *in.Merge); err != nil {
 			return result, err
 		}
 	}
@@ -211,6 +244,19 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if _, e = tx.Exec("UPDATE commands SET key=key WHERE 0"); e != nil {
 		return result, e
 	}
+	if e = taskTriageCommandAccess(tx, c, actor, in, access); e != nil {
+		return result, e
+	}
+	if in.Observation != nil {
+		if e = checkObservationAccess(tx, c, *in.Observation, access, true, 0); e != nil {
+			return result, e
+		}
+	}
+	if in.CommercialEvent != nil {
+		if e = validateCommercialAccess(tx, c, *in.CommercialEvent, access); e != nil {
+			return result, e
+		}
+	}
 	if in.NPS != nil {
 		if e = validateNPSTarget(tx, c, *in.NPS, access, time.Now().UTC()); e != nil {
 			return result, e
@@ -218,9 +264,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	}
 	// Replays must not disclose review evidence or preserve cross-team authority
 	// after a handoff. Keep this check inside the same write transaction.
-	if in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil ||
+	if len(in.OpportunityChanges) > 0 || in.Takeover != nil || in.Response != nil || in.Review != nil || in.OptOut != nil ||
 		in.Capture != nil || in.Touches != nil || in.Enroll != nil || in.Advance != nil ||
-		in.Quote != nil || in.QuoteDecision != nil || in.QuoteUpdate != nil ||
+		in.Quote != nil || in.QuoteDecision != nil || in.QuoteUpdate != nil || in.Historical != nil || in.HistoricalOutcome != nil ||
 		in.Call != nil || in.Playbook != nil || in.Proposal != nil || in.ProposalDec != nil || in.ProposalUpd != nil {
 		if e = checkCommandVisibility(tx, in, access); e != nil {
 			return result, e
@@ -232,6 +278,9 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	if e == nil {
 		if oldHash != hash {
 			return result, ErrKeyReuse
+		}
+		if e = taskTriageReplayAccess(tx, c, in, cached, access); e != nil {
+			return result, e
 		}
 		if in.Capture != nil && access != nil && access.canSeeOwner != nil {
 			var prior struct {
@@ -301,6 +350,17 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		}
 		value, id = out, out.ID
 	case "save_opportunity":
+		if len(in.OpportunityChanges) > 0 {
+			current, err := dealFrom(tx, in.Opportunity.ID)
+			if err != nil {
+				return result, err
+			}
+			patched, err := patchDeal(current, *in.Opportunity, in.OpportunityChanges)
+			if err != nil {
+				return result, err
+			}
+			in.Opportunity = &patched
+		}
 		if access != nil {
 			if in.Opportunity.ID != "" {
 				current, err := dealFrom(tx, in.Opportunity.ID)
@@ -330,6 +390,13 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 		if e = c.checkProducts(checked.Products); e != nil {
 			return result, e
 		}
+		// An omitted amount_minor must not blank a previously stored amount.
+		// Explicit 0 (amount_minor present) still clears it. Line items keep control.
+		if checked.ID != "" && checked.amountDecoded && !checked.amountPresent && checked.Amount == 0 && len(checked.LineItems) == 0 {
+			if prev, err := dealFrom(tx, checked.ID); err == nil {
+				checked.Amount = prev.Amount
+			}
+		}
 		var out Deal
 		out, e = saveDeal(tx, checked)
 		value, id = out, out.ID
@@ -352,6 +419,21 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_optout":
 		value, e = recordOptOut(tx, actor, *in.OptOut, time.Now().UTC())
 		id = "optout"
+	case "merge_entities":
+		value, e = mergeEntities(tx, actor, mergeKind, *in.Merge, time.Now().UTC())
+		id = in.Merge.DuplicateID
+	case "add_triage":
+		var out TriageItem
+		out, e = addTriage(tx, c, actor, *in.Triage, time.Now().UTC())
+		value, id = out, out.ID
+	case "resolve_triage":
+		var out TriageItem
+		out, e = resolveTriage(tx, actor, *in.TriageResolve, time.Now().UTC())
+		value, id = out, out.ID
+	case "assign_triage":
+		var out TriageItem
+		out, e = assignTriage(tx, actor, *in.TriageAssign, time.Now().UTC())
+		value, id = out, out.ID
 	case "takeover":
 		value, e = recordTakeover(tx, actor, *in.Takeover, time.Now().UTC())
 		id = in.Takeover.OpportunityID
@@ -390,6 +472,22 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_touches":
 		value, e = recordTouches(tx, c, *in.Touches, time.Now().UTC())
 		id = "touches"
+	case "record_observation":
+		var out RelationshipObservation
+		out, e = recordObservation(tx, actor, *in.Observation, time.Now().UTC())
+		value, id = out, out.ID
+	case "record_commercial_event":
+		var out CommercialEvent
+		out, e = recordCommercialEvent(tx, c, actor, *in.CommercialEvent, time.Now().UTC())
+		value, id = out, out.ID
+	case "record_economics_evidence":
+		var out EvidenceReceipt
+		out, e = recordEconomicsEvidence(tx, actor, *in.EconomicsEvidence, time.Now().UTC())
+		value, id = out, out.ID
+	case "record_economics":
+		var out EconomicsSnapshot
+		out, e = recordEconomics(tx, actor, *in.Economics, time.Now().UTC())
+		value, id = out, out.ID
 	case "record_spend":
 		value, e = recordSpend(tx, *in.Spend)
 		id = "ad_spend"
@@ -479,6 +577,14 @@ func (s *Store) execute(actor string, c Config, in Command, access *commandAcces
 	case "record_outcome":
 		var out Action
 		out, e = recordOutcome(tx, c, *in.Outcome, time.Now().UTC())
+		value, id = out, out.ID
+	case "record_historical_action":
+		var out Action
+		out, e = recordHistoricalAction(tx, actor, *in.Historical, time.Now().UTC())
+		value, id = out, out.ID
+	case "reconcile_historical_action":
+		var out Action
+		out, e = reconcileHistoricalAction(tx, *in.HistoricalOutcome, time.Now().UTC())
 		value, id = out, out.ID
 	case "save_task":
 		var out Task

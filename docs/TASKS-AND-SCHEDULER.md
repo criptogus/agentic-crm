@@ -1,21 +1,30 @@
-# Canonical tasks and durable draft jobs
+# Canonical tasks and scheduled actions
 
-Alpha 0.4 adds a pull scheduler operated by agents through MCP, CLI or HTTP.
-It prepares local drafts; it does not send messages, invoke models, complete tasks,
-or invoke a model. Alpha 0.5 supplies `crm work` and `crm_run_cycle` to drive local
-monitoring and draft jobs; an agent runtime can also poll the primitive tools.
+Tasks live in `crm_tasks`. Scheduled outbound work is a `crm_actions` action with
+`scheduled_for` and an optional canonical `task` reference. The `crm work` worker
+activates due actions; activation only moves an action into the normal approval
+and dispatch lifecycle ([FOLLOW-THROUGH](FOLLOW-THROUGH.md)). The scheduler never
+sends a message, invokes a model or completes a task.
 
 ## Task authority
 
-Native brain workspaces default to native SQLite tasks. Use `save_task` through
-`crm_execute_command` with `task: {title, owner, state}`. State is `open`, `done`
-or `canceled`; optional `due` is RFC3339. Updates require the current `id` and
-`revision`. A stale update cannot reopen a completed task. An explicit update with
-the current revision can reopen it. `owner` is task metadata, not authentication.
+Native brain workspaces default to native SQLite tasks. Create or update one with
+`crm_tasks` `op=save`, a `key` and `task: {title, owner, state}`. State is `open`,
+`done` or `canceled`; optional `due` is RFC3339. A new task omits `id` and
+`revision`; its revision starts at `1`. Updates require the current `id` and
+`revision`, otherwise `conflict`, so a stale update cannot reopen a completed task.
+An explicit update with the current revision can reopen it. `owner` is task
+metadata, not authentication.
 
-`crm_list_tasks` returns canonical IDs and revisions. A job stores only a task
-reference `{provider, id, revision}`; it never owns an external task's state.
-Preparing a draft leaves the canonical task unchanged.
+A task with `kind: "follow_up"` is a follow-up obligation with stricter
+closure: `done` requires `completed_at` + `evidence_ref`, `archived` requires
+`archived_at` + a per-item `archive_reason` (there is no bulk archive), and
+follow-ups never close as `canceled`. See
+[FOLLOWUP-TRIAGE-PANEL](FOLLOWUP-TRIAGE-PANEL.md).
+
+`crm_tasks` `op=list` returns canonical IDs and revisions. An action stores only a
+task reference `{provider, id, revision}`; it never owns an external task's state.
+Activating an action leaves the canonical task unchanged.
 
 Connected Markdown workspaces default to **tasks disabled**. They do not create a
 second native task store when a source is missing. The operator can explicitly
@@ -34,9 +43,9 @@ read-only JSON bridge in the brain configuration:
 ```
 
 This is an excerpt to merge into a valid brain configuration. Paths resolve from
-that configuration file. `mode: native` explicitly selects native tasks;
-`mode: disabled` disables tasks even for a native brain. A JSON namespace must be
-nonempty and cannot be `native-tasks`. The source file format is:
+that configuration file. `mode: native` explicitly selects native tasks (provider
+`native-tasks`); `mode: disabled` disables tasks even for a native brain. A JSON
+namespace must be nonempty and cannot be `native-tasks`. The source file format is:
 
 ```json
 {
@@ -54,102 +63,102 @@ nonempty and cannot be `native-tasks`. The source file format is:
 The timestamp above is illustrative. The authorized source must publish a fresh
 snapshot atomically, with unique stable IDs and revisions that change whenever a
 task changes. The default freshness limit is 60 seconds, configurable up to 300.
-Files over 1 MiB, malformed/duplicate tasks, missing sources, stale timestamps and
-timestamps more than 30 seconds in the future fail closed.
+Files over 1 MiB, malformed or duplicate tasks, missing sources, stale timestamps
+and timestamps more than 30 seconds in the future fail closed (`source_unavailable`).
 
-A successful scheduler mutation records a provider timestamp/hash watermark.
-Subsequent reads reject older snapshots or different contents with the same
+A successful scheduled-action transition records a provider timestamp/hash
+watermark. Later reads reject older snapshots, or different contents with the same
 timestamp. The watermark holds no task body and is not a second canonical store.
-Canceled jobs never revive when a source is restored. The source remains
-responsible for correct revisions and current contents; a new timestamp alone
-cannot prove freshness of each task. Snapshot reads are not atomic with changes
-in the external system. This bridge is not a direct `ops_store`/`vault_tasks`
-connector, and live deployment against those systems has not been validated.
-No external task file is modified by this application.
+Canceled actions never revive when a source is restored. The source remains
+responsible for correct revisions and current contents; snapshot reads are not
+atomic with changes in the external system. No external task file is modified.
 
-## Agent workflow
-
-All mutations use `crm_execute_command` and exactly one matching payload. Reuse a
-key only when retrying the identical intent. `crm_capabilities` lists operations.
-
-1. Read a canonical task with `crm_list_tasks` and an opportunity.
-2. Schedule a job:
+## Scheduling an action
 
 ```json
 {
+  "op": "plan",
   "key": "follow-up-42",
-  "operation": "schedule_job",
-  "schedule": {
+  "plan": {
+    "opportunity_id": "OPPORTUNITY_ID",
+    "channel": "email",
+    "recipient": "robot@example.test",
+    "body": "Prepared follow-up",
+    "scheduled_for": "2026-12-04T12:00:00Z",
     "task": {"provider": "native-tasks", "id": "TASK_ID", "revision": "1"},
-    "due": "2026-12-04T12:00:00Z",
-    "max_attempts": 3,
-    "draft": {"deal_id": "OPPORTUNITY_ID", "recipient": "robot@example.test", "body": "Prepared follow-up"}
+    "max_attempts": 3
   }
 }
 ```
 
-3. Poll `claim_job` with `claim: {lease_seconds: 30}` and a **new key for each new
-   poll**. An uncertain poll response must be retried with its original key.
-4. A nonempty response contains a job, lease owner, token and expiration. No due
-   work returns `job: null`. Replaying a claim returns its historical result;
-   it does not renew the lease. Never infer current ownership from a replay.
-5. Use `finish_job` with `finish: {id, token}` while the lease is valid. The task
-   revision/state is checked again. Draft insertion, job success, audit and command
-   result commit atomically. The returned `draft_id` is a local creation receipt,
-   not a delivery receipt. Exactly one draft can be created by a successful job.
-6. For a failed attempt, use `retry_job` with `retry: {id, token, reason}`. For an
-   explicit administrative stop, use `cancel_job` with `cancel: {id}`.
+The action starts in `scheduled`. With only a `task`, it is due immediately. The
+task must be open at the given revision when planned. `max_attempts` (1 to 10,
+default 3) is valid only with `scheduled_for` or `task`. Contact-hour rules are
+checked at dispatch, not at planning.
 
-Lease duration is 1–300 seconds. Attempt budget is 1–10 and counts each acquired
-lease, including crashed workers. Retry delays are 1, 2, 4, ... seconds, bounded by
-the attempt budget. Expired leases become claimable on the next poll; exhausted
-jobs become terminal `failed`. There is no automatic lease renewal. The clock is
-the host UTC clock; this is one SQLite scheduler authority, not distributed clocks.
+Each worker cycle claims due actions with a lease, revalidates the task and
+activates them. Activation applies the current `execution` policy: the action moves
+to `awaiting_approval` (the approval window starts then) or to `ready`. If the
+canonical task changed, closed or disappeared, the action becomes `canceled` with
+reason `task_changed`; rescheduling is a new plan with a new key. An unavailable or
+stale task source blocks activation without falling back to another authority.
 
-Jobs move `pending → leased → succeeded`, with retry back to `pending` or terminal
-`failed`/`canceled`. Claims process at most 100 due/expired candidates. Poll again
-with a new key if a batch only cleaned up terminal candidates. Changed, removed or
-completed canonical tasks cancel the job instead of preparing a draft. Unavailable
-or stale sources block execution without falling back to another task authority.
-A revision change cancels even if the task remains open; rescheduling is an explicit
-new intent. No canceled/failed job is automatically reopened.
+Agents normally plan and then react to `awaiting_approval` or `ready` through
+`crm_events` or `crm_signals`. The lease operations below are what the worker
+uses; another runtime can call them directly:
 
-`crm_list_jobs` is paginated and omits lease tokens. It includes draft payloads;
-grant `jobs:read` only to agents allowed to inspect those payloads. Payloads and
-lease tokens are stored in the private database/command ledger. Keep command keys
-and retry reasons free of secrets. Successful transitions are attributable audit
-events; denied calls and reads remain outside the current audit coverage.
+- `op=claim` with `claim: {lease_seconds}` (1 to 300) and a **new key per poll**.
+  It returns an action with lease owner, token and expiry, or `action: null`.
+  Replaying a claim key returns its historical result and does not renew the lease.
+- `op=activate` with `activate: {id, token}` while the lease is valid; otherwise
+  `lease_lost`.
+- `op=retry` with `retry: {id, token, reason}` after a failed activation. The action
+  returns to `scheduled` with a delay of 1, 2, 4, ... seconds, or becomes `failed`
+  when attempts are exhausted. Keep reasons free of secrets (max 200 bytes).
+- `op=cancel` with `cancel: {id}` stops a `scheduled`, `leased`,
+  `awaiting_approval` or `ready` action.
+
+Every acquired lease counts as an attempt, including crashed workers, and spends
+one unit of the `daily_jobs` budget. There is no automatic lease renewal; expired
+leases become claimable again. A claim examines at most 100 due candidates. The
+clock is the host UTC clock; this is one SQLite authority, not distributed clocks.
+`crm_actions` `op=list` omits lease tokens but includes message bodies, so grant
+`actions:read` only to principals allowed to read them.
 
 ## Required scopes
 
 | Operation | Required scopes |
 |---|---|
-| `crm_list_tasks` | `tasks:read` |
-| `save_task` | `tasks:write` and native provider |
-| `crm_list_jobs` | `jobs:read` |
-| `schedule_job` | `jobs:write`, `tasks:read`, `drafts:write` |
-| `claim_job` | `jobs:work`, `tasks:read` |
-| `finish_job` | `jobs:work`, `tasks:read`, `drafts:write`, current lease ownership |
-| `retry_job` | `jobs:work`, current lease ownership |
-| `cancel_job` | `jobs:write`, `jobs:read` (its result contains the job) |
+| `crm_tasks` `op=list` | `tasks:read` |
+| `crm_tasks` `op=save` | `tasks:write` and the native provider |
+| `crm_actions` `op=list` | `actions:read` |
+| `crm_actions` `op=plan` | `actions:plan`, `opportunities:read` |
+| `crm_actions` `op=record_historical` | `actions:plan`, `opportunities:read` (record-only; never `actions:dispatch`) |
+| `crm_actions` `op=claim`, `op=activate` | `actions:work`, `tasks:read` (activate also needs the current lease) |
+| `crm_actions` `op=retry` | `actions:work` and the current lease |
+| `crm_actions` `op=cancel` | `actions:plan`, `actions:read` |
+| `crm_signals` `op=run_cycle` | `automation:write`, `opportunities:read`, `actions:work`, `tasks:read` |
 
-Scopes apply to the configured workspace, not individual jobs. `jobs:work` exposes
-the payload of claimed jobs. Scheduling does not grant future execution authority;
-the finishing principal must have the required scopes when it calls. Policy is
-loaded at process startup, so restart services after policy revocation. HTTP
-requests are authenticated independently; tool arguments cannot choose an actor.
+The `worker` role preset holds the worker's scopes. Scopes apply to the whole
+workspace; activation is checked against the activating principal's scopes when it
+calls. Policy is loaded at process startup, so restart services after revocation.
 
 ## E2E verification
 
-`python3 scripts/verify.py` builds the real binary and runs both
-`scripts/smoke_agent.py` (CLI plus actual stdio MCP) and
-`scripts/e2e_scheduler.py` (real HTTP service plus CLI, native and external modes).
-The latter kills/restarts services with live leases, races authenticated workers,
-rejects stale tokens, checks replay and one-draft outcomes, enforces due times and
-retry budgets, revokes scopes, completes canonical tasks, and rejects stale or
-regressed external snapshots. Every workspace, credential and task is synthetic.
+`python3 scripts/verify.py` builds the real binary and runs, among others,
+`scripts/smoke_agent.py` (CLI plus stdio MCP) and `scripts/e2e_scheduler.py` (real
+HTTP service plus CLI, native and external JSON task modes). The latter restarts
+services with live leases, races authenticated workers for one claim, checks
+replays, rejects stale tokens, retries and exhausts attempts, cancels on canonical
+task completion and confirms that external task files are never written. Every
+workspace, credential and task is synthetic.
 
-SQLite schema v3 preserves existing CRM data and adds tasks, jobs and snapshot
-watermarks transactionally. Record export includes native tasks and jobs without
-lease tokens, but is not a restorable backup. Stop writers and back up the complete
-workspace/database to preserve the ledger, audit and scheduler recovery state.
+## SQLite source adapter
+
+The optional [task bridge](INTEGRATION-VERIFICATION.md#read-only-canonical-sqlite-task-bridge)
+publishes this JSON contract from an explicitly selected canonical SQLite table.
+It never changes task authority, writes the source, or installs host scheduling.
+
+Historical reconciliation uses `crm_actions op=reconcile_historical` with
+`actions:plan`, `actions:read` and `opportunities:read`; it is record-only and checks
+current opportunity visibility before replay. See [historical evidence](FOLLOW-THROUGH.md#import-historical-evidence-without-sending).

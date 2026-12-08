@@ -112,7 +112,8 @@ func NewRemoteMCP(call Caller) (*mcp.Server, error) {
 			modules[module] = true
 		}
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: "0.16.0-alpha"}, &mcp.ServerOptions{Instructions: mcpInstructions + " This process is a remote proxy (isolated mode); read capabilities with crm_status."})
+	server := mcp.NewServer(&mcp.Implementation{Name: "agentic-crm", Version: runtimeVersion()}, &mcp.ServerOptions{Instructions: mcpInstructions + " This process is a remote proxy (isolated mode); read capabilities with crm_status."})
 	registerTools(server, call, func(module string) bool { return modules[module] })
+	filterMCPTools(server, caps.Tools)
 	return server, nil
 }

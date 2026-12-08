@@ -38,7 +38,7 @@ Actual local result: all 9 verification checks passed, including scoped CLI and
 real stdio MCP calls. Tests cover concurrent duplicate commands across SQLite
 connections, restart replay, changed payload rejection, stale updates, rollback
 after injected audit failure, v1 migration, future-version rejection, denied and
-approval-required scopes, token rejection and blocked legacy HTTP routes.
+approval-required scopes, token rejection and removed legacy HTTP routes.
 
 Jev 1.14.0 reviewed a minimal code/documentation bundle: support probabilities
 0.74 for atomic retry claims, 1.00 for documented limits and 0.97 for identity

@@ -68,6 +68,7 @@ type agentSpec struct {
 func runSetup(args []string) error {
 	f := flag.NewFlagSet("setup", flag.ContinueOnError)
 	workspace := f.String("workspace", "", "New private workspace directory (required)")
+	profile := f.String("profile", "core", "core (default modules) or agent-full (all modules; preserves approval policy)")
 	brainConfig := f.String("brain-config", "", "Existing approved Markdown brain config (read-only)")
 	nativeTasks := f.Bool("native-tasks", false, "Own tasks natively when connected brain has no task system")
 	workerInterval := f.String("worker-interval", "60s", "Background polling interval (1s..1h)")
@@ -78,11 +79,23 @@ func runSetup(args []string) error {
 	backupRecipient := f.String("backup-recipient", "", "Owner age public key (age1...)")
 	backupInterval := f.Int("backup-interval-hours", 24, "Automatic backup interval in hours")
 	noWorker := f.Bool("no-worker", false, "Provision without starting the background worker")
+	mode := f.String("mode", "approval", "approval (a person approves each outbound message in the owner console) or autonomous (agents send on their own within outbound rules)")
+	language := f.String("language", "en", "Language of the owner console and recovery guidance: en or pt-BR")
+	consolePort := f.Int("console-port", 7331, "Loopback port printed for the owner console (crm serve)")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+	if *profile != "core" && *profile != "agent-full" {
+		return errors.New("--profile must be core or agent-full")
+	}
 	if strings.TrimSpace(*workspace) == "" {
 		return errors.New("--workspace is required")
+	}
+	if *mode != "approval" && *mode != "autonomous" {
+		return errors.New("--mode must be approval or autonomous")
+	}
+	if *language != "en" && *language != "pt-BR" {
+		return errors.New("--language must be en or pt-BR")
 	}
 	root, err := filepath.Abs(*workspace)
 	if err != nil {
@@ -186,6 +199,26 @@ func runSetup(args []string) error {
 			return errors.New("at least one valid agent required in --agents")
 		}
 	}
+	// The owner's approval credential: a person uses it in the owner console or
+	// CLI. It never gets an MCP configuration, so agents are not wired to it.
+	ownerID := ""
+	hasApprover := false
+	for _, sp := range specs {
+		if sp.role == "approver" {
+			hasApprover = true
+			ownerID = sp.id
+		}
+	}
+	if !hasApprover {
+		ownerID = "owner"
+		if seen[ownerID] {
+			ownerID = "owner-approver"
+		}
+		if seen[ownerID] {
+			return errors.New("agent IDs owner and owner-approver are reserved for the owner approval credential")
+		}
+		specs = append(specs, agentSpec{id: ownerID, role: "approver"})
+	}
 	specs = append(specs, agentSpec{id: "worker", role: "worker"})
 
 	var absBackupDir string
@@ -237,6 +270,25 @@ func runSetup(args []string) error {
 		if err = json.Unmarshal(raw, &cfgMap); err != nil {
 			return err
 		}
+	}
+	if *profile == "agent-full" {
+		modules, _ := cfgMap["modules"].(map[string]any)
+		if modules == nil {
+			modules = map[string]any{}
+		}
+		for _, name := range crm.KnownModules {
+			modules[name] = true
+		}
+		cfgMap["modules"] = modules
+	}
+	execution, _ := cfgMap["execution"].(map[string]any)
+	if execution == nil {
+		execution = map[string]any{}
+	}
+	execution["mode"] = *mode
+	cfgMap["execution"] = execution
+	if *language != "en" {
+		cfgMap["language"] = *language
 	}
 	if *wakeURL != "" {
 		cfgMap["wake"] = map[string]any{"url": *wakeURL, "cooldown_seconds": *wakeCooldown}
@@ -417,6 +469,16 @@ func runSetup(args []string) error {
 		return errors.New("provider readiness failed; review configuration")
 	}
 
+	var profileReadiness *crm.ProfileReadiness
+	if *profile == "agent-full" {
+		scan, scanErr := crm.ScanBrain(loadedCfg)
+		if scanErr != nil {
+			return scanErr
+		}
+		v := loadedCfg.FullProfileReadiness(scan)
+		profileReadiness = &v
+	}
+
 	workerStarted := false
 	if !*noWorker {
 		logFile, err := os.OpenFile(filepath.Join(root, "worker.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
@@ -453,6 +515,7 @@ func runSetup(args []string) error {
 	}
 
 	report := map[string]any{
+		"profile":           *profile,
 		"backup":            backupReport,
 		"repository":        "https://github.com/criptogus/agentic-crm",
 		"workspace":         root,
@@ -462,8 +525,17 @@ func runSetup(args []string) error {
 		"worker_started":    workerStarted,
 		"readiness":         ready,
 		"agents":            agentsSummary,
-		"approval_mode":     "grokbot_human_in_the_loop",
-		"host_next_step":    "Register mcp.json (or per-agent <id>.mcp.json) in GrokBot and follow skills/grokbot/SKILL.md.",
+		"execution_mode":    *mode,
+		"owner_approval": map[string]any{
+			"token_file": filepath.Join(tokensDir, ownerID+".token"),
+			"console":    fmt.Sprintf("%s serve --workspace %s --port %d, then open http://127.0.0.1:%d", installedBin, root, *consolePort, *consolePort),
+			"owner_action": "This credential is for a person, not an agent. Open the owner console, paste it once, and approve or reject the exact text of each message. " +
+				"Keep it out of agent configurations; for a hard guarantee run agents in isolated mode so they cannot read this workspace.",
+		},
+		"host_next_step": "Register mcp.json (or per-agent <id>.mcp.json) in your MCP runtime (GrokBot, Claude, Codex, Hermes or another client). Follow adapters/README.md and docs/AGENT-FULL-PROFILE.md. Never give the owner approval token to an agent.",
+	}
+	if profileReadiness != nil {
+		report["profile_readiness"] = profileReadiness
 	}
 	reportBytes, _ := json.MarshalIndent(report, "", "  ")
 	if err = os.WriteFile(filepath.Join(root, "setup-report.json"), reportBytes, 0600); err != nil {

@@ -22,10 +22,11 @@ applies_to_playbooks: [<playbook ids>]
    `send_authorized: true`; replay is reconciliation only. Never resend while an
    outcome is `unknown`.
 4. Change a message after approval. Any change means a new `crm_actions` (`op: "plan"`).
-5. Invent human approval, use another agent's token, or bypass a denied scope,
-   budget or version conflict. An authorized agent may record a real human decision
-   using `crm_actions` (`op: "approve"`), the exact `payload_hash` and confirmation
-   `note`. Respect `execution.require_separate_approver` when enabled.
+5. Invent human approval, use another agent's token, ask for the owner's approval key,
+   or bypass a denied scope, budget or version conflict. In approval mode the owner
+   approves in the owner console; agents never approve unless
+   `execution.allow_chat_approval` is on, and then only to record the owner's exact
+   answer in `note`.
 6. Contact someone who opted out, asked not to be contacted, or is not a business
    contact of the account.
 7. Collect, store or repeat sensitive personal data (health, finances, documents,

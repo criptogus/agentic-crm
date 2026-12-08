@@ -2,6 +2,11 @@
 
 Version 0.2 · December 3, 2026 · Product direction: agent-first, English-first
 
+> This is the original product direction. Several items it lists as planned or
+> future (multi-agent principals, outbound execution through the host agent,
+> approvals, release binaries) now exist. For what is implemented today read
+> [STATUS](STATUS.md); for approval and autonomy read [APPROVAL-MODES](APPROVAL-MODES.md).
+
 This revision supersedes the human-operated framing of version 0.1. Explicit user
 requirements: open source; built for AI bots rather than human CRM operators;
 English throughout product-owned surfaces; GrokBot as the first target runtime;
