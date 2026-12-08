@@ -24,14 +24,14 @@ small so agents spend context on the work.
 
 ---
 
-## Release v0.24.0
+## Release v0.24.1
 
 Adds safe partial opportunity updates, workspace-independent CLI help/version,
 a repaired paginated owner console and permission-aware MCP discovery with smaller
 schema payloads. Prebuilt archives retain the agent-full profile and existing
 second-brain integration support.
-[Release and upgrade notes](docs/releases/v0.24.0.md) ·
-[Existing installation upgrade prompt](prompts/upgrade-v0.24.0-and-validate.md) ·
+[Release and upgrade notes](docs/releases/v0.24.1.md) ·
+[Existing installation upgrade prompt](prompts/upgrade-v0.24.1-and-validate.md) ·
 [Guide by role](docs/INDEX.md).
 
 ## Why Agentic CRM

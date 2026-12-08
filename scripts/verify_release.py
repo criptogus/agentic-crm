@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix='crm-published-release-') as tmp:
     console_code = 0
     if a.console:
         console_dir = out.parent/(out.stem+'-console')
-        console = subprocess.run([sys.executable,str(binary.parent/'scripts/e2e_console.py'),str(binary),'--output',str(console_dir)])
+        console = subprocess.run([sys.executable,str(repo/'scripts/e2e_console.py'),str(binary),'--output',str(console_dir)])
         console_code = console.returncode
         report['console_exit_code'] = console_code
         if console_code == 0:

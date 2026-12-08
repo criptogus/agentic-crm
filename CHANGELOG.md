@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.24.1 — 2026-12-08
+
+- Fix published-release console verification to use the checked-out/package scripts
+  with the installed binary; the binary-only installer does not copy scripts.
+  CRM runtime behavior is unchanged from v0.24.0.
+
 ## v0.24.0 — 2026-12-08
 
 - Add explicit transactional opportunity patches with version checks, omitted-field
