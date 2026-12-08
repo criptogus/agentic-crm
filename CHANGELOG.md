@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add verification checks that fail when current agent-facing Markdown names an
+  unregistered MCP tool or a Git-tracked text file contains an absolute personal
+  home path; correct stale tool names in current docs and skills.
+
 - Add explicit transactional opportunity patches with version checks, omitted-field
   preservation, deliberate clearing, exact monetary integers and scoped replay.
 - Make CLI help/version work without a workspace; restore executable installer mode.

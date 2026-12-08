@@ -365,7 +365,7 @@ func ListBackups(dir string) ([]Manifest, error) {
 // ---------- Upload receipts reported by the host agent ----------
 
 type UploadInput struct {
-	File        string `json:"file" jsonschema:"Backup file name from crm_backup_status"`
+	File        string `json:"file" jsonschema:"Backup file name from crm_backups op=status"`
 	Destination string `json:"destination" jsonschema:"dropbox, onedrive, google_drive, s3 or other"`
 	RemoteRef   string `json:"remote_ref" jsonschema:"Remote path or file ID returned by the provider"`
 	RemoteBytes int64  `json:"remote_bytes" jsonschema:"Size the provider reports for the uploaded file"`

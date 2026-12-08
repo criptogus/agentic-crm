@@ -9,6 +9,10 @@ def run(name,args,expected_failure=False):
  results.append(dict(name=name,exit_code=code,seconds=round(time.monotonic()-start,3),output=(r.stdout+r.stderr)[-12000:]))
  print(f'{name}: {"PASS" if code==0 else "FAIL"}',flush=True)
  return r
+run('agent-doc-tools-check',[sys.executable,'scripts/agent_doc_tools_check.py'])
+run('agent-doc-tools-tests',[sys.executable,'scripts/test_agent_doc_tools_check.py'])
+run('personal-paths-check',[sys.executable,'scripts/check_personal_paths.py'])
+run('personal-paths-tests',[sys.executable,'scripts/test_personal_paths.py'])
 run('text-ablation-e2e',[sys.executable,'scripts/test_text_ablation_eval.py'])
 if not a.binary:
  run('unit-and-contract-tests',['go','test','-race','-count=1','./...'])

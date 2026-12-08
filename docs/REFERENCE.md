@@ -555,7 +555,7 @@ Inspect encrypted local backups and pending uploads (op=status), seal a backup n
           "type": "string"
         },
         "file": {
-          "description": "Backup file name from crm_backup_status",
+          "description": "Backup file name from crm_backups op=status",
           "type": "string"
         },
         "remote_bytes": {
