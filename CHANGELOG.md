@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.25.0 — 2026-12-08
+
 - First-class call records over call/meeting sources: participants, outcome,
   summary and owner; one record per source with optimistic versioning; joined
   context (call + commitments + review) via `crm_sources` op=calls/call_id and

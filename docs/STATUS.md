@@ -1,4 +1,4 @@
-# Status — alpha 0.24
+# Status — alpha 0.25
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -13,6 +13,15 @@ Host routines have a documented [operating contract](AGENT-OPERATIONS.md) and an
 optional deterministic coordinator. Source connectors, scheduler registration and
 live pilot acceptance must be provided and verified by the host; they are not
 automatically activated by CRM setup.
+
+## v0.25.0
+
+Structured call records, versioned playbooks, proposal documents with exact-payload
+approval, coaching follow-through and temporal win-score backtesting are included.
+Database schema is 20. Host connectors and sends are not activated by the release;
+retrospective calibration does not establish live model performance.
+See [release notes](releases/v0.25.0.md) and the
+[upgrade prompt](../prompts/upgrade-v0.25.0-and-validate.md).
 
 ## v0.24.1
 
