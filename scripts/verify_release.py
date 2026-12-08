@@ -11,6 +11,7 @@ import tempfile
 
 p = argparse.ArgumentParser()
 p.add_argument('--version', required=True)
+p.add_argument('--console', action='store_true', help='Also run rendered packaged console E2E (requires Playwright/Chromium)')
 p.add_argument('--output', default='artifacts/published-release-verify.json')
 a = p.parse_args()
 if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?', a.version):
@@ -30,8 +31,16 @@ with tempfile.TemporaryDirectory(prefix='crm-published-release-') as tmp:
     binary = pathlib.Path(tmp)/a.version/'crm'
     result = subprocess.run([sys.executable,str(repo/'scripts/verify.py'),'--binary',str(binary),'--output',str(out)],cwd=repo,env=dict(os.environ,CRM_EXPECTED_RELEASE_VERSION=a.version))
     report = json.loads(out.read_text())
+    console_code = 0
+    if a.console:
+        console_dir = out.parent/(out.stem+'-console')
+        console = subprocess.run([sys.executable,str(repo/'scripts/e2e_console.py'),str(binary),'--output',str(console_dir)])
+        console_code = console.returncode
+        report['console_exit_code'] = console_code
+        if console_code == 0:
+            report['console'] = json.loads((console_dir/'report.json').read_text())
     report.update(version=a.version,installed=True,checksum_verified=True,compiled=False,
                   source='https://github.com/criptogus/agentic-crm/releases/tag/'+a.version)
     out.write_text(json.dumps(report,indent=2))
     print(json.dumps({k:report[k] for k in ('version','installed','checksum_verified','compiled','passed','failed')}))
-    sys.exit(result.returncode)
+    sys.exit(result.returncode or console_code)

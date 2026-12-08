@@ -69,7 +69,10 @@ profile independent of GrokBot, Claude, Codex or Hermes registration. Run strict
 as a live model/connector evaluation or an authorization to send.
 
 Release work must run the full source verifier before tagging, then
-`python3 scripts/verify_release.py --version VERSION` against the published artifacts.
+`python3 scripts/verify_release.py --version VERSION --console` against the published artifacts.
+Download all five archives and SHA256SUMS into a private artifacts directory, then
+run `python3 scripts/check_release_archives.py --version VERSION --directory DIR
+--output REPORT.json`; missing/empty packages must fail.
 This reuses the E2E batch with `--binary` and never invokes Go. Distinguish source
 checks, packaged Linux CI, native-host installation and untested target execution.
 
