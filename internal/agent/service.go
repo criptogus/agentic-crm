@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -421,6 +423,11 @@ func decode(raw json.RawMessage, v any) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if e := d.Decode(v); e != nil {
+		if strings.HasPrefix(e.Error(), "json: unknown field ") {
+			if names := acceptedFields(reflect.TypeOf(v)); len(names) > 0 {
+				return fmt.Errorf("%w; accepted arguments: %s", e, strings.Join(names, ", "))
+			}
+		}
 		return e
 	}
 	var extra any
@@ -428,6 +435,47 @@ func decode(raw json.RawMessage, v any) error {
 		return errors.New("one JSON object required")
 	}
 	return nil
+}
+
+// acceptedFields lists the top-level JSON field names a struct accepts,
+// including fields promoted from embedded structs, sorted and deduplicated.
+func acceptedFields(t reflect.Type) []string {
+	seen := map[string]bool{}
+	var walk func(reflect.Type, int)
+	walk = func(t reflect.Type, depth int) {
+		for t != nil && t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		if t == nil || t.Kind() != reflect.Struct || depth > 8 {
+			return
+		}
+		for i := 0; i < t.NumField(); i++ {
+			f := t.Field(i)
+			tag := f.Tag.Get("json")
+			if tag == "-" {
+				continue
+			}
+			name, _, _ := strings.Cut(tag, ",")
+			if f.Anonymous && name == "" {
+				walk(f.Type, depth+1)
+				continue
+			}
+			if !f.IsExported() {
+				continue
+			}
+			if name == "" {
+				name = f.Name
+			}
+			seen[name] = true
+		}
+	}
+	walk(t, 0)
+	names := make([]string, 0, len(seen))
+	for n := range seen {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func bounds(p Page, n int) (int, int, error) {
@@ -891,7 +939,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			return failure("source_unavailable", e.Error(), "Restore source access.")
 		}
 		if !s.entityVisible(a.ID) {
-			return failure("not_found", "entity not found", "Use crm_search to find visible entities.")
+			return failure("not_found", "entity not found", "Use crm_search to find visible entities. The id must be exactly the one returned by crm_search, including any namespace prefix.")
 		}
 		if survivor, ok := s.mergedInto(a.ID); ok {
 			a.ID = survivor
@@ -1043,6 +1091,9 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			brief, e := s.Store.BriefFor(s.Brain, a.OpportunityID, s.canSeeSource)
 			if e != nil {
+				if errors.Is(e, sql.ErrNoRows) {
+					return failure("not_found", "opportunity not found", "Use crm_list_opportunities or crm_search to find the opportunity id.")
+				}
 				return storage(e)
 			}
 			tl, e := s.Store.TimelineFor(a.OpportunityID, "", tLimit, visible, s.canSeeSource)
@@ -1878,7 +1929,12 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			groups := crm.DuplicateGroups(scan, merged)
-			data = map[string]any{"groups": groups, "total": len(groups), "instruction": "Candidates only; nothing was merged. Check each group (likely = same email, phone or website; possible = same name), then call op=merge with the record that should stay as survivor_id."}
+			start, end, e := bounds(a.Page, len(groups))
+			if e != nil {
+				return invalid(e)
+			}
+			paged := page(groups[start:end], len(groups), end)
+			data = map[string]any{"groups": paged.Items, "total": len(groups), "next_offset": paged.NextOffset, "instruction": "Candidates only; nothing was merged. Check each group (likely = same email, phone or website; possible = same name), then call op=merge with the record that should stay as survivor_id."}
 		case "merge":
 			if a.Merge == nil {
 				return invalid(errors.New("merge payload required"))
