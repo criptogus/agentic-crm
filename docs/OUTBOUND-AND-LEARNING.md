@@ -108,13 +108,13 @@ Define the catalog in `config.json` and list products on opportunities:
              {"id": "license", "name": "Annual license", "recurring": true}]
 ```
 
-From won deals the CRM learns rules such as "7 of 10 customers with keynote also bought
+From won deals the CRM learns rules such as "7 of 10 customers with keynote later bought
 workshop, usually 180 days later (lift 1.4)" and suggests, per customer, products they
 do not have yet, with a score, the reason and whether the usual gap has passed
 (`ready`). Recurring products are left to renewals. Offers are `blocked` for
 detractors and for customers with an open opportunity (coordinate with its owner);
 promoters get a small boost. `min_support` (default 5) sets how many customers must
-have bought both products.
+have bought the products in that order. See [windows and decisions](SALES-DECISIONS.md).
 
 ### NPS (`op=record_nps`, `op=nps`, `op=nps_due`)
 

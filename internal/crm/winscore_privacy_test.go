@@ -65,7 +65,8 @@ func TestOffersDoesNotExposeHiddenNPS(t *testing.T) {
 	s, _, _ := ftStore(t)
 	c := catalogConfig()
 	for _, d := range []Deal{
-		{Title: "both", Stage: "won", Currency: "BRL", EntityID: "customer-both", Products: []string{"keynote", "workshop"}},
+		{Title: "both", Stage: "won", Currency: "BRL", EntityID: "customer-both", Products: []string{"keynote"}},
+		{Title: "later", Stage: "won", Currency: "BRL", EntityID: "customer-both", Products: []string{"workshop"}},
 		{Title: "target", Stage: "won", Currency: "BRL", EntityID: "customer-target", Products: []string{"keynote"}},
 		{Title: "other", Stage: "won", Currency: "BRL", EntityID: "customer-other", Products: []string{"advisory"}},
 	} {

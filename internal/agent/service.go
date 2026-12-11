@@ -204,20 +204,20 @@ type ContactsInput struct {
 }
 
 type RevenueInput struct {
-	Event             *crm.CommercialEventInput `json:"event,omitempty" jsonschema:"record_event: immutable commercial fact with source evidence"`
-	Customer          string                    `json:"customer,omitempty" jsonschema:"product_history: required customer entity ID"`
+	Event    *crm.CommercialEventInput `json:"event,omitempty" jsonschema:"record_event: immutable commercial fact with source evidence"`
+	Customer string                    `json:"customer,omitempty" jsonschema:"product_history: required customer entity ID"`
 	ResponseOptions
-	Op               string                       `json:"op,omitempty" jsonschema:"forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history, record_event, commercial_history, proposal, decide_proposal, proposal_status, proposals"`
-	Key              string                       `json:"key,omitempty"`
-	Months           int                          `json:"months,omitempty" jsonschema:"forecast/snapshot: current month plus the next ones (default 3, max 12)"`
-	Owner            string                       `json:"owner,omitempty" jsonschema:"forecast: one owner (me = yourself)"`
-	OpportunityID    string                       `json:"opportunity_id,omitempty" jsonschema:"quotes/proposals: only this opportunity"`
-	Quote            *crm.QuoteInput              `json:"quote,omitempty"`
-	Decision         *crm.QuoteApprovalInput      `json:"decision,omitempty"`
-	Update           *crm.QuoteUpdateInput        `json:"update,omitempty"`
-	Proposal         *crm.ProposalInput           `json:"proposal,omitempty"`
-	ProposalDecision *crm.ProposalDecisionInput   `json:"proposal_decision,omitempty"`
-	ProposalUpdate   *crm.ProposalUpdateInput     `json:"proposal_update,omitempty"`
+	Op               string                     `json:"op,omitempty" jsonschema:"forecast (default), accuracy, snapshot, quote, decide_quote, quote_status, quotes, catalog, product_history, record_event, commercial_history, proposal, decide_proposal, proposal_status, proposals"`
+	Key              string                     `json:"key,omitempty"`
+	Months           int                        `json:"months,omitempty" jsonschema:"forecast/snapshot: current month plus the next ones (default 3, max 12)"`
+	Owner            string                     `json:"owner,omitempty" jsonschema:"forecast: one owner (me = yourself)"`
+	OpportunityID    string                     `json:"opportunity_id,omitempty" jsonschema:"quotes/proposals: only this opportunity"`
+	Quote            *crm.QuoteInput            `json:"quote,omitempty"`
+	Decision         *crm.QuoteApprovalInput    `json:"decision,omitempty"`
+	Update           *crm.QuoteUpdateInput      `json:"update,omitempty"`
+	Proposal         *crm.ProposalInput         `json:"proposal,omitempty"`
+	ProposalDecision *crm.ProposalDecisionInput `json:"proposal_decision,omitempty"`
+	ProposalUpdate   *crm.ProposalUpdateInput   `json:"proposal_update,omitempty"`
 }
 
 type MarketingInput struct {
@@ -244,29 +244,30 @@ type MarketingInput struct {
 }
 
 type LearningInput struct {
-	Observation *crm.ObservationInput `json:"observation,omitempty" jsonschema:"record_observation: source-backed work-relevant preference or observation; corrections are append-only"`
-	EntityID    string                `json:"entity_id,omitempty" jsonschema:"relationship: required visible entity ID"`
+	SalesDecision *crm.SalesDecisionInput `json:"sales_decision,omitempty"`
+	Observation   *crm.ObservationInput   `json:"observation,omitempty" jsonschema:"record_observation: source-backed work-relevant preference or observation; corrections are append-only"`
+	EntityID      string                  `json:"entity_id,omitempty" jsonschema:"relationship: required visible entity ID"`
 	ResponseOptions
-	Op            string               `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_observation"`
-	NPS           *crm.NPSInput        `json:"nps,omitempty"`
-	GroupBy       string               `json:"group_by,omitempty" jsonschema:"nps: product, owner or month"`
-	Customer      string               `json:"customer,omitempty" jsonschema:"recommendations: required visible entity ID; offers: optional entity ID (or opportunity:<id>)"`
-	MinSupport    int                  `json:"min_support,omitempty" jsonschema:"offers: minimum customers who bought both products (default 5)"`
-	Key           string               `json:"key,omitempty"`
-	Days          int                  `json:"days,omitempty" jsonschema:"messages: look-back days (default 90); calibration: days before close to rescore (default 14, max 90)"`
-	Segment       string               `json:"segment,omitempty"`
-	Response      *crm.ResponseInput   `json:"response,omitempty"`
-	Experiment    *crm.ExperimentInput `json:"experiment,omitempty"`
-	Assign        *crm.AssignInput     `json:"assign,omitempty"`
-	Decide        *crm.DecideInput     `json:"decide,omitempty"`
-	ExperimentID  string               `json:"experiment_id,omitempty"`
-	Attributes    map[string]string    `json:"attributes,omitempty" jsonschema:"fit: lead attributes (e.g. segment, size, region, role)"`
-	OpportunityID string               `json:"opportunity_id,omitempty"`
-	Review        *crm.ReviewInput     `json:"review,omitempty"`
-	SourceID      string               `json:"source_id,omitempty"`
-	Playbook      *crm.PlaybookInput   `json:"playbook,omitempty"`
+	Op            string                  `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_decision, decisions, record_observation"`
+	NPS           *crm.NPSInput           `json:"nps,omitempty"`
+	GroupBy       string                  `json:"group_by,omitempty" jsonschema:"nps: product, owner or month"`
+	Customer      string                  `json:"customer,omitempty" jsonschema:"recommendations: required visible entity ID; offers: optional entity ID (or opportunity:<id>)"`
+	MinSupport    int                     `json:"min_support,omitempty" jsonschema:"offers: minimum customers who bought both products (default 5)"`
+	Key           string                  `json:"key,omitempty"`
+	Days          int                     `json:"days,omitempty" jsonschema:"messages: look-back days (default 90); calibration: days before close to rescore (default 14, max 90)"`
+	Segment       string                  `json:"segment,omitempty"`
+	Response      *crm.ResponseInput      `json:"response,omitempty"`
+	Experiment    *crm.ExperimentInput    `json:"experiment,omitempty"`
+	Assign        *crm.AssignInput        `json:"assign,omitempty"`
+	Decide        *crm.DecideInput        `json:"decide,omitempty"`
+	ExperimentID  string                  `json:"experiment_id,omitempty"`
+	Attributes    map[string]string       `json:"attributes,omitempty" jsonschema:"fit: lead attributes (e.g. segment, size, region, role)"`
+	OpportunityID string                  `json:"opportunity_id,omitempty"`
+	Review        *crm.ReviewInput        `json:"review,omitempty"`
+	SourceID      string                  `json:"source_id,omitempty"`
+	Playbook      *crm.PlaybookInput      `json:"playbook,omitempty"`
 	PlaybookAct   *crm.PlaybookActivation `json:"playbook_activation,omitempty"`
-	PlaybookSlug  string               `json:"playbook_slug,omitempty" jsonschema:"playbooks: filter to one slug"`
+	PlaybookSlug  string                  `json:"playbook_slug,omitempty" jsonschema:"playbooks: filter to one slug"`
 }
 
 type ReportsInput struct {
@@ -369,6 +370,7 @@ var CommandScopes = map[string][]string{
 	"capture_lead":                {"marketing:write", "opportunities:write"},
 	"record_touches":              {"marketing:write"},
 	"record_spend":                {"marketing:write"},
+	"record_decision":             {"learning:write", "learning:read", "opportunities:read"},
 	"record_observation":          {"learning:write", "learning:read", "sources:read", "brain:read", "opportunities:read"},
 	"record_commercial_event":     {"revenue:write", "revenue:read", "sources:read", "brain:read", "opportunities:read"},
 	"record_economics_evidence":   {"marketing:write", "revenue:write", "analytics:read", "marketing:read", "revenue:read", "brain:read", "brain:read_confidential", "opportunities:read"},
@@ -401,7 +403,7 @@ var CommandNames = []string{
 	"plan_action", "claim_action", "activate_action", "retry_action", "cancel_action",
 	"grant_approval", "begin_dispatch", "record_outcome", "record_historical_action", "reconcile_historical_action",
 	"record_backup_upload",
-	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps", "record_observation",
+	"record_optout", "takeover", "record_response", "create_experiment", "assign_variant", "decide_experiment", "save_review", "record_nps", "record_decision", "record_observation",
 	"capture_lead", "record_touches", "record_spend", "record_economics", "record_economics_evidence", "save_segment", "save_journey", "enroll_journey", "advance_journey",
 	"save_quote", "decide_quote", "update_quote", "snapshot_forecast", "record_commercial_event",
 	"merge_entities", "add_triage", "resolve_triage", "assign_triage",
@@ -2372,6 +2374,11 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		read := func() *Result { return s.authorize("learning:read") }
 		op := firstNonEmpty(a.Op, "messages")
 		switch op {
+		case "record_decision":
+			if a.SalesDecision == nil {
+				return invalid(errors.New("sales_decision required"))
+			}
+			return cmd("record_decision", crm.Command{SalesDecision: a.SalesDecision})
 		case "record_observation":
 			if a.Observation == nil {
 				return invalid(errors.New("observation required"))
@@ -2441,6 +2448,18 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			return *denied
 		}
 		switch op {
+		case "decisions":
+			if denied := s.authorize("opportunities:read"); denied != nil {
+				return *denied
+			}
+			if a.OpportunityID == "" {
+				return invalid(errors.New("opportunity_id required"))
+			}
+			rows, e := s.Store.SalesDecisions(a.OpportunityID, s.canSeeOwner)
+			if e != nil {
+				return Result{Error: mapStorageError(e)}
+			}
+			data = map[string]any{"items": rows[:min(100, len(rows))], "truncated": len(rows) > 100}
 		case "relationship":
 			if denied := s.authorizeAll("brain:read", "sources:read"); denied != nil {
 				return *denied
@@ -2604,7 +2623,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		default:
-			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship or record_observation"))
+			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, decisions, record_decision or record_observation"))
 		}
 
 	case "crm_backups":

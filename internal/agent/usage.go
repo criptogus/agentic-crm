@@ -14,7 +14,7 @@ import (
 var usageFailures atomic.Int64
 
 // Allowlisted labels prevent arbitrary tool names and input from becoming logs.
-const usageOperations = " economics_evidence  economics_snapshot  catalog product_history relationship list save record resolve plan approve dispatch outcome cancel claim activate retry ack monitor run_cycle reserve rules check_list duplicates merge merges optout takeover triage_add triage_list triage_resolve triage_assign forecast accuracy snapshot quote decide_quote quote_status quotes capture touches spend segment journey enroll advance engagement attribution path segments segment_run journeys due record_response experiment assign decide record_nps review messages experiments icp fit win_score offers nps nps_due benchmark coach weekly status run record_upload "
+const usageOperations = " economics_evidence  economics_snapshot  catalog product_history relationship list save record resolve plan approve dispatch outcome cancel claim activate retry ack monitor run_cycle reserve rules check_list duplicates merge merges optout takeover triage_add triage_list triage_resolve triage_assign forecast accuracy snapshot quote decide_quote quote_status quotes capture touches spend segment journey enroll advance engagement attribution path segments segment_run journeys due record_response experiment assign decide record_decision decisions record_nps review messages experiments icp fit win_score offers nps nps_due benchmark coach weekly status run record_upload "
 
 func (s Service) recordUsage(name string, raw json.RawMessage, result Result, elapsed time.Duration) {
 	var input struct {

@@ -485,6 +485,9 @@ func migrate(db *sql.DB) error {
  CREATE INDEX IF NOT EXISTS commercial_events_customer ON commercial_events(customer);
  CREATE INDEX IF NOT EXISTS commercial_events_related ON commercial_events(related_id);
  CREATE UNIQUE INDEX IF NOT EXISTS commercial_events_correction ON commercial_events(supersedes) WHERE supersedes!='';
+ CREATE TABLE IF NOT EXISTS sales_decisions(id TEXT PRIMARY KEY,opportunity_id TEXT NOT NULL,action TEXT NOT NULL,product TEXT NOT NULL,actor TEXT NOT NULL,at TEXT NOT NULL,stage TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS sales_decisions_opp ON sales_decisions(opportunity_id);
+ CREATE TABLE IF NOT EXISTS sales_results(decision_id TEXT PRIMARY KEY REFERENCES sales_decisions(id),outcome TEXT NOT NULL,actor TEXT NOT NULL,at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS relationship_observations(id TEXT PRIMARY KEY,subject_id TEXT NOT NULL,supersedes TEXT NOT NULL,payload BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS triage_items(id TEXT PRIMARY KEY,ref TEXT NOT NULL,payload BLOB NOT NULL,state TEXT NOT NULL);
  CREATE UNIQUE INDEX IF NOT EXISTS triage_open_ref ON triage_items(ref) WHERE state='open';

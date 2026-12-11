@@ -1485,7 +1485,7 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 
 ## crm_learning
 
-Record evidence-backed work-relevant relationship observations and corrections with op=record_observation; op=relationship shows active/expired/disputed/retracted claims, conflicts and explicit channel preferences. Learn what converts: evidence-linked interaction counts without inferred preferences (relationship), message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal and a backtest of how well that estimate predicted real outcomes (win_score, calibration), owner-configured catalog fit rules over visible paid facts (recommendations, customer required), legacy co-purchase associations (offers), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes, won-vs-lost benchmark, coaching and follow-through (review, benchmark, coach), versioned sales/SDR/outbound playbooks with evidence refs — save creates a draft version, activate publishes (playbook, activate_playbook, playbooks) — and the weekly learning report (weekly).
+Record evidence-backed work-relevant relationship observations and corrections with op=record_observation; op=relationship shows active/expired/disputed/retracted claims, conflicts and explicit channel preferences. Learn what converts: evidence-linked interaction counts without inferred preferences (relationship), message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal and a backtest of how well that estimate predicted real outcomes (win_score, calibration), owner-configured catalog fit rules over visible paid facts (recommendations, customer required), ordered first purchases (offers), log decisions and reported results (record_decision), read by opportunity (decisions), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes, won-vs-lost benchmark, coaching and follow-through (review, benchmark, coach), versioned sales/SDR/outbound playbooks with evidence refs — save creates a draft version, activate publishes (playbook, activate_playbook, playbooks) — and the weekly learning report (weekly).
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -1502,7 +1502,7 @@ Record evidence-backed work-relevant relationship observations and corrections w
 | `min_support` | integer | offers: minimum customers who bought both products (default 5) |
 | `nps` | null object |  |
 | `observation` | null object | record_observation: source-backed work-relevant preference or observation; corrections are append-only |
-| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_observation |
+| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_decision, decisions, record_observation |
 | `opportunity_id` | string |  |
 | `output` | null object | Optional read output controls |
 | `playbook` | null object |  |
@@ -1510,6 +1510,7 @@ Record evidence-backed work-relevant relationship observations and corrections w
 | `playbook_slug` | string | playbooks: filter to one slug |
 | `response` | null object |  |
 | `review` | null object |  |
+| `sales_decision` | null object |  |
 | `segment` | string |  |
 | `source_id` | string |  |
 
@@ -1765,7 +1766,7 @@ Record evidence-backed work-relevant relationship observations and corrections w
       ]
     },
     "op": {
-      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_observation",
+      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_decision, decisions, record_observation",
       "type": "string"
     },
     "opportunity_id": {
@@ -2018,6 +2019,37 @@ Record evidence-backed work-relevant relationship observations and corrections w
       "required": [
         "source_id",
         "scores"
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "sales_decision": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "offer, follow_up, wait or skip when creating a decision",
+          "type": "string"
+        },
+        "decision_id": {
+          "description": "For a result only, supply the original decision ID and outcome",
+          "type": "string"
+        },
+        "opportunity_id": {
+          "type": "string"
+        },
+        "outcome": {
+          "description": "Agent-reported accepted, rejected or no_response",
+          "type": "string"
+        },
+        "product": {
+          "description": "Catalog ID required for offer",
+          "type": "string"
+        }
+      },
+      "required": [
+        "opportunity_id"
       ],
       "type": [
         "null",
@@ -4662,6 +4694,7 @@ List canonical tasks from native or external JSON snapshot provider (op=list), o
 | `decide_experiment` | learning:write |
 | `save_review` | learning:write, sources:read |
 | `record_nps` | learning:write |
+| `record_decision` | learning:write, learning:read, opportunities:read |
 | `record_observation` | learning:write, learning:read, sources:read, brain:read, opportunities:read |
 | `capture_lead` | marketing:write, opportunities:write |
 | `record_touches` | marketing:write |

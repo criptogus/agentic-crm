@@ -104,6 +104,12 @@ func (s *Store) EventOpportunity(ev Event) (string, error) {
 	var query string
 	required := true
 	switch ev.Operation {
+	case "record_decision":
+		var id string
+		if err := s.DB.QueryRow("SELECT opportunity_id FROM sales_decisions WHERE id=?", ev.RecordID).Scan(&id); err != nil {
+			return "", err
+		}
+		return id, s.eventDealExists(id)
 	case "save_opportunity", "save_commitments", "capture_lead", "save_quote", "decide_quote", "update_quote":
 		if err := s.eventDealExists(ev.RecordID); err != nil {
 			return "", err

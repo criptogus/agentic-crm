@@ -2,7 +2,7 @@
 
 `crm_learning op=recommendations customer=<visible-entity-id>` evaluates explicit
 owner-configured rules over visible, source-backed immutable paid events. This is
-separate from `op=offers`, the legacy co-purchase association report. Requires
+separate from `op=offers`, the [ordered first-purchase report](SALES-DECISIONS.md). Requires
 learning, brain, source, opportunity and revenue read scopes. No sender is added.
 
 Each catalog product may declare `available` (boolean), `capacity_units` (optional

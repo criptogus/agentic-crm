@@ -1,6 +1,6 @@
 # Roadmap: trustworthy commercial operations by AI agents
 
-Updated 2026-12-06. This is the delivery roadmap; [STATUS](STATUS.md) describes
+Updated 2026-12-11. This is the delivery roadmap; [STATUS](STATUS.md) describes
 implemented capabilities and [PRD](PRD.md) retains the original requirements.
 Phases below are ordered by dependency, not promised calendar dates. The owner
 controls deployment, spending, data access and outbound authority.
@@ -12,6 +12,24 @@ with evidence, divided by all confirmed actionable commitments due in the period
 Report unknown outcomes, exclusions and sample size separately. Also measure
 conversion, human interventions per completed task, incident rate, latency, and
 model/provider cost per verified result. Never substitute tool-call counts for value.
+
+## Commercial intelligence increments
+
+Version targets are planning labels. Each increment also needs the operational
+evidence below before claiming live effectiveness. See the [P0 contract](SALES-DECISIONS.md).
+
+| Priority | Target | Scope and acceptance |
+| --- | --- | --- |
+| P0 | 0.26 | Ordered purchases and mature 30/60/90/180-day cohorts with uncertainty. Reject reversed, simultaneous and duplicate support. Next, benchmark 10k/100k/1M deals and test department-specific opportunity conflicts. |
+| P0 | 0.27 | Persist scoped decisions and reported results with replay protection. Next, reconcile independently verified receipts, corrections, policy/model versions and cost without treating unknown as lost. |
+| P1 | 0.28 | Relationship memory with evidence, expiry and contradiction handling. Verify explicit preferences override inferred patterns. |
+| P1 | 0.29 | Rank action, product, channel and timing including waiting. Compare segmented predictions against a temporal baseline and abstain on sparse data. |
+| P1 | 0.30 | Cohort LTV, marginal CAC, payback, attribution and gross profit scenarios. Reconcile to a known financial ledger and report gaps. |
+| P2 | 0.31 | Map buying committees and introductions. Test job changes, ambiguous identities and inaccessible relationships. |
+| P2 | 0.32 | Version experiments and measure incremental margin with holdouts, uncertainty and rollback. |
+| P2 | 0.33 | Coordinate persistent objectives across agents. Prove concurrent claims and retries cannot duplicate contact. |
+| P2 | 0.34 | Certify adapters and runtimes against identical native and external-brain journeys including rename and restore. |
+| P3 | 1.0 | Publish compatibility and recovery evidence plus a four-week pilot with overdue commitments, interventions, cost and outcome coverage. |
 
 ## Delivery sequence
 

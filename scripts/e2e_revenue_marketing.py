@@ -79,7 +79,8 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         customer=ok(cli('north','crm_save_entity',{'key':'cohort-'+str(i),'entity':{'kind':'organization','name':'Synthetic cohort '+str(i)}}))['value']['id']
         cohort.append(customer)
         products=['diagnostic','implementation'] if i<2 else ['diagnostic'] if i==2 else ['equipment']
-        ok(cli('north','crm_save_opportunity',{'key':'purchase-'+str(i),'opportunity':{'title':'Synthetic purchase','entity_id':customer,'stage':'won','currency':'USD','products':products}}))
+        for product in products:
+            ok(cli('north','crm_save_opportunity',{'key':'purchase-'+str(i)+product,'opportunity':{'title':'Synthetic purchase','entity_id':customer,'stage':'won','currency':'USD','products':[product]}}))
     ok(cli('south','crm_save_opportunity',{'key':'hidden-cohort-open','opportunity':{'title':'Hidden coordination','entity_id':cohort[2],'stage':'lead','currency':'USD'}}))
 
     yesterday=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=1)).date().isoformat()
@@ -317,6 +318,22 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
                 'landing_page': 'https://example.test/demo?utm_source=google&email=private@example.test&token=secret-value'}}
         result = ok(invoke('crm_marketing', {'op': 'capture', 'key': 'capture', 'capture': capture}))['value']
         opp = result['opportunity']
+        decision = {'op':'record_decision','key':'decision','sales_decision':{
+            'opportunity_id':opp['id'],'action':'offer','product':'seat'}}
+        did = ok(invoke('crm_learning',decision))['value']['decision_id']
+        assert ok(invoke('crm_learning',decision))['replayed']
+        history_args = {'op':'decisions','opportunity_id':opp['id']}
+        assert ok(invoke('crm_learning',history_args))['items'][0]['outcome']=='unknown'
+        denied(cli('south','crm_learning',history_args))
+        outcome = {'op':'record_decision','key':'result','sales_decision':{
+            'opportunity_id':opp['id'],'decision_id':did,'outcome':'accepted'}}
+        denied(cli('south','crm_learning',outcome))
+        ok(invoke('crm_learning',outcome))
+        assert ok(invoke('crm_learning',outcome))['replayed']
+        denied(invoke('crm_learning',dict(outcome,key='duplicate-result')))
+        records = ok(invoke('crm_learning',history_args))['items']
+        assert len(records)==1 and records[0]['outcome']=='accepted' and records[0]['id']==did,records
+        checks.append(label + ': scoped sales decisions, unknown outcome, replay and immutable result')
         replay = ok(invoke('crm_marketing', {'op': 'capture', 'key': 'capture', 'capture': capture}))
         assert replay['replayed'] and replay['value']['opportunity']['id'] == opp['id'], replay
         path = ok(invoke('crm_marketing', {'op': 'path', 'opportunity_id': opp['id']}))
@@ -383,7 +400,7 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         ranked=ok(invoke('crm_learning',{'op':'offers','customer':cohort[2],'min_support':2}))['offers']
         assert len(ranked)==1 and ranked[0]['product']=='implementation', ranked
         offer=ranked[0]
-        assert offer['purchase_probability'] is None and offer['score_basis']=='co_purchase_association_with_nps_adjustment',offer
+        assert offer['purchase_probability'] is None and offer['score_basis']=='ordered_first_purchase_with_nps_adjustment',offer
         assert offer['supporting_customers']==2 and offer['eligible_customers']==3 and not offer.get('blocked'),offer
         analytics=ok(invoke('crm_reports',{'kind':'commercial','customer':entity_id}))
         assert analytics['cohort_size']==1 and analytics['cohort_open']==1 and analytics['cohort_won']==0,analytics
@@ -461,8 +478,13 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         handoff_capture = {'recipient': 'handoff-' + recipient, 'title': 'Synthetic handoff ' + label,
             'touch': {'kind': 'form'}}
         captured = ok(invoke('crm_marketing', {'op': 'capture', 'key': 'handoff-capture', 'capture': handoff_capture}))['value']['opportunity']
+        before_transfer = {'op':'record_decision','key':'before-transfer','sales_decision':{
+            'opportunity_id':captured['id'],'action':'wait'}}
+        ok(invoke('crm_learning',before_transfer))
         ok(cli('manager', 'crm_save_opportunity', {'key': label + '-handoff',
             'opportunity': dict(captured, owner='south')}))
+        denied(invoke('crm_learning',before_transfer),'not_found')
+        denied(invoke('crm_learning',{'op':'decisions','opportunity_id':captured['id']}),'not_found')
         replay_hidden = invoke('crm_marketing', {'op': 'capture', 'key': 'handoff-capture', 'capture': handoff_capture})
         denied(replay_hidden, 'not_found')
         assert captured['id'] not in json.dumps(replay_hidden) and captured['title'] not in json.dumps(replay_hidden), replay_hidden
@@ -597,5 +619,5 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 49, checks
+assert len(checks) == 52, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

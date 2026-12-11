@@ -5,6 +5,7 @@ package crm
 // opportunity's entity (or the opportunity itself when no entity is linked).
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -122,14 +123,57 @@ func (s *Store) purchases(allow func(string) bool) ([]purchase, error) {
 	return out, nil
 }
 
+type OfferWindow struct {
+	Days      int         `json:"days"`
+	Eligible  int         `json:"eligible"`
+	Converted int         `json:"converted"`
+	Rate      *float64    `json:"rate"`
+	Wilson95  *[2]float64 `json:"wilson_95"`
+}
+
+func offerWindows(owned []map[string]time.Time, from, to string, now time.Time) []OfferWindow {
+	var out []OfferWindow
+	for _, days := range []int{30, 60, 90, 180} {
+		w := OfferWindow{Days: days}
+		for _, p := range owned {
+			start, ok := p[from]
+			if !ok {
+				continue
+			}
+			end := start.AddDate(0, 0, days)
+			next, has := p[to]
+			if end.After(now) || has && !next.After(start) {
+				continue
+			}
+			w.Eligible++
+			if has && !next.After(end) {
+				w.Converted++
+			}
+		}
+		if w.Eligible > 0 {
+			n := float64(w.Eligible)
+			rate := float64(w.Converted) / n
+			const z = 1.959963984540054
+			denom := 1 + z*z/n
+			center := (rate + z*z/(2*n)) / denom
+			delta := z * math.Sqrt(rate*(1-rate)/n+z*z/(4*n*n)) / denom
+			w.Rate = &rate
+			w.Wilson95 = &[2]float64{math.Max(0, center-delta), math.Min(1, center+delta)}
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
 type OfferRule struct {
-	From       string  `json:"from"`
-	To         string  `json:"to"`
-	Customers  int     `json:"customers_with_from"`
-	AlsoBought int     `json:"also_bought_to"`
-	Confidence float64 `json:"confidence" jsonschema:"Share of customers with 'from' who later or also bought 'to'"`
-	Lift       float64 `json:"lift" jsonschema:"Confidence divided by how common 'to' is among all customers"`
-	MedianDays *int    `json:"median_days_between,omitempty"`
+	Windows    []OfferWindow `json:"windows"`
+	From       string        `json:"from"`
+	To         string        `json:"to"`
+	Customers  int           `json:"customers_with_from"`
+	AlsoBought int           `json:"also_bought_to"`
+	Confidence float64       `json:"confidence" jsonschema:"Share of customers with 'from' who later bought 'to'"`
+	Lift       float64       `json:"lift" jsonschema:"Confidence divided by how common 'to' is among all customers"`
+	MedianDays *int          `json:"median_days_between,omitempty"`
 }
 
 type Offer struct {
@@ -149,13 +193,14 @@ type Offer struct {
 }
 
 type OffersReport struct {
-	Rules     []OfferRule `json:"rules"`
-	Offers    []Offer     `json:"offers"`
-	Customers int         `json:"customers"`
-	Note      string      `json:"note"`
+	ExcludedWins int         `json:"excluded_wins"`
+	Rules        []OfferRule `json:"rules"`
+	Offers       []Offer     `json:"offers"`
+	Customers    int         `json:"customers"`
+	Note         string      `json:"note"`
 }
 
-// Offers mines "customers who bought A also bought B" from won deals and
+// Offers mines "customers who bought A later bought B" from won deals and
 // suggests products each customer does not have yet. minSupport is the minimum
 // number of customers who bought both (default 5).
 func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSupport int, views ...func(string) bool) (OffersReport, error) {
@@ -167,46 +212,81 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 	if minSupport <= 0 {
 		minSupport = 5
 	}
-	visibleDeal := func(id string) bool {
-		if allow != nil && !allow(id) {
-			return false
-		}
-		if len(views) > 0 && views[0] != nil {
-			d, e := dealFrom(s.DB, id)
-			return e == nil && (d.EntityID == "" || views[0](d.EntityID))
-		}
-		return true
-	}
-	ps, e := s.purchases(visibleDeal)
+	// Load first wins in one query. Close rows before visibility callbacks
+	// because the store can be backed by a single SQLite connection.
+	rows, e := s.DB.Query(`SELECT d.payload,coalesce((SELECT at FROM stage_history WHERE deal_id=d.id AND category='won' ORDER BY id LIMIT 1),'') FROM deals d ORDER BY d.rowid DESC`)
 	if e != nil {
 		return r, e
 	}
+	type entry struct {
+		deal Deal
+		at   string
+	}
+	var entries []entry
+	for rows.Next() {
+		var v entry
+		var raw []byte
+		if e = rows.Scan(&raw, &v.at); e != nil {
+			rows.Close()
+			return r, e
+		}
+		if e = json.Unmarshal(raw, &v.deal); e != nil {
+			rows.Close()
+			return r, e
+		}
+		entries = append(entries, v)
+	}
+	rows.Close()
+	if e = rows.Err(); e != nil {
+		return r, e
+	}
+	now := time.Now().UTC()
 	owned := map[string]map[string]time.Time{}
 	owners := map[string]string{}
-	for _, p := range ps {
-		if owned[p.customer] == nil {
-			owned[p.customer] = map[string]time.Time{}
+	openByCustomer := map[string]bool{}
+	for _, v := range entries {
+		d := v.deal
+		if allow != nil && !allow(d.ID) || len(views) > 0 && views[0] != nil && d.EntityID != "" && !views[0](d.EntityID) {
+			continue
 		}
-		if t, ok := owned[p.customer][p.product]; !ok || p.at.Before(t) {
-			owned[p.customer][p.product] = p.at
+		cust := customerOf(d)
+		if categoryOf(d) == "open" {
+			openByCustomer[cust] = true
+			continue
 		}
-		owners[p.customer] = p.owner
+		if categoryOf(d) != "won" || len(d.Products) == 0 {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339Nano, v.at)
+		if err != nil || at.After(now) {
+			r.ExcludedWins++
+			continue
+		}
+		if owned[cust] == nil {
+			owned[cust] = map[string]time.Time{}
+			owners[cust] = d.Owner
+		}
+		for _, product := range d.Products {
+			if t, ok := owned[cust][product]; !ok || at.Before(t) {
+				owned[cust][product] = at
+			}
+		}
 	}
 	r.Customers = len(owned)
+	byProduct := map[string][]map[string]time.Time{}
 	count := map[string]int{}
 	pair := map[[2]string]int{}
 	gaps := map[[2]string][]int{}
 	for _, prods := range owned {
 		for a, ta := range prods {
 			count[a]++
+			byProduct[a] = append(byProduct[a], prods)
 			for b, tb := range prods {
-				if a == b {
+				if a == b || ta.IsZero() || !tb.After(ta) {
 					continue
 				}
 				pair[[2]string{a, b}]++
-				if tb.After(ta) {
-					gaps[[2]string{a, b}] = append(gaps[[2]string{a, b}], int(tb.Sub(ta).Hours()/24))
-				}
+				gaps[[2]string{a, b}] = append(gaps[[2]string{a, b}], int(tb.Sub(ta).Hours()/24))
 			}
 		}
 	}
@@ -228,6 +308,7 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 		if rule.Lift <= 1 {
 			continue
 		}
+		rule.Windows = offerWindows(byProduct[k[0]], k[0], k[1], now)
 		rules[k] = rule
 		r.Rules = append(r.Rules, rule)
 	}
@@ -248,19 +329,12 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 	if e != nil {
 		return r, e
 	}
-	openByCustomer := map[string]bool{}
-	deals, _ := s.Deals()
-	for _, d := range deals {
-		if categoryOf(d) == "open" && visibleDeal(d.ID) {
-			openByCustomer[customerOf(d)] = true
-		}
-	}
-	now := time.Now().UTC()
 	for cust, prods := range owned {
 		if customer != "" && cust != customer {
 			continue
 		}
 		best := map[string]Offer{}
+		bestFrom := map[string]string{}
 		for _, p := range c.Products {
 			if _, has := prods[p.ID]; has || p.Recurring {
 				continue
@@ -272,17 +346,18 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 				}
 				score := int(math.Round(rule.Confidence * 100))
 				o := best[p.ID]
-				if score <= o.Score {
+				if score < o.Score || (score == o.Score && o.Product != "" && a >= bestFrom[p.ID]) {
 					continue
 				}
-				o = Offer{Customer: cust, Product: p.ID, Name: p.Name, Score: score, Owner: owners[cust], Ready: true, ScoreBasis: "co_purchase_association_with_nps_adjustment", SupportingCustomers: rule.AlsoBought, EligibleCustomers: rule.Customers}
-				reason := fmt.Sprintf("%d of %d customers with %s also bought %s (lift %.1f)", rule.AlsoBought, rule.Customers, a, p.ID, rule.Lift)
+				o = Offer{Customer: cust, Product: p.ID, Name: p.Name, Score: score, Owner: owners[cust], Ready: true, ScoreBasis: "ordered_first_purchase_with_nps_adjustment", SupportingCustomers: rule.AlsoBought, EligibleCustomers: rule.Customers}
+				reason := fmt.Sprintf("%d of %d customers with %s later bought %s (lift %.1f)", rule.AlsoBought, rule.Customers, a, p.ID, rule.Lift)
 				if rule.MedianDays != nil {
 					since := int(now.Sub(ta).Hours() / 24)
 					o.Ready = since >= *rule.MedianDays
 					reason += fmt.Sprintf("; usually %d days after; it has been %d", *rule.MedianDays, since)
 				}
 				o.Reasons = []string{reason}
+				bestFrom[p.ID] = a
 				best[p.ID] = o
 			}
 		}
@@ -312,11 +387,17 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 		if r.Offers[i].Ready != r.Offers[j].Ready {
 			return r.Offers[i].Ready
 		}
-		return r.Offers[i].Score > r.Offers[j].Score
+		if r.Offers[i].Score != r.Offers[j].Score {
+			return r.Offers[i].Score > r.Offers[j].Score
+		}
+		if r.Offers[i].Customer != r.Offers[j].Customer {
+			return r.Offers[i].Customer < r.Offers[j].Customer
+		}
+		return r.Offers[i].Product < r.Offers[j].Product
 	})
 	if len(r.Offers) > 200 {
 		r.Offers = r.Offers[:200]
 	}
-	r.Note = fmt.Sprintf("%d customers with purchases. Rules need %d customers who bought both and lift above 1. Associations, not causes.", r.Customers, minSupport)
+	r.Note = fmt.Sprintf("%d customers with purchases. Rules need %d customers who bought the second product strictly later and lift above 1. Windows exclude immature cohorts and prior ownership. Descriptive only.", r.Customers, minSupport)
 	return r, nil
 }
