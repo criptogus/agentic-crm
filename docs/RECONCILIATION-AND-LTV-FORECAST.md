@@ -153,3 +153,41 @@ Next: provider-signed/retrieved control manifests, automated identity-safe custo
 census exports, immutable payment/refund ingestion, broader feature models,
 pre-registered rolling evaluations and live drift monitoring. No installed GrokBot
 runtime, financial system or second-brain content is changed by these commits.
+
+## Reconcile a closed acquisition cohort with realized contribution
+
+Use the same unrestricted economics permissions as CAC reconciliation.
+Supply an independent accounting control inside the CAC evidence, alongside
+the existing cost controls and daily census. Use a new immutable revision
+when adding controls to a prior import. For example, a January cohort of
+two first-ever customers with contributions of 4000 and -500 minor units
+would match this separately exported control.
+
+```json
+{"cohort_control":{"population_ref":"first-buyers-v1","ledger_ref":"close-jan-30d","horizon_days":30,"contribution_minor":3500}}
+```
+
+The control covers the same acquisition period and reporting currency as the
+CAC close. Use contribution through each customer's exact horizon, including
+refunds and delivery costs but excluding acquisition costs. Do not derive the
+control from the LTV cells being checked. A zero control requires evidence.
+
+Import the LTV history separately under the same population definition. Call
+`crm_reports` with the returned evidence IDs.
+
+```json
+{"kind":"cohort_reconciliation","evidence_id":"CAC_IMPORT_ID","evaluation_evidence_id":"LTV_IMPORT_ID"}
+```
+
+The report selects acquisitions in the half-open UTC close period and compares
+the customer count for every day, including zeros. It requires a matching
+currency, horizon and population, a complete observation period, no censored
+customers and an exact weighted contribution total. A mismatch returns
+`status=withheld`, a sorted list of differences and null per-customer metrics.
+Check the contributing source revision before issuing any correction.
+
+On a match, `horizon_ltv_minor` is realized contribution per acquired customer
+through the fixed horizon. With 2000 allocated acquisition cost in the example,
+CAC is 1000, horizon LTV is 1750 and net is 750 in minor units per customer.
+This is an aggregate reconciliation. It cannot prove identity-level membership,
+independence of the accounting export, causal attribution or future LTV.

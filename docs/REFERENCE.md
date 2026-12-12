@@ -2687,6 +2687,37 @@ Import immutable financial evidence with economics_evidence. Record an immutable
                 "integer"
               ]
             },
+            "cohort_control": {
+              "additionalProperties": false,
+              "description": "Separate ledger control for the same first-ever acquisition cohort and currency",
+              "properties": {
+                "contribution_minor": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "horizon_days": {
+                  "type": "integer"
+                },
+                "ledger_ref": {
+                  "type": "string"
+                },
+                "population_ref": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "population_ref",
+                "ledger_ref",
+                "horizon_days",
+                "contribution_minor"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            },
             "complete": {
               "type": "boolean"
             },
@@ -3358,19 +3389,19 @@ Import immutable financial evidence with economics_evidence. Record an immutable
 
 ## crm_reports
 
-Use kind=contribution with snapshot_id for payback, net contribution and optional prior_snapshot_id for incremental CAC. Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence_id and evaluation_evidence_id; reports drift and abstention without refitting. Automatically reconcile imported CAC controls (kind=cac_reconciliation) and forecast finite-horizon contribution with temporal calibration gates (kind=ltv_forecast). Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), panel (single aggregate: digest, pipeline, tiers, follow-up closure rate, identity triage queue), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
+Use kind=contribution with snapshot_id for payback, net contribution and optional prior_snapshot_id for incremental CAC. Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence_id and evaluation_evidence_id; reports drift and abstention without refitting. Automatically reconcile imported CAC controls (kind=cac_reconciliation) or reconcile mature cohort contribution (kind=cohort_reconciliation) and forecast finite-horizon contribution with temporal calibration gates (kind=ltv_forecast). Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), panel (single aggregate: digest, pipeline, tiers, follow-up closure rate, identity triage queue), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
 
 | Argument | Type | Description |
 | --- | --- | --- |
 | `audit` | object | For access_audit (requires audit:read): filter by actor, record_id, decision or since |
 | `customer` | string | commercial: optional visible entity ID for a customer-specific brief |
 | `days` | integer | For pipeline_history: look-back window in days (1..730, default 90); for owner and panel: 1..90, default 7 |
-| `evaluation_evidence_id` | string | ltv_monitor: later immutable LTV history import; evaluated without retraining |
-| `evidence_id` | string | cac_reconciliation, ltv_forecast or ltv_monitor: immutable evidence import ID |
+| `evaluation_evidence_id` | string | cohort_reconciliation: LTV evidence ID; ltv_monitor: later LTV history |
+| `evidence_id` | string | cac_reconciliation, cohort_reconciliation, ltv_forecast or ltv_monitor: immutable evidence import ID |
 | `group_by` | string | For scoreboard: agent, person (default) or team |
 | `include_ads` | boolean | commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view |
 | `initial_value_minor` | null integer | ltv_forecast: known initial purchase value for a new customer in the imported population |
-| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, contribution, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit |
+| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, contribution, cac_reconciliation, cohort_reconciliation, ltv_forecast, ltv_monitor or access_audit |
 | `output` | null object | Optional read output controls |
 | `prior_snapshot_id` | string | contribution: optional adjacent prior period |
 | `snapshot_id` | string | unit_economics: required immutable economics snapshot ID |
@@ -3415,11 +3446,11 @@ Use kind=contribution with snapshot_id for payback, net contribution and optiona
       "type": "integer"
     },
     "evaluation_evidence_id": {
-      "description": "ltv_monitor: later immutable LTV history import; evaluated without retraining",
+      "description": "cohort_reconciliation: LTV evidence ID; ltv_monitor: later LTV history",
       "type": "string"
     },
     "evidence_id": {
-      "description": "cac_reconciliation, ltv_forecast or ltv_monitor: immutable evidence import ID",
+      "description": "cac_reconciliation, cohort_reconciliation, ltv_forecast or ltv_monitor: immutable evidence import ID",
       "type": "string"
     },
     "group_by": {
@@ -3438,7 +3469,7 @@ Use kind=contribution with snapshot_id for payback, net contribution and optiona
       ]
     },
     "kind": {
-      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, contribution, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit",
+      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, contribution, cac_reconciliation, cohort_reconciliation, ltv_forecast, ltv_monitor or access_audit",
       "type": "string"
     },
     "output": {

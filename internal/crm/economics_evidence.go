@@ -19,6 +19,7 @@ type EconomicsEvidenceInput struct {
 	LTV       *LTVHistory `json:"ltv,omitempty"`
 }
 type CACClose struct {
+	Cohort         *CohortControl    `json:"cohort_control,omitempty" jsonschema:"Separate ledger control for the same first-ever acquisition cohort and currency"`
 	PeriodStart    string            `json:"period_start"`
 	PeriodEnd      string            `json:"period_end"`
 	Currency       string            `json:"currency"`
@@ -47,6 +48,9 @@ type EvidenceReceipt struct {
 
 func validateCACClose(in CACClose, ref string, now time.Time) (EconomicsSnapshot, error) {
 	r := EconomicsInput{PeriodStart: in.PeriodStart, PeriodEnd: in.PeriodEnd, Currency: in.Currency, Costs: in.Costs, CoverageComplete: in.Complete, AcquiredCustomers: in.CensusTotal, CensusRef: ref, ReconciliationRef: ref}
+	if c := in.Cohort; c != nil && (!economicRef(c.PopulationRef) || !economicRef(c.LedgerRef) || c.HorizonDays < 1 || c.HorizonDays > 730 || c.Total == nil) {
+		return EconomicsSnapshot{}, errors.New("cohort control requires population_ref, ledger_ref, horizon_days 1..730 and contribution_minor")
+	}
 	calculated, e := calculateEconomics(r, now)
 	if e != nil {
 		return calculated, e

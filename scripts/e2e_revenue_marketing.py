@@ -165,6 +165,26 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         import_history={'source_ref':'synthetic-outcomes-'+label,'revision':'1','ltv':history}
         dataset=ok(call('crm_marketing',{'op':'economics_evidence','key':'history-'+label,'evidence':import_history}))['value']
         evidence_ids.append(dataset['id'])
+        def import_cohort(kind, body, revision):
+            receipt=ok(call('crm_marketing',{'op':'economics_evidence','key':label+'-cohort-'+revision,
+                'evidence':{'source_ref':'cohort-'+label,'revision':revision,kind:body}}))['value']
+            return receipt['id']
+        control={'population_ref':history['population_ref'],'ledger_ref':'ledger-1','horizon_days':30,'contribution_minor':3500}
+        ledger=import_cohort('cac',dict(close,cohort_control=control),'close')
+        cells=[{'acquired_on':'2026-01-01','initial_value_minor':100,'contribution_minor':v,'customers':1} for v in (4000,-500)]
+        realized=import_cohort('ltv',dict(history,cells=cells,customer_total=2),'realized')
+        bridge={'kind':'cohort_reconciliation','evidence_id':ledger,'evaluation_evidence_id':realized}
+        report=ok(call('crm_reports',bridge))
+        assert report['status']=='reconciled' and report['cac_minor']==1000 and report['horizon_ltv_minor']==1750,report
+        assert report['net_per_customer_minor']==750 and report['differences']==[],report
+        denied(cli('north','crm_reports',bridge),'forbidden')
+        missing=ok(call('crm_reports',dict(bridge,evidence_id=evidence['id'])))
+        assert missing['differences']==['missing_cohort_control'] and missing['net_per_customer_minor'] is None,missing
+        revised=import_cohort('cac',dict(close,cohort_control=dict(control,contribution_minor=3501)),'revision')
+        gap=ok(call('crm_reports',dict(bridge,evidence_id=revised)))
+        assert gap['status']=='withheld' and gap['differences']==['contribution_mismatch'] and gap['horizon_ltv_minor'] is None,gap
+        assert ok(call('crm_reports',bridge))==report
+        checks.append(label+': matched acquisition census and net contribution, correction, abstention and access')
         forecast=ok(call('crm_reports',{'kind':'ltv_forecast','evidence_id':dataset['id'],'initial_value_minor':550}))
         assert forecast['status']=='calibrated_holdout' and forecast['value_minor']==1600 and forecast['lower_minor']==1580 and forecast['upper_minor']==1620,forecast
         assert forecast['test_coverage']==1 and forecast['test_mae_minor']==10 and forecast['train_customers']==30 and forecast['test_customers']==20,forecast
@@ -709,5 +729,6 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 55, checks
+assert len(checks) == 58, checks
+assert {c.split(':')[0] for c in checks if 'matched acquisition census' in c} == {'CLI','MCP','HTTP'}
 print(json.dumps({'passed': len(checks), 'checks': checks}))
