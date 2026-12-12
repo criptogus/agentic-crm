@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.30.0 — 2026-12-12
+
+[Release notes](docs/releases/v0.30.0.md) cover indexed recommendations,
+weekly census reconciliation, Hermes registry verification and local model
+evaluation. Allow for index construction at first open.
+
 ## v0.29.0 — 2026-12-12
 
 [Release notes](docs/releases/v0.29.0.md) cover internal stall reviews,

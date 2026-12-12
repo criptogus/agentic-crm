@@ -69,10 +69,11 @@ with tempfile.TemporaryDirectory(prefix='crm-published-release-') as tmp:
         if set(report['clients'])!=set(a.clients) and 'clients' not in failures:
             failures.append('clients')
     report['upgrades']=[]
+    require_index=tuple(map(int,a.version[1:].split('-')[0].split('.'))) >= (0,30,0)
     for i,(schema,old) in enumerate(a.upgrade_from):
         label='upgrade-'+str(i+1)
         evidence=capture(label,'verify_upgrade.py','--old',str(pathlib.Path(old).resolve()),'--new',binary,
-                         '--before',schema,'--after','22','--encrypted')
+                         '--before',schema,'--after','22','--encrypted',*(['--require-offer-index'] if require_index else []))
         if label not in failures and (evidence.get('before')!=int(schema) or evidence.get('after')!=22 or
                 not all(evidence.get(k) is True for k in ('upgrade','restore','replay','encrypted_checked'))):
             failures.append(label)

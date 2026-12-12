@@ -69,7 +69,7 @@ def encrypted_drill(old, new, root, before, after):
         raise ValueError('ordinary restore accepted incompatible backup')
 
 
-def verify(old, new, before, after, encrypted):
+def verify(old, new, before, after, encrypted, require_offer_index=False):
     if before > after or filecmp.cmp(old,new,shallow=False):
         raise ValueError('two distinct binaries and a nondecreasing schema are required')
     with tempfile.TemporaryDirectory() as tmp:
@@ -85,13 +85,17 @@ def verify(old, new, before, after, encrypted):
         shutil.copytree(ws,snapshot)
         if not write(new)['replayed'] or state(ws,after) != original:
             raise ValueError('upgrade changed state or lost idempotency')
+        with closing(sqlite3.connect(ws/'crm.db')) as db:
+            indexed = any(row[1]=='deals_offer_bucket' for row in db.execute('PRAGMA index_list(deals)'))
+            if require_offer_index and not indexed:
+                raise ValueError('missing targeted offer index after migration')
         ws.rename(Path(tmp)/'upgraded')
         shutil.copytree(snapshot,ws)
         if not write(old)['replayed'] or state(ws,before) != original:
             raise ValueError('restored workspace failed replay')
         if encrypted:
             encrypted_drill(old,new,Path(tmp).resolve(),before,after)
-        print(json.dumps(dict(encrypted_checked=encrypted,before=before,after=after,deal_count=1,upgrade=True,restore=True,replay=True)))
+        print(json.dumps(dict(offer_index=indexed,encrypted_checked=encrypted,before=before,after=after,deal_count=1,upgrade=True,restore=True,replay=True)))
 
 
 if __name__ == '__main__':
@@ -101,4 +105,5 @@ if __name__ == '__main__':
     p.add_argument('--before', type=int, required=True)
     p.add_argument('--after', type=int, required=True)
     p.add_argument('--encrypted',action='store_true',help='Also test offline ciphertext recovery on a compatible verifier')
+    p.add_argument('--require-offer-index',action='store_true',help='Require the v0.30 targeted customer index')
     verify(**vars(p.parse_args()))
