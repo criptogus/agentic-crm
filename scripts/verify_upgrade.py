@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise an actual two-binary schema transition on a disposable CRM only."""
 import argparse
+import filecmp
 from contextlib import closing
 import json
 from pathlib import Path
@@ -33,7 +34,7 @@ def state(ws, schema):
         return deals, (ws/'config.json').read_bytes()
 
 
-def encrypted_drill(old, new, root, before):
+def encrypted_drill(old, new, root, before, after):
     ws, sealed, key = root/'external-ws', root/'sealed', root/'identity'
     external = root/'source'
     (external/'People').mkdir(parents=True)
@@ -53,6 +54,15 @@ def encrypted_drill(old, new, root, before):
     if report!=dict(archive_verified=True,sha256=manifest['sha256'],schema_version=before,
                     integrity='ok',runtime_verified=False,external_sources_checked=False) or external.exists():
         raise ValueError('offline verification evidence mismatch')
+    if before == after:
+        (root/'source-offline').rename(external)
+        restored = root/'recovered'
+        subprocess.run([new,'restore','--from',archive,'--identity',key,'--workspace',restored],
+                       check=True,capture_output=True,timeout=60)
+        with closing(sqlite3.connect(restored/'crm.db')) as db:
+            if db.execute('PRAGMA integrity_check').fetchall()!=[('ok',)] or db.execute('PRAGMA user_version').fetchone()!=(after,):
+                raise ValueError('same-schema recovery failed')
+        return
     attempt=subprocess.run([new,'restore','--from',archive,'--identity',key,'--workspace',root/'invalid'],
                            capture_output=True,timeout=60)
     if not attempt.returncode or (root/'invalid').exists():
@@ -60,8 +70,8 @@ def encrypted_drill(old, new, root, before):
 
 
 def verify(old, new, before, after, encrypted):
-    if old.samefile(new) or before >= after:
-        raise ValueError('two distinct binaries and an increasing schema are required')
+    if before > after or filecmp.cmp(old,new,shallow=False):
+        raise ValueError('two distinct binaries and a nondecreasing schema are required')
     with tempfile.TemporaryDirectory() as tmp:
         ws = Path(tmp).resolve()/'workspace'
         snapshot = Path(tmp)/'backup'
@@ -80,7 +90,7 @@ def verify(old, new, before, after, encrypted):
         if not write(old)['replayed'] or state(ws,before) != original:
             raise ValueError('restored workspace failed replay')
         if encrypted:
-            encrypted_drill(old,new,Path(tmp).resolve(),before)
+            encrypted_drill(old,new,Path(tmp).resolve(),before,after)
         print(json.dumps(dict(encrypted_checked=encrypted,before=before,after=after,deal_count=1,upgrade=True,restore=True,replay=True)))
 
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.28.0 — 2026-12-12
+
+[Release notes](docs/releases/v0.28.0.md) cover objective dispatch protection,
+relationship evidence, cohort reconciliation, strategy review and encrypted
+recovery checks. Schema 22 is unchanged. Live host acceptance remains separate.
+
 ## v0.27.0 — 2026-12-12
 
 - [Schema 22](docs/releases/v0.27.0.md) adds scoped decision costs, policy versions
