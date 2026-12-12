@@ -8,6 +8,7 @@ import (
 
 // CommercialGuidance is read-only. It never grants contact or spend authority.
 type CommercialGuidance struct {
+	ChannelResolution ChannelResolution      `json:"channel_resolution"`
 	Customer          string                 `json:"customer"`
 	Action            string                 `json:"action"`
 	Reason            string                 `json:"reason"`
@@ -19,12 +20,12 @@ type CommercialGuidance struct {
 }
 
 func NextCommercialAction(r RecommendationsReport, b RelationshipReport) CommercialGuidance {
-	g := CommercialGuidance{Customer: r.Customer, Action: "wait", Reason: "insufficient_evidence", Channel: b.PreferredChannel, ChannelCounts: b.ByChannel}
+	g := CommercialGuidance{Customer: r.Customer, Action: "wait", Reason: "insufficient_evidence", Channel: b.PreferredChannel, ChannelResolution: b.ChannelResolution, ChannelCounts: b.ByChannel}
 	if len(b.Evidence) > 0 {
 		g.LastInteraction = b.Evidence[0].OccurredAt
 	}
 	if r.Customer == "" || r.Customer != b.EntityID || r.HistoryTruncated || r.Truncated || b.Truncated {
-		return CommercialGuidance{Customer: r.Customer, Action: "wait", Reason: "incomplete_context"}
+		return CommercialGuidance{Customer: r.Customer, Action: "wait", Reason: "incomplete_context", ChannelResolution: ChannelResolution{State: "incomplete"}}
 	}
 	for _, kind := range b.Conflicts {
 		if kind == "channel_preference" && b.PreferredChannel == nil {

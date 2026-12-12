@@ -9,18 +9,28 @@ import (
 // RelationshipBrief is an observation of visible source records, not a personality
 // assessment. Explicit host observations carry permission-filtered supporting quotes.
 type RelationshipReport struct {
-	Observations     []RelationshipObservation `json:"observations"`
-	Conflicts        []string                  `json:"conflicts"`
-	EntityID         string                    `json:"entity_id"`
-	WindowStart      string                    `json:"window_start"`
-	WindowEnd        string                    `json:"window_end"`
-	ObservedSources  int                       `json:"observed_sources"`
-	ByChannel        map[string]int            `json:"by_channel"`
-	Evidence         []RelationshipEvidence    `json:"evidence"`
-	Truncated        bool                      `json:"truncated"`
-	PreferredChannel *string                   `json:"preferred_channel"`
-	Note             string                    `json:"note"`
+	ChannelResolution ChannelResolution         `json:"channel_resolution"`
+	Observations      []RelationshipObservation `json:"observations"`
+	Conflicts         []string                  `json:"conflicts"`
+	EntityID          string                    `json:"entity_id"`
+	WindowStart       string                    `json:"window_start"`
+	WindowEnd         string                    `json:"window_end"`
+	ObservedSources   int                       `json:"observed_sources"`
+	ByChannel         map[string]int            `json:"by_channel"`
+	Evidence          []RelationshipEvidence    `json:"evidence"`
+	Truncated         bool                      `json:"truncated"`
+	PreferredChannel  *string                   `json:"preferred_channel"`
+	Note              string                    `json:"note"`
 }
+
+// ChannelResolution references visible declarations without copying quotes
+// into downstream action guidance. Recheck at the first expiry or sooner.
+type ChannelResolution struct {
+	State          string   `json:"state"`
+	DeclarationIDs []string `json:"declaration_ids,omitempty"`
+	RecheckAt      string   `json:"recheck_at,omitempty"`
+}
+
 type RelationshipEvidence struct {
 	SourceID   string `json:"source_id"`
 	Revision   string `json:"revision"`
@@ -96,6 +106,8 @@ func (s *Store) RelationshipBrief(entity string, days int, now time.Time, visibl
 	}
 	values := map[string]map[string]bool{}
 	declaredChannels := map[string]bool{}
+	resolution := ChannelResolution{State: "unknown"}
+	var recheck time.Time
 	for _, o := range observations {
 		if o.EffectiveStatus != "active" {
 			continue
@@ -106,6 +118,11 @@ func (s *Store) RelationshipBrief(entity string, days int, now time.Time, visibl
 		values[o.Input.Kind][o.Input.Value] = true
 		if o.Input.Kind == "channel_preference" && o.Input.Basis == "declared" {
 			declaredChannels[o.Input.Value] = true
+			resolution.DeclarationIDs = append(resolution.DeclarationIDs, o.ID)
+			expiry := priorTime(o.Input.ExpiresAt)
+			if recheck.IsZero() || expiry.Before(recheck) {
+				recheck = expiry
+			}
 		}
 	}
 	for kind, v := range values {
@@ -114,18 +131,31 @@ func (s *Store) RelationshipBrief(entity string, days int, now time.Time, visibl
 		}
 	}
 	sort.Strings(r.Conflicts)
-	if len(declaredChannels) == 1 {
+	if !recheck.IsZero() {
+		resolution.RecheckAt = recheck.UTC().Format(time.RFC3339Nano)
+	}
+	switch len(declaredChannels) {
+	case 0:
+		if len(values["channel_preference"]) > 0 {
+			resolution.State = "patterns_only"
+		}
+	case 1:
+		resolution.State = "declared"
 		for channel := range declaredChannels {
 			r.PreferredChannel = &channel
 		}
+	default:
+		resolution.State = "conflicting_declarations"
 	}
 	if len(observations) > 100 {
 		r.PreferredChannel = nil // Do not publish a preference without its complete visible claim set.
 		r.Truncated = true
 		observations = observations[:100]
+		resolution = ChannelResolution{State: "incomplete"}
 	}
+	r.ChannelResolution = resolution
 	r.Observations = observations
-	r.Note = "Visible source counts are not preferences or response rates. Preferences come only from active host-recorded declared observations; conflicting declarations remain unresolved. Interpretations are not independently verified. No personality inference or contact permission."
+	r.Note = "Source counts use the interaction window. Active declared channel preferences remain visible until expiry even outside that window. Preferences come only from active host-recorded declared observations; conflicting declarations remain unresolved. Interpretations are not independently verified. No personality inference or contact permission."
 	return r, nil
 }
 

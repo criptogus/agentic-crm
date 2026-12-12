@@ -74,3 +74,25 @@ merge. The same rule applies to commercial history. This never initiates a merge
 edits an external note or bypasses source visibility. Current opportunity-linked
 customer/contact projections apply to every supporting source, including sources
 with an empty direct entity list.
+
+## Channel decisions across time windows
+
+Use `channel_resolution` in both `relationship` and `next_action`.
+The interaction window controls counts and supporting interaction rows.
+An active declared channel remains in the observation list outside that
+window until it expires, is corrected or loses evidence visibility. This
+keeps a short query from masking an older, still-valid contradiction.
+
+| State | How the agent should proceed |
+| --- | --- |
+| unknown | No active channel claim is available. Keep preference unknown. |
+| patterns_only | There are observed or inferred patterns only. Do not substitute frequency for preference. |
+| declared | Use the single distinct declared channel for review, even when a model assigns higher confidence to a different channel. |
+| conflicting_declarations | Wait for clarification or an evidence-backed correction. |
+| incomplete | The response cannot support a channel decision. Recheck the scoped evidence. |
+
+The `declaration_ids` link to visible observations in the brief. Guidance
+omits the quotes. When available, `recheck_at` is the earliest declaration
+expiry in UTC. Recompute then or sooner if consent, evidence, visibility or
+policy changes. This is never a scheduled send time. Check current permission
+independently. Never infer permission from a preferred channel.

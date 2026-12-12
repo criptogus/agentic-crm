@@ -161,3 +161,41 @@ func TestRelationshipSchema17Migration(t *testing.T) {
 	}
 	writeObservation(t, s, c, in, "migrated")
 }
+
+func TestDeclaredChannelSurvivesShortInteractionWindow(t *testing.T) {
+	s, c, in := observationFixture(t)
+	declaration := writeObservation(t, s, c, in, "declared")
+	now := time.Now().UTC().Add(48 * time.Hour)
+	read := func(at time.Time) RelationshipReport {
+		b, err := s.RelationshipBrief(in.SubjectID, 1, at, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	b := read(now)
+	r := b.ChannelResolution
+	if b.ObservedSources != 0 || len(b.Observations) != 1 || r.State != "declared" || len(r.DeclarationIDs) != 1 || r.DeclarationIDs[0] != declaration.ID || r.RecheckAt != in.ExpiresAt {
+		t.Fatal(b)
+	}
+	alt := in
+	alt.Value = "email"
+	alt.ExpiresAt = now.Add(time.Hour).Format(time.RFC3339)
+	writeObservation(t, s, c, alt, "alternate")
+	b = read(now)
+	if b.PreferredChannel != nil || b.ChannelResolution.State != "conflicting_declarations" || b.ChannelResolution.RecheckAt != alt.ExpiresAt {
+		t.Fatal(b)
+	}
+	b = read(priorTime(alt.ExpiresAt))
+	if b.PreferredChannel == nil || *b.PreferredChannel != "message" || b.ChannelResolution.State != "declared" {
+		t.Fatal(b)
+	}
+	b = read(priorTime(in.ExpiresAt))
+	if b.PreferredChannel != nil || b.ChannelResolution.State != "unknown" || len(b.ChannelResolution.DeclarationIDs) != 0 {
+		t.Fatal(b)
+	}
+	hidden, err := s.RelationshipBrief(in.SubjectID, 1, now, func(Source) bool { return false })
+	if err != nil || hidden.ChannelResolution.State != "unknown" || len(hidden.Observations) != 0 {
+		t.Fatal(hidden, err)
+	}
+}

@@ -303,11 +303,13 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         guidance={'op':'next_action','customer':entity_id}
         tip=ok(invoke('crm_learning',guidance))
         assert tip['declared_channel']=='message' and tip['action']=='wait' and not tip['contact_authorized'],tip
+        assert tip['channel_resolution']=={'state':'declared','declaration_ids':[observation['id']],'recheck_at':claim['expires_at']},tip
         assert secret_src['id'] not in json.dumps(tip)
         disagree=dict(claim,value='email')
         second=ok(invoke('crm_learning',{'op':'record_observation','key':'channel-conflict','observation':disagree}))['value']
         brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
         assert brief['preferred_channel'] is None and brief['conflicts']==['channel_preference'],brief
+        assert brief['channel_resolution']['state']=='conflicting_declarations'
         assert ok(invoke('crm_learning',guidance))['reason']=='resolve_channel_conflict'
         retract=dict(disagree,status='retracted',supersedes=second['id'])
         ok(invoke('crm_learning',{'op':'record_observation','key':'channel-retract','observation':retract}))
@@ -315,6 +317,11 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         assert brief['preferred_channel']=='message' and brief['conflicts']==[],brief
         denied(invoke('crm_learning',{'op':'record_observation','key':'hidden-observation','observation':dict(claim,evidence=[{'kind':'source','id':secret_src['id'],'revision':secret_src['revision'],'quote':'PRIVATE'}])}),'not_found')
         denied(invoke('crm_learning',{'op':'record_observation','key':'unsupported-trait','observation':dict(claim,kind='personality')}),'invalid_input')
+        inferred=dict(claim,basis='inferred',model='fixture-v1',value='email',confidence=1)
+        ok(invoke('crm_learning',{'op':'record_observation','key':'infer-channel','observation':inferred}))
+        tip=ok(invoke('crm_learning',guidance))
+        assert tip['declared_channel']=='message' and tip['channel_resolution']['declaration_ids']==[observation['id']],tip
+        assert not tip['contact_authorized'] and claim['evidence'][0]['quote'] not in json.dumps(tip)
         checks.append(label+': relationship observations, explicit preference, conflicts, retraction, retry and private-source isolation')
         checks.append(label+': generic catalog, relationship evidence, private source isolation and missing entity')
         recipient = label.lower() + '@example.test'

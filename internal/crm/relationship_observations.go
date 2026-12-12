@@ -255,7 +255,7 @@ func (s *Store) relationshipObservations(subject string, start, now time.Time, v
 			continue
 		}
 		observed, _ := time.Parse(time.RFC3339Nano, o.Input.ObservedAt)
-		if observed.Before(start) || observed.After(now) {
+		if observed.After(now) {
 			continue
 		}
 		o.EffectiveStatus = o.Input.Status
@@ -264,6 +264,11 @@ func (s *Store) relationshipObservations(subject string, start, now time.Time, v
 			o.EffectiveStatus = "superseded"
 		} else if !priorTime(o.Input.ExpiresAt).After(now) {
 			o.EffectiveStatus = "expired"
+		}
+		// A short interaction window must not erase a still-valid declaration
+		// or hide a competing declaration. Keep its evidence in the brief.
+		if observed.Before(start) && !(o.EffectiveStatus == "active" && o.Input.Kind == "channel_preference" && o.Input.Basis == "declared") {
+			continue
 		}
 		result = append(result, o)
 	}
