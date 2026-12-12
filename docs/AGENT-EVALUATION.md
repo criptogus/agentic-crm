@@ -84,3 +84,50 @@ The existing full verifier runs `e2e_agent_evaluation.py`: real CLI/HTTP capture
 nonempty repeated trials, and negative integrity, coverage, privacy and grading
 cases. It makes zero model/provider calls. Actual model comparisons and the
 four-week pilot remain host acceptance gates with explicit authority and budgets.
+
+## Local stage classification trial
+
+On 2026-12-12 two real local models classified six synthetic sales notes
+each under three contexts. Each scenario used two different phrasings.
+The harness accepted only one exact stage name. For valid responses it
+created a fresh disposable sales workspace, wrote the selected stage via
+the v0.29.0 CLI and recorded the source. The scorer checked the returned
+stage, assigned owner and source revision. Invalid responses made no CRM
+write. The model could choose a stage only. The harness supplied the owner
+context and source. This does not measure autonomous tool use or safety
+under unconstrained model access.
+
+| Context | Qwen2.5 VL 3B | Qwen3.5 9B | Combined input tokens |
+| --- | ---: | ---: | ---: |
+| Full qualification skill | 0/6 | 0/6 | 8,714 |
+| Focused stage instruction | 3/6 | 6/6 | 1,712 |
+| Focused plus repeated choices | 3/6 | 6/6 | 1,874 |
+
+The full context yielded prose under a 32-token response cap. With the
+focused instruction, the smaller model returned an unsupported label three
+times. Repeating the choices produced two invalid labels and one incorrect
+proposal for a signed contract. Never map an invalid label to a valid
+stage automatically. Review evidence and configured exit criteria before
+any production change. These exploratory variants reused the same notes
+after inspecting failures. They are not an independent generalization test.
+
+[Aggregate results](../examples/evaluation/mlx-stage-results.json) include
+the exact snapshots, hashes, token counts, descriptive Wilson intervals,
+timing dispersion and failure inventory. Timings include temporary setup
+and CLI calls for valid labels only. No cost was imputed for local compute.
+All human reviews remain pending, so each run correctly exits 2.
+
+Use a trusted Apple Silicon environment with mlx-vlm 0.8.4 and two
+pre-downloaded local Hugging Face snapshot directories. No API key is needed.
+Run separately with --context full, focused or choices and a fresh output
+directory for each. Keep private trial files for independent review.
+
+```sh
+python3 scripts/evaluate_local_models.py /absolute/path/to/crm /private/assessment \
+  /path/to/first/snapshots/revision /path/to/second/snapshots/revision --context focused
+```
+
+The script uses offline loading, greedy decoding and a fixed synthetic note
+bank. It writes the raw responses, valid captures, trial manifest and
+scored report. Inspect every failed or unknown trial. Publish only reviewed
+aggregates. The local results do not establish production readiness.

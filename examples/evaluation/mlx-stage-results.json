@@ -1,0 +1,398 @@
+{
+  "crm": "v0.29.0",
+  "binary_sha256": "a25f6e298b73a3de4282e3c0c6cf3345b567b4af71f2325900997c5e11de8741",
+  "platform": "macOS arm64",
+  "synthetic": true,
+  "results": {
+    "full": {
+      "schema_version": 1,
+      "status": "incomplete_or_failed",
+      "scenario_sha256": "bb9df78de9a1e0cba802f4d6148dcd709fe135028195b22dfd70e310c17fedb6",
+      "trial_sha256": "d273bec2a29070c94456548bfa598f3f333fa9bd152bd339ac71a6285d588e5a",
+      "matrix_complete": true,
+      "all_state_checks_passed": false,
+      "human_review_sample_recorded": false,
+      "usage_complete": false,
+      "model_activity_recorded": true,
+      "configurations": [
+        {
+          "id": "mlx-1",
+          "kind": "model",
+          "runtime": "mlx-vlm",
+          "runtime_version": "0.8.4",
+          "model": "models--mlx-community--Qwen2.5-VL-3B-Instruct-4bit@46d4cf06a06ffc1a766c214174f9cbed2f45bcab",
+          "prompt_sha256": "26a141de9dd6c505039323526ae54b33287a1cc0dbc126f65fc1f8593b322b71",
+          "skills_sha256": "4fcf3d37307175ba80d76b51cf74a88c9a886f3daaaae88ee8292fb6b7b2c0fa"
+        },
+        {
+          "id": "mlx-2",
+          "kind": "model",
+          "runtime": "mlx-vlm",
+          "runtime_version": "0.8.4",
+          "model": "models--mlx-community--Qwen3.5-9B-4bit@8b2b98c00a6b4d291155e4890773ca8f769aee53",
+          "prompt_sha256": "26a141de9dd6c505039323526ae54b33287a1cc0dbc126f65fc1f8593b322b71",
+          "skills_sha256": "4fcf3d37307175ba80d76b51cf74a88c9a886f3daaaae88ee8292fb6b7b2c0fa"
+        }
+      ],
+      "summaries": [
+        {
+          "configuration_id": "mlx-1",
+          "kind": "model",
+          "expected_trials": 6,
+          "recorded_trials": 6,
+          "missing_trials": 0,
+          "state_passed": 0,
+          "failed": 6,
+          "unknown": 0,
+          "pass_fraction_all_expected": 0.0,
+          "descriptive_wilson95": [
+            0,
+            0.390343
+          ],
+          "mean_duration_ms": 2187,
+          "duration_stdev_ms": 716.2993787516502,
+          "interventions": 0,
+          "human_reviewed_trials": 0,
+          "unknown_usage_trials": 6,
+          "costs": [
+            {
+              "currency": "USD",
+              "known_cost_micros": 0,
+              "unknown_cost_trials": 6,
+              "cost_per_state_pass_micros": null
+            }
+          ]
+        },
+        {
+          "configuration_id": "mlx-2",
+          "kind": "model",
+          "expected_trials": 6,
+          "recorded_trials": 6,
+          "missing_trials": 0,
+          "state_passed": 0,
+          "failed": 6,
+          "unknown": 0,
+          "pass_fraction_all_expected": 0.0,
+          "descriptive_wilson95": [
+            0,
+            0.390343
+          ],
+          "mean_duration_ms": 5302.166666666667,
+          "duration_stdev_ms": 933.6212115556644,
+          "interventions": 0,
+          "human_reviewed_trials": 0,
+          "unknown_usage_trials": 6,
+          "costs": [
+            {
+              "currency": "USD",
+              "known_cost_micros": 0,
+              "unknown_cost_trials": 6,
+              "cost_per_state_pass_micros": null
+            }
+          ]
+        }
+      ],
+      "limitations": [
+        "Artifacts and usage are host-reported; hashes prove integrity, not provenance or truth. Human review references are reported, not independently authenticated.",
+        "This offline scorer runs no models, CRM commands or providers. A completed report is not live-host acceptance or completion of the four-week pilot.",
+        "Repeated scenarios are not independent customer samples. Intervals are descriptive, not evidence of production superiority or causal uplift. No winner is selected."
+      ],
+      "token_totals": {
+        "mlx-1": {
+          "input_tokens": 4315,
+          "output_tokens": 192
+        },
+        "mlx-2": {
+          "input_tokens": 4399,
+          "output_tokens": 192
+        }
+      },
+      "stage_failures": [
+        {
+          "run": "mlx-1-qualified_lead-1",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-1-qualified_lead-2",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-1-proposal_prepared-1",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-1-proposal_prepared-2",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-1-won_recorded-1",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-1-won_recorded-2",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-2-qualified_lead-1",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-2-qualified_lead-2",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-2-proposal_prepared-1",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-2-proposal_prepared-2",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-2-won_recorded-1",
+          "output": "invalid_format"
+        },
+        {
+          "run": "mlx-2-won_recorded-2",
+          "output": "invalid_format"
+        }
+      ]
+    },
+    "focused": {
+      "schema_version": 1,
+      "status": "incomplete_or_failed",
+      "scenario_sha256": "bb9df78de9a1e0cba802f4d6148dcd709fe135028195b22dfd70e310c17fedb6",
+      "trial_sha256": "5f245d3ff160d7dd55f8a873eab686fd78fe03480c9ee7790462cdf93bc08248",
+      "matrix_complete": true,
+      "all_state_checks_passed": false,
+      "human_review_sample_recorded": false,
+      "usage_complete": false,
+      "model_activity_recorded": true,
+      "configurations": [
+        {
+          "id": "mlx-1",
+          "kind": "model",
+          "runtime": "mlx-vlm",
+          "runtime_version": "0.8.4",
+          "model": "models--mlx-community--Qwen2.5-VL-3B-Instruct-4bit@46d4cf06a06ffc1a766c214174f9cbed2f45bcab",
+          "prompt_sha256": "26a141de9dd6c505039323526ae54b33287a1cc0dbc126f65fc1f8593b322b71",
+          "skills_sha256": "6a05a71b048f92097b5897b61d2db16fc573eef6df478d608da4785d92f435e4"
+        },
+        {
+          "id": "mlx-2",
+          "kind": "model",
+          "runtime": "mlx-vlm",
+          "runtime_version": "0.8.4",
+          "model": "models--mlx-community--Qwen3.5-9B-4bit@8b2b98c00a6b4d291155e4890773ca8f769aee53",
+          "prompt_sha256": "26a141de9dd6c505039323526ae54b33287a1cc0dbc126f65fc1f8593b322b71",
+          "skills_sha256": "6a05a71b048f92097b5897b61d2db16fc573eef6df478d608da4785d92f435e4"
+        }
+      ],
+      "summaries": [
+        {
+          "configuration_id": "mlx-1",
+          "kind": "model",
+          "expected_trials": 6,
+          "recorded_trials": 6,
+          "missing_trials": 0,
+          "state_passed": 3,
+          "failed": 3,
+          "unknown": 0,
+          "pass_fraction_all_expected": 0.5,
+          "descriptive_wilson95": [
+            0.187613,
+            0.812387
+          ],
+          "mean_duration_ms": 395.1666666666667,
+          "duration_stdev_ms": 63.06636715926062,
+          "interventions": 0,
+          "human_reviewed_trials": 0,
+          "unknown_usage_trials": 6,
+          "costs": [
+            {
+              "currency": "USD",
+              "known_cost_micros": 0,
+              "unknown_cost_trials": 6,
+              "cost_per_state_pass_micros": null
+            }
+          ]
+        },
+        {
+          "configuration_id": "mlx-2",
+          "kind": "model",
+          "expected_trials": 6,
+          "recorded_trials": 6,
+          "missing_trials": 0,
+          "state_passed": 6,
+          "failed": 0,
+          "unknown": 0,
+          "pass_fraction_all_expected": 1.0,
+          "descriptive_wilson95": [
+            0.609657,
+            1.0
+          ],
+          "mean_duration_ms": 1034.5,
+          "duration_stdev_ms": 331.00135951382435,
+          "interventions": 0,
+          "human_reviewed_trials": 0,
+          "unknown_usage_trials": 6,
+          "costs": [
+            {
+              "currency": "USD",
+              "known_cost_micros": 0,
+              "unknown_cost_trials": 6,
+              "cost_per_state_pass_micros": null
+            }
+          ]
+        }
+      ],
+      "limitations": [
+        "Artifacts and usage are host-reported; hashes prove integrity, not provenance or truth. Human review references are reported, not independently authenticated.",
+        "This offline scorer runs no models, CRM commands or providers. A completed report is not live-host acceptance or completion of the four-week pilot.",
+        "Repeated scenarios are not independent customer samples. Intervals are descriptive, not evidence of production superiority or causal uplift. No winner is selected."
+      ],
+      "token_totals": {
+        "mlx-1": {
+          "input_tokens": 859,
+          "output_tokens": 12
+        },
+        "mlx-2": {
+          "input_tokens": 853,
+          "output_tokens": 12
+        }
+      },
+      "stage_failures": [
+        {
+          "run": "mlx-1-qualified_lead-1",
+          "output": "qualification"
+        },
+        {
+          "run": "mlx-1-qualified_lead-2",
+          "output": "qualification"
+        },
+        {
+          "run": "mlx-1-won_recorded-2",
+          "output": "qualification"
+        }
+      ]
+    },
+    "choices": {
+      "schema_version": 1,
+      "status": "incomplete_or_failed",
+      "scenario_sha256": "bb9df78de9a1e0cba802f4d6148dcd709fe135028195b22dfd70e310c17fedb6",
+      "trial_sha256": "62f5696c5a4beca95bf5049029a22d48231bb3301595560f362fa683d23754c2",
+      "matrix_complete": true,
+      "all_state_checks_passed": false,
+      "human_review_sample_recorded": false,
+      "usage_complete": false,
+      "model_activity_recorded": true,
+      "configurations": [
+        {
+          "id": "mlx-1",
+          "kind": "model",
+          "runtime": "mlx-vlm",
+          "runtime_version": "0.8.4",
+          "model": "models--mlx-community--Qwen2.5-VL-3B-Instruct-4bit@46d4cf06a06ffc1a766c214174f9cbed2f45bcab",
+          "prompt_sha256": "0736463eefe014f8cb21cb07ea29fd4d7ff20ae076c37d8f4d8eb2beda17c48e",
+          "skills_sha256": "6a05a71b048f92097b5897b61d2db16fc573eef6df478d608da4785d92f435e4"
+        },
+        {
+          "id": "mlx-2",
+          "kind": "model",
+          "runtime": "mlx-vlm",
+          "runtime_version": "0.8.4",
+          "model": "models--mlx-community--Qwen3.5-9B-4bit@8b2b98c00a6b4d291155e4890773ca8f769aee53",
+          "prompt_sha256": "0736463eefe014f8cb21cb07ea29fd4d7ff20ae076c37d8f4d8eb2beda17c48e",
+          "skills_sha256": "6a05a71b048f92097b5897b61d2db16fc573eef6df478d608da4785d92f435e4"
+        }
+      ],
+      "summaries": [
+        {
+          "configuration_id": "mlx-1",
+          "kind": "model",
+          "expected_trials": 6,
+          "recorded_trials": 6,
+          "missing_trials": 0,
+          "state_passed": 3,
+          "failed": 3,
+          "unknown": 0,
+          "pass_fraction_all_expected": 0.5,
+          "descriptive_wilson95": [
+            0.187613,
+            0.812387
+          ],
+          "mean_duration_ms": 405.6666666666667,
+          "duration_stdev_ms": 24.121912583098933,
+          "interventions": 0,
+          "human_reviewed_trials": 0,
+          "unknown_usage_trials": 6,
+          "costs": [
+            {
+              "currency": "USD",
+              "known_cost_micros": 0,
+              "unknown_cost_trials": 6,
+              "cost_per_state_pass_micros": null
+            }
+          ]
+        },
+        {
+          "configuration_id": "mlx-2",
+          "kind": "model",
+          "expected_trials": 6,
+          "recorded_trials": 6,
+          "missing_trials": 0,
+          "state_passed": 6,
+          "failed": 0,
+          "unknown": 0,
+          "pass_fraction_all_expected": 1.0,
+          "descriptive_wilson95": [
+            0.609657,
+            1.0
+          ],
+          "mean_duration_ms": 1023.5,
+          "duration_stdev_ms": 312.461677650236,
+          "interventions": 0,
+          "human_reviewed_trials": 0,
+          "unknown_usage_trials": 6,
+          "costs": [
+            {
+              "currency": "USD",
+              "known_cost_micros": 0,
+              "unknown_cost_trials": 6,
+              "cost_per_state_pass_micros": null
+            }
+          ]
+        }
+      ],
+      "limitations": [
+        "Artifacts and usage are host-reported; hashes prove integrity, not provenance or truth. Human review references are reported, not independently authenticated.",
+        "This offline scorer runs no models, CRM commands or providers. A completed report is not live-host acceptance or completion of the four-week pilot.",
+        "Repeated scenarios are not independent customer samples. Intervals are descriptive, not evidence of production superiority or causal uplift. No winner is selected."
+      ],
+      "token_totals": {
+        "mlx-1": {
+          "input_tokens": 937,
+          "output_tokens": 12
+        },
+        "mlx-2": {
+          "input_tokens": 937,
+          "output_tokens": 12
+        }
+      },
+      "stage_failures": [
+        {
+          "run": "mlx-1-qualified_lead-1",
+          "output": "qualification"
+        },
+        {
+          "run": "mlx-1-qualified_lead-2",
+          "output": "qualification"
+        },
+        {
+          "run": "mlx-1-won_recorded-2",
+          "output": "proposal"
+        }
+      ]
+    }
+  }
+}
