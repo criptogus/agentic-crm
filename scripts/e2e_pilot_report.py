@@ -100,6 +100,9 @@ with tempfile.TemporaryDirectory(prefix='crm-pilot-e2e-') as tmp:
     ready=copy.deepcopy(fixture);ready.update(kind='host_reported',records=[fixture['records'][0]])
     result=run(ready,0)
     assert result['status']=='reported_period_complete' and not result['gaps']
+    gate = root/'readiness.json'
+    proc = subprocess.run([sys.executable,str(repo/'scripts/strategy_review.py'),'pilot',str(root/f'input-{serial}.json'),str(gate)])
+    assert proc.returncode==2 and not json.loads(gate.read_text())['ready_for_human_review']
     # Host-reported contract test only; this does not make these fixtures live evidence.
     incomplete=copy.deepcopy(ready);incomplete['census_complete']=False
     assert run(incomplete,2)['status']=='incomplete_or_attention'

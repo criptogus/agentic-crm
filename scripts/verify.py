@@ -21,6 +21,7 @@ run('text-ablation-e2e',[sys.executable,'scripts/test_text_ablation_eval.py'])
 if not a.binary:
  run('unit-and-contract-tests',['go','test','-race','-count=1','./...'])
  run('static-analysis',['go','vet','./...'])
+run('strategy-review',[sys.executable,'scripts/test_strategy_review.py'])
 run('crp-record-checks',[sys.executable,'scripts/test_crp_check.py'])
 with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
  binary=str(pathlib.Path(a.binary).resolve()) if a.binary else str(pathlib.Path(tmp)/'crm')

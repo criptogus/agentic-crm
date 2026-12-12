@@ -16,7 +16,12 @@ model/provider cost per verified result. Never substitute tool-call counts for v
 ## Commercial intelligence increments
 
 Version targets are planning labels. Each increment also needs the operational
-evidence below before claiming live effectiveness. See the [P0 contract](SALES-DECISIONS.md).
+evidence below before claiming live effectiveness.
+
+v0.26.0 adds scoped next-action review, declared channel guidance, buying links,
+contribution and payback scenarios. The [offline strategy review](STRATEGY-REVIEW.md)
+checks holdouts and four-week coverage. Provider verification, controlled live
+exposure, multi-runtime acceptance and four weeks of operations remain open. See the [P0 contract](SALES-DECISIONS.md).
 
 | Priority | Target | Scope and acceptance |
 | --- | --- | --- |
