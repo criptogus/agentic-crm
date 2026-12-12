@@ -8,6 +8,7 @@ import (
 
 // CommercialGuidance is read-only. It never grants contact or spend authority.
 type CommercialGuidance struct {
+	Timing            *ReviewTiming          `json:"timing,omitempty"`
 	ChannelResolution ChannelResolution      `json:"channel_resolution"`
 	Customer          string                 `json:"customer"`
 	Action            string                 `json:"action"`

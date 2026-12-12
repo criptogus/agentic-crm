@@ -28,7 +28,7 @@ exposure, multi-runtime acceptance and four weeks of operations remain open. See
 | P0 | 0.26 | Ordered purchases and mature 30/60/90/180-day cohorts with uncertainty. Reject reversed, simultaneous and duplicate support. Measured 10k/100k/1M deals. Next, reduce full-cohort scans and test department-specific opportunity conflicts. |
 | P0 | 0.27 | Persist scoped decisions and reported results with replay protection. Model and strategy versions plus exact quote reconciliation implemented. Policy versions, scoped costs and append-only reporter corrections implemented. Next, verify independent provider receipts. |
 | P1 | 0.28 | Relationship memory with evidence, expiry and contradiction handling. Active declarations now override inferred patterns across short windows. [Resolution states and expiry](RELATIONSHIP-OBSERVATIONS.md) tested on synthetic fixtures. Live acceptance pending. |
-| P1 | 0.29 | Rank action, product, channel and timing including waiting. Compare segmented predictions against a temporal baseline and abstain on sparse data. |
+| P1 | 0.29 | Rank action, product, channel and timing including waiting. Scoped commitment review dates and stale evidence holds implemented. Compare segmented predictions against a temporal baseline and abstain on sparse data. |
 | P1 | 0.30 | Cohort LTV, marginal CAC, payback, attribution and gross profit scenarios. Reconcile to a known financial ledger and report gaps. |
 | P2 | 0.31 | Map buying committees and introductions. Test job changes, ambiguous identities and inaccessible relationships. |
 | P2 | 0.32 | Version experiments and measure incremental margin with holdouts, uncertainty and rollback. |

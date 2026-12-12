@@ -561,6 +561,29 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         assert {r['product_id'] for r in fit_rows if r['review_ready']}=={'equipment','consumable','implementation'},fit_rows
         tip=ok(invoke('crm_learning',{'op':'next_action','customer':fit_customer['id']}))
         assert tip['action']=='review_offer' and tip['recommendation']['product_id']==fit_rows[0]['product_id'] and not tip['contact_authorized'],tip
+        assert tip['timing']['state']=='review_now',tip
+        planned=ok(invoke('crm_sources',{'op':'record','key':'review-source','source':{
+            'kind':'email','external_ref':'review-'+label,'opportunity_id':fit_deal['id'],'entity_ids':[fit_customer['id']],
+            'occurred_at':stamp,'text':'We will review the renewal on the agreed date.','visibility':'shared'}}))['value']
+        proof=[{'kind':'source','id':planned['id'],'revision':planned['revision'],'quote':'We will review the renewal on the agreed date.'}]
+        pending=ok(invoke('crm_commitments',{'op':'save','key':'review-date','save':{
+            'opportunity_id':fit_deal['id'],'source_id':planned['id'],'items':[{'owner':'them','due':'2999-12-31',
+            'description':'Review renewal','confidence':0.9,'evidence':proof}]}}))['value']['created'][0]
+        next_args={'op':'next_action','customer':fit_customer['id']}
+        hold=ok(invoke('crm_learning',next_args))
+        assert hold['action']=='wait' and 'recommendation' not in hold and not hold['contact_authorized'],hold
+        assert hold['timing']=={'state':'await_commitment','review_on':'2999-12-31','commitment_id':pending['id'],'commitment_version':1},hold
+        assert 'Review renewal' not in json.dumps(hold)
+        assert pending['id'] not in json.dumps(ok(cli('south','crm_learning',next_args)))
+        ok(invoke('crm_sources',{'op':'record','key':'review-revised','source':{
+            'kind':'email','external_ref':'review-'+label,'opportunity_id':fit_deal['id'],'entity_ids':[fit_customer['id']],
+            'occurred_at':stamp,'text':'The renewal date has changed.','visibility':'shared'}}))
+        stale=ok(invoke('crm_learning',next_args))
+        assert stale['action']=='review_commitment' and stale['reason']=='review_commitment_evidence',stale
+        assert 'recommendation' not in stale and pending['id'] not in json.dumps(stale)
+        ok(invoke('crm_commitments',{'op':'resolve','key':'cancel-review','resolve':{
+            'id':pending['id'],'expected_version':1,'state':'cancelled','resolution':'Synthetic cancellation'}}))
+        assert ok(invoke('crm_learning',next_args))['action']=='review_offer'
         links=ok(invoke('crm_learning',{'op':'buying_links','customer':fit_customer['id']}))
         assert links['contacts']==[],links
         denied(invoke('crm_learning',{'op':'next_action','customer':'native:missing'}),'not_found')

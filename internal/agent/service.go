@@ -2626,7 +2626,18 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				if err != nil {
 					return storage(err)
 				}
-				data = crm.NextCommercialAction(v, brief)
+				guidance := crm.NextCommercialAction(v, brief)
+				if guidance.Action == "review_offer" {
+					if s.authorize("commitments:read") != nil {
+						guidance.Action, guidance.Reason, guidance.Recommendation = "wait", "commitment_visibility_required", nil
+					} else {
+						guidance, err = s.Store.TimeOfferReview(guidance, allow, sourceVisible, now())
+						if err != nil {
+							return storage(err)
+						}
+					}
+				}
+				data = guidance
 			}
 		case "offers":
 			v, e := s.Store.Offers(s.Brain, allow, a.Customer, a.MinSupport, s.entityVisible, sourceAllowed)

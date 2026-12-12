@@ -141,3 +141,22 @@ Writing or viewing costs requires the revenue module and revenue:read in
 addition to normal decision access. An outcome cannot revise these fields.
 Back up the workspace before upgrading. Restore the pre-upgrade backup for
 older binaries that refuse schema 21.
+
+## When to review an offer
+
+Ask `crm_learning` for `{"op":"next_action","customer":"visible-id"}`.
+Before returning an eligible offer, the agent service requires commitments:read.
+Without it, the result is wait with commitment_visibility_required.
+
+For visible open commitments on opportunities where the customer is the primary
+entity, `timing` prioritizes overdue items, today's items, unclear dates and then
+the nearest future date. Dates use UTC. The response references one commitment
+ID and version without its text. Check that version again before acting.
+A future commitment returns wait. An overdue, due or undated commitment requires
+internal review. Changed or unsupported evidence requires review without
+promoting an offer. Resolving a commitment triggers no action by itself.
+
+The review_now state means the visible commitment check found no hold.
+It does not prove complete coverage, determine the ideal outreach time or
+grant permission to contact. Respect any earlier declaration expiry and
+recompute when source, policy, visibility or commitment state changes.
