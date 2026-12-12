@@ -200,6 +200,26 @@ type OffersReport struct {
 	Note         string      `json:"note"`
 }
 
+// Mirror categoryOf and customerOf for persisted deals including pre-category rows.
+// Won deals share one key so reverse rowid order preserves the latest owner.
+// Send malformed JSON through the mandatory read path so decoding fails visibly.
+const offerBucket = `CASE WHEN NOT json_valid(payload) THEN 'w' ELSE
+ CASE COALESCE(NULLIF(json_extract(payload,'$.category'),''),CASE json_extract(payload,'$.stage') WHEN 'won' THEN 'won' WHEN 'lost' THEN 'lost' ELSE 'open' END)
+ WHEN 'won' THEN 'w'
+ WHEN 'open' THEN 'o:' || COALESCE(NULLIF(json_extract(payload,'$.entity_id'),''),'opportunity:' || id)
+ ELSE 'l' END END`
+
+func offerQuery(customer string) (string, []any) {
+	open := offerBucket + " >= 'o:' AND " + offerBucket + " < 'p'"
+	var args []any
+	if customer != "" {
+		open = offerBucket + "=?"
+		args = []any{"o:" + customer}
+	}
+	return `SELECT * FROM (SELECT d.payload,coalesce((SELECT at FROM stage_history WHERE deal_id=d.id AND category='won' ORDER BY id LIMIT 1),'') FROM deals d WHERE ` + offerBucket + `='w' ORDER BY d.rowid DESC)
+ UNION ALL SELECT payload,'' FROM deals WHERE ` + open, args
+}
+
 // Offers mines "customers who bought A later bought B" from won deals and
 // suggests products each customer does not have yet. minSupport is the minimum
 // number of customers who bought both (default 5).
@@ -214,7 +234,8 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 	}
 	// Load first wins in one query. Close rows before visibility callbacks
 	// because the store can be backed by a single SQLite connection.
-	rows, e := s.DB.Query(`SELECT d.payload,coalesce((SELECT at FROM stage_history WHERE deal_id=d.id AND category='won' ORDER BY id LIMIT 1),'') FROM deals d ORDER BY d.rowid DESC`)
+	query, args := offerQuery(customer)
+	rows, e := s.DB.Query(query, args...)
 	if e != nil {
 		return r, e
 	}
@@ -331,7 +352,7 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 		}
 		return a.From+a.To < b.From+b.To
 	})
-	latestNPS, e := s.latestNPS(allow, views...)
+	latestNPS, e := s.latestCustomerNPS(customer, allow, views...)
 	if e != nil {
 		return r, e
 	}

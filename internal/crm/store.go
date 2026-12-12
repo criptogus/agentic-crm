@@ -396,6 +396,7 @@ func migrate(db *sql.DB) error {
 	}
 	_, e = conn.ExecContext(ctx, `
  CREATE TABLE IF NOT EXISTS deals(id TEXT PRIMARY KEY,payload TEXT NOT NULL,version INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS deals_offer_bucket ON deals(`+offerBucket+`);
  CREATE TABLE IF NOT EXISTS commands(actor TEXT NOT NULL,key TEXT NOT NULL,request_hash TEXT NOT NULL,result BLOB NOT NULL,PRIMARY KEY(actor,key));
  CREATE TABLE IF NOT EXISTS command_events(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,operation TEXT NOT NULL,command_key TEXT NOT NULL,request_hash TEXT NOT NULL,record_id TEXT NOT NULL,at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS task_source_heads(provider TEXT PRIMARY KEY,generated_at INTEGER NOT NULL,hash TEXT NOT NULL);

@@ -138,11 +138,17 @@ func recordNPS(tx *sql.Tx, c Config, actor string, in NPSInput, now time.Time) (
 }
 
 func (s *Store) latestNPS(allow func(string) bool, views ...func(string) bool) (map[string]int, error) {
-	visible, e := s.npsVisibility(allow, views...)
-	if e != nil {
-		return nil, e
+	return s.latestCustomerNPS("", allow, views...)
+}
+
+func (s *Store) latestCustomerNPS(customer string, allow func(string) bool, views ...func(string) bool) (map[string]int, error) {
+	query := "SELECT entity_id,opportunity_id,source_id,score FROM nps WHERE at<=?"
+	args := []any{time.Now().UTC().Format(time.RFC3339Nano)}
+	if customer != "" {
+		query += " AND entity_id=?"
+		args = append(args, customer)
 	}
-	rows, e := s.DB.Query("SELECT entity_id,opportunity_id,source_id,score FROM nps WHERE at<=? ORDER BY at,id", time.Now().UTC().Format(time.RFC3339Nano))
+	rows, e := s.DB.Query(query+" ORDER BY at,id", args...)
 	if e != nil {
 		return nil, e
 	}
@@ -165,6 +171,13 @@ func (s *Store) latestNPS(allow func(string) bool, views ...func(string) bool) (
 		return nil, e
 	}
 	out := map[string]int{}
+	if len(answers) == 0 {
+		return out, nil
+	}
+	visible, e := s.npsVisibility(allow, views...)
+	if e != nil {
+		return nil, e
+	}
 	// Source callbacks may query this single-connection Store. Release rows first.
 	for _, v := range answers {
 		if visible(v.ent, v.opp, v.src) {

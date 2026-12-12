@@ -130,6 +130,24 @@ network and process startup. Small sample variation is expected. The offer
 scan remains linear for this mix. Test segment cardinality and concurrent
 traffic before setting deployment latency targets.
 
+### Indexed customer lookup
+
+The same synthetic benchmark after indexing opportunity categories and open
+customer keys measured 14.68 ms at 10,000 deals, 168.59 ms at 100,000 and
+1,860 ms at one million. These are single observations on macOS arm64,
+excluding first-open index construction. They are not a deployment latency
+guarantee. The all-customer purchase cohort still scales with wins.
+
+On first open SQLite builds the additive `deals_offer_bucket` index under the
+migration transaction. Allow disk and maintenance time for that build. The
+database remains schema 22. Rehearse upgrades with an isolated copy first.
+A targeted query considers every visible won purchase for statistical support
+and checks visible open deals only for that customer. A different department
+at the same customer still requires coordination. Department labels do not
+grant visibility. A hidden deal cannot be disclosed through a block reason.
+No visible conflict is not permission to send. The approval and dispatch
+checks still apply.
+
 ## Policy and cost attribution (schema 21)
 
 At creation, a decision may also include `"policy_version":"sales-v3"` and

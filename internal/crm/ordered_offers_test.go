@@ -58,3 +58,61 @@ func TestOffersExcludeBundlesAndReverseOrder(t *testing.T) {
 		t.Fatal(r, err)
 	}
 }
+
+func TestOfferDepartmentConflictVisibility(t *testing.T) {
+	s, _, _ := ftStore(t)
+	c := catalogConfig()
+	buy := func(customer, product string, days int) {
+		deal := saveRaw(t, s, c, Deal{Title: "Sale", Stage: "won", Currency: "BRL", EntityID: customer, Products: []string{product}})
+		stamp := time.Now().UTC().AddDate(0, 0, -days).Format(time.RFC3339Nano)
+		if _, err := s.DB.Exec("UPDATE stage_history SET at=? WHERE deal_id=?", stamp, deal.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	buy("prior", "keynote", 120)
+	buy("prior", "workshop", 90)
+	buy("target", "keynote", 110)
+	buy("other", "advisory", 80)
+	open := func(customer, department string) Deal {
+		d := saveRaw(t, s, c, Deal{Title: "Department review", Stage: "lead", Currency: "BRL", EntityID: customer})
+		if _, err := s.DB.Exec("UPDATE deals SET payload=json_set(payload,'$.fields.department',?) WHERE id=?", department, d.ID); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	unrelated := open("other", "Finance")
+	hidden := open("target", "Operations")
+	check := func(want string) {
+		t.Helper()
+		r, err := s.Offers(c, func(id string) bool {
+			if id == unrelated.ID {
+				t.Fatal("loaded an unrelated open opportunity")
+			}
+			return id != hidden.ID
+		}, "target", 1)
+		if err != nil || len(r.Offers) != 1 || r.Offers[0].Blocked != want || r.Customers != 3 {
+			t.Fatal(err, r)
+		}
+	}
+	check("")
+	visible := open("target", "Finance")
+	check("open_opportunity")
+	// Rebuild on an existing schema-22 database without modifying deal payloads.
+	if _, err := s.DB.Exec("DROP INDEX deals_offer_bucket"); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(s.DB); err != nil {
+		t.Fatal(err)
+	}
+	check("open_opportunity")
+	if _, err := s.DB.Exec("UPDATE deals SET payload=json_set(payload,'$.category','lost') WHERE id=?", visible.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	if _, err := s.DB.Exec("UPDATE deals SET payload='{bad' WHERE id=?", unrelated.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Offers(c, nil, "target", 1); err == nil {
+		t.Fatal("malformed deal silently skipped")
+	}
+}
