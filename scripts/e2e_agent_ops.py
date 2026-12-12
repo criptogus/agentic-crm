@@ -34,7 +34,9 @@ with tempfile.TemporaryDirectory(prefix='crm-agent-ops-') as tmp:
     subprocess.run([binary,'setup','--workspace',str(ws),'--agents','leads:lead_gen,sdr:sdr,seller:sales,ops:crm_manager','--no-worker'],check=True,capture_output=True,timeout=120)
     def call(agent, tool, payload, success=True):
         p=subprocess.run([binary,'call','--workspace',str(ws),'--token-file',str(ws/'tokens'/f'{agent}.token'),'--tool',tool],input=json.dumps(payload),text=True,capture_output=True,timeout=30)
-        result=json.loads(p.stdout); assert result['ok']==success,result
+        result=json.loads(p.stdout)
+        if success is None: return result
+        assert result['ok']==success,result
         return result.get('data')
     payload={'key':'synthetic-inbound-record-1-revision-1','entity':{'kind':'person','name':'Synthetic Inbound','metadata':{'email':'inbound@example.test'}}}
     saved=call('leads','crm_save_entity',payload)
@@ -58,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix='crm-agent-ops-') as tmp:
     finish({'sources':[{'id':'inbound','cursor':'revision-1','changed':False}]},'idle',later+timedelta(minutes=22),run_id=retry['run_id'])
     assert state.stat().st_mode & 0o777 == 0o600
     bad=copy.deepcopy(m); bad['routines'][2]['agent']='ops';config.write_text(json.dumps(bad)); host('validate',success=False)
-    goal=dict(id='retention',metric='renewal',target_bps=8500,subject_ref='account-1',expires_at='2026-12-09T00:00:00Z')
+    goal=dict(id='retention',metric='renewal',target_bps=8500,subject_ref='account-1',expires_at='2099-12-09T00:00:00Z')
     for routine in m['routines'][1:3]:
         routine.update(objective=goal,depends_on=[])
     m['routines'][0]['enabled']=False
@@ -76,6 +78,35 @@ with tempfile.TemporaryDirectory(prefix='crm-agent-ops-') as tmp:
     host('reconcile',now+timedelta(hours=1),args,False)
     next_jobs=host('poll',now+timedelta(hours=1))['jobs']
     assert len(next_jobs)==1
+    binding=claims[0]['action_binding']
+    assert next_jobs[0]['action_binding']==binding
+    cfg=ws/'config.json'
+    cfg.write_text(json.dumps({**json.loads(cfg.read_text()),'execution':{'mode':'autonomous'}}))
+    agents=['seller','sdr']
+    requests={}
+    for agent in agents:
+        deal=call(agent,'crm_save_opportunity',dict(key='deal-'+agent,opportunity=dict(title='Synthetic '+agent,stage='lead',currency='USD',amount_minor=100)))['value']
+        plan=dict(**binding,opportunity_id=deal['id'],channel='email',recipient='test@example.test',body='Test '+agent)
+        for n,change in enumerate([dict(objective_key='bad'),dict(objective_expires_at='2000-01-01T00:00:00Z'),dict(scheduled_for=binding['objective_expires_at'])]):
+            call(agent,'crm_actions',dict(op='plan',key=f'invalid-{agent}-{n}',plan={**plan,**change}),False)
+        action=call(agent,'crm_actions',dict(op='plan',key='plan-'+agent,plan=plan))['value']
+        requests[agent]=dict(op='dispatch',key='dispatch-'+agent,dispatch=dict(action_id=action['id'],payload_hash=action['payload_hash']))
+    def dispatch(agent):
+        return call(agent,'crm_actions',requests[agent],None)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results=dict(zip(agents,pool.map(dispatch,agents)))
+    assert sum(r['ok'] for r in results.values())==1,results
+    winner,loser=sorted(agents,key=lambda a: not results[a]['ok'])
+    grant=results[winner]['data']['value']
+    assert grant['send_authorized'] and results[loser]['error']['code']=='already_dispatched',results
+    assert not dispatch(winner)['data']['value']['send_authorized']
+    for status in ['unknown','delivered']:
+        outcome=dict(action_id=requests[winner]['dispatch']['action_id'],dispatch_token=grant['dispatch_token'],outcome=status)
+        if status=='delivered': outcome['receipt_ref']='synthetic:1'
+        call(winner,'crm_actions',dict(op='outcome',key='record-'+status,outcome=outcome))
+        requests[loser]['key']='retry-'+status
+        assert dispatch(loser)['error']['code']=='already_dispatched'
+
     review.write_text(json.dumps(dict(resolution='verified_complete',review_ref='review-2')))
     host('reconcile',now+timedelta(hours=2),['--run-id',next_jobs[0]['run_id'],'--evidence',str(review)])
     assert not host('poll',now+timedelta(hours=2))['jobs']

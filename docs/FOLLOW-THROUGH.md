@@ -104,3 +104,17 @@ is zero even if a reference claims verification. Unknown actions remain outside
 these counts. Never use the operational on-time rate as a verified delivery rate.
 A fulfilled commitment with a due date but an invalid completion timestamp
 stays in the denominator, appears as `fulfilled_time_unknown` and needs review.
+
+### Coordinated contact
+
+For [objective jobs](AGENT-OPERATIONS.md), include both `objective_key`
+and `objective_expires_at` in the plan. Approval covers both values.
+Scheduling must precede expiry. A worker failure before any dispatch leaves
+the key unused. After a grant, even a different agent, opportunity or message
+cannot dispatch again with that key in this database. Reconcile via the
+original attempt. Hosts must forward the binding and honor replay suppression.
+This cannot guarantee exactly-once delivery at an external provider.
+
+Even without a binding, an in-flight or unresolved attempt blocks equivalent
+content to the same recipient on the same channel and any replacement for
+the same commitment across channels.

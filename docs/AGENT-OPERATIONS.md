@@ -299,6 +299,13 @@ blocked and expired claims stay reserved pending host review. Poll refuses
 a lease extending beyond the objective deadline. Existing routines without
 an objective do not participate. Retire completed routines in the manifest.
 
+Copy both fields from the job's `action_binding` into each `crm_actions`
+`plan` for that objective. The key stays stable across leases for the same
+subject and objective ID. Keep the deadline unchanged. The CRM checks it
+at planning, activation and dispatch. One grant consumes the key in that
+workspace even if the provider later reports failure. Review any new
+objective separately. The binding grants no permission to contact anyone.
+
 After reviewing durable evidence, the trusted operator runs
 `python3 scripts/agent_ops.py reconcile --manifest MANIFEST --state STATE --run-id RUN --evidence REVIEW`.
 REVIEW contains `{"resolution":"verified_complete","review_ref":"receipt_42"}`

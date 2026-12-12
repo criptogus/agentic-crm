@@ -197,3 +197,5 @@ and is included in the real-binary E2E batch. Confirmation and cost completeness
 remain host-reported; empty/synthetic/incomplete input cannot claim live acceptance.
 This does not close the four-week pilot, native runtime isolation, provider receipt
 confirmation, independent adapters or the remaining financial/model data gates.
+
+The 0.33 synthetic CLI test races two scoped agents on one objective and checks replay and reconciliation. Live host forwarding and provider evidence remain pending.

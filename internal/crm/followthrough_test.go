@@ -236,6 +236,15 @@ func TestUnknownOutcomeBlocksReplacementAndRuleApprovalRecorded(t *testing.T) {
 	if e != nil || !disp.SendAuthorized {
 		t.Fatal(disp, e)
 	}
+	if _, e = plan("cross-channel", ActionInput{OpportunityID: d.ID, CommitmentID: cm.ID, Channel: "telegram", Recipient: "@ana", Body: "Other version"}); !errors.Is(e, ErrUnknownOutcome) {
+		t.Fatal("duplicate commitment during dispatch", e)
+	}
+	if _, e = plan("same-content", ActionInput{OpportunityID: d.ID, Channel: "email", Recipient: "ana@example.test", Subject: "Proposal", Body: "Here is the proposal."}); !errors.Is(e, ErrUnknownOutcome) {
+		t.Fatal("duplicate content during dispatch", e)
+	}
+	if _, e = s.Execute("sales", c, Command{Key: "race", Operation: "begin_dispatch", Dispatch: &DispatchInput{replacement.ID, replacement.PayloadHash}}); !errors.Is(e, ErrUnknownOutcome) {
+		t.Fatal("preplanned duplicate during dispatch", e)
+	}
 	if _, e = s.Execute("sales", c, Command{Key: "unk", Operation: "record_outcome", Outcome: &OutcomeInput{ActionID: first.ID, DispatchToken: disp.DispatchToken, Outcome: "unknown", Detail: "provider timeout"}}); e != nil {
 		t.Fatal(e)
 	}
@@ -305,5 +314,34 @@ func TestMissingFulfillmentTimestampNeedsReview(t *testing.T) {
 	r, err := s.Fulfillment(time.Now())
 	if err != nil || r.OnTimeRate == nil || *r.OnTimeRate != 0 || r.Commitments["fulfilled_time_unknown"] != 1 || len(r.Attention) != 1 {
 		t.Fatal(r, err)
+	}
+}
+
+func TestObjectiveConsumesGrantOnlyAfterDispatch(t *testing.T) {
+	s, _, d := ftStore(t)
+	tx, err := s.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	now := time.Now().UTC().Truncate(time.Second)
+	deadline := now.Add(time.Minute)
+	in := ActionInput{OpportunityID: d.ID, ObjectiveKey: digest("objective"), ObjectiveExpiresAt: deadline.Format(time.RFC3339)}
+	a := Action{ID: "test-objective", Input: in, State: "failed", Actor: "sales", Created: now.Format(time.RFC3339), Updated: now.Format(time.RFC3339)}
+	if err = putAction(tx, a, false); err != nil {
+		t.Fatal(err)
+	}
+	if err = checkObjective(tx, in, now); err != nil {
+		t.Fatal(err)
+	}
+	if err = checkObjective(tx, in, deadline); err == nil {
+		t.Fatal("expired objective allowed")
+	}
+	a.Attempts = []Attempt{{Actor: "sales", Started: now.Format(time.RFC3339)}}
+	if err = putAction(tx, a, false); err != nil {
+		t.Fatal(err)
+	}
+	if err = checkObjective(tx, in, now); !errors.Is(err, ErrDispatched) {
+		t.Fatal("grant reused after failure", err)
 	}
 }

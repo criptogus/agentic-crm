@@ -208,6 +208,10 @@ def poll(m, sources, routines, state, now, lease_seconds, max_jobs):
                      'instructions':'Follow docs/AGENT-OPERATIONS.md and the matching skill. Use the assigned agent credential. Finish this run only after durable outcomes; no source changes means no model call is needed.'})
         if goal:
             jobs[-1]['objective']=goal
+            binding = json.dumps(['crm-objective-v1',goal['subject_ref'],goal['id']],separators=(',',':'))
+            jobs[-1]['action_binding'] = {'objective_key':hashlib.sha256(binding.encode()).hexdigest(),
+                                          'objective_expires_at':goal['expires_at']}
+            jobs[-1]['instructions'] += ' Copy both action_binding fields into every crm_actions plan for this objective. Never change or omit them.'
             jobs[-1]['contact_authorized']=False
     return {'status':'work' if jobs else ('blocked' if blockers else 'idle'), 'jobs':jobs, 'blockers':blockers,
             'host_registration':'unverified','note':'Jobs are leased, not executed. The host must route them; this command calls no model or connector.'}

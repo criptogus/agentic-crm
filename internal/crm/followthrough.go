@@ -471,18 +471,20 @@ func (s *Store) Commitments() ([]Commitment, error) {
 // ---------- Unified Actions (immediate, scheduled, approval, single dispatch, receipts) ----------
 
 type ActionInput struct {
-	OpportunityID     string       `json:"opportunity_id"`
-	CommitmentID      string       `json:"commitment_id,omitempty"`
-	Channel           string       `json:"channel" jsonschema:"email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other"`
-	Recipient         string       `json:"recipient"`
-	Subject           string       `json:"subject,omitempty"`
-	Body              string       `json:"body"`
-	Rationale         string       `json:"rationale,omitempty"`
-	ScheduledFor      string       `json:"scheduled_for,omitempty" jsonschema:"Optional RFC3339 timestamp to schedule activation by crm work"`
-	Task              *TaskRef     `json:"task,omitempty" jsonschema:"Optional canonical task reference revalidated before activation"`
-	MaxAttempts       int          `json:"max_attempts,omitempty" jsonschema:"Bounded worker activation retries (1..10, default 3 when scheduled)"`
-	RecipientTimezone string       `json:"recipient_timezone,omitempty" jsonschema:"IANA zone of the recipient for contact hours; defaults to contact.timezone"`
-	Tags              *MessageTags `json:"tags,omitempty" jsonschema:"Labels for learning (hook, cta, personalization, segment, sequence, experiment); not part of the payload hash"`
+	ObjectiveKey       string       `json:"objective_key,omitempty" jsonschema:"Stable lowercase SHA-256 from the objective coordinator, one dispatch per key"`
+	ObjectiveExpiresAt string       `json:"objective_expires_at,omitempty" jsonschema:"Required RFC3339 deadline with objective_key"`
+	OpportunityID      string       `json:"opportunity_id"`
+	CommitmentID       string       `json:"commitment_id,omitempty"`
+	Channel            string       `json:"channel" jsonschema:"email, whatsapp, sms, linkedin, x, telegram, slack, discord, call, meeting or other"`
+	Recipient          string       `json:"recipient"`
+	Subject            string       `json:"subject,omitempty"`
+	Body               string       `json:"body"`
+	Rationale          string       `json:"rationale,omitempty"`
+	ScheduledFor       string       `json:"scheduled_for,omitempty" jsonschema:"Optional RFC3339 timestamp to schedule activation by crm work"`
+	Task               *TaskRef     `json:"task,omitempty" jsonschema:"Optional canonical task reference revalidated before activation"`
+	MaxAttempts        int          `json:"max_attempts,omitempty" jsonschema:"Bounded worker activation retries (1..10, default 3 when scheduled)"`
+	RecipientTimezone  string       `json:"recipient_timezone,omitempty" jsonschema:"IANA zone of the recipient for contact hours; defaults to contact.timezone"`
+	Tags               *MessageTags `json:"tags,omitempty" jsonschema:"Labels for learning (hook, cta, personalization, segment, sequence, experiment); not part of the payload hash"`
 }
 
 type Attempt struct {
@@ -588,7 +590,11 @@ type ClaimResult struct {
 }
 
 func actionHash(in ActionInput) string {
-	payload, _ := json.Marshal([]string{in.OpportunityID, in.CommitmentID, in.Channel, in.Recipient, in.Subject, in.Body})
+	fields := []string{in.OpportunityID, in.CommitmentID, in.Channel, in.Recipient, in.Subject, in.Body}
+	if in.ObjectiveKey != "" {
+		fields = append(fields, in.ObjectiveKey, in.ObjectiveExpiresAt)
+	}
+	payload, _ := json.Marshal(fields)
 	return digest(string(payload))
 }
 
@@ -609,12 +615,43 @@ func taskReady(tx *sql.Tx, c Config, ref TaskRef, now time.Time) error {
 	return nil
 }
 
+// Check within the same write transaction as planning or dispatch. A coordinated
+// objective is one-shot even after a reported failure. A new attempt requires
+// a separately reviewed objective. Legacy actions keep their normal retry policy.
+func checkObjective(tx *sql.Tx, in ActionInput, now time.Time) error {
+	if in.ObjectiveKey == "" && in.ObjectiveExpiresAt == "" {
+		return nil
+	}
+	_, err := hex.DecodeString(in.ObjectiveKey)
+	expires, timeErr := time.Parse(time.RFC3339Nano, in.ObjectiveExpiresAt)
+	if len(in.ObjectiveKey) != 64 || err != nil || strings.ToLower(in.ObjectiveKey) != in.ObjectiveKey || timeErr != nil || !now.Before(expires) {
+		return errors.New("objective requires a lowercase SHA-256 key and a future RFC3339 deadline")
+	}
+	if in.ScheduledFor != "" {
+		due, err := time.Parse(time.RFC3339Nano, in.ScheduledFor)
+		if err != nil || !due.Before(expires) {
+			return errors.New("schedule must precede objective expiry")
+		}
+	}
+	var used bool
+	err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM actions WHERE state IN ('dispatched','unknown','delivered','failed')
+ AND json_extract(CAST(payload AS TEXT),'$.payload.objective_key')=?
+ AND (state!='failed' OR json_array_length(CAST(payload AS TEXT),'$.attempts')>0))`, in.ObjectiveKey).Scan(&used)
+	if err != nil {
+		return err
+	}
+	if used {
+		return ErrDispatched
+	}
+	return nil
+}
+
 // checkUnknownReplacement refuses a replacement for a send whose outcome is
 // still unknown (CRP-17): same recipient and channel with an equivalent body,
 // or the same linked commitment, until the unknown is reconciled to
 // delivered or failed. excludeID is the action being dispatched itself.
 func checkUnknownReplacement(tx *sql.Tx, in ActionInput, excludeID string) error {
-	rows, e := tx.Query("SELECT payload FROM actions WHERE state='unknown'")
+	rows, e := tx.Query("SELECT payload FROM actions WHERE state IN ('unknown','dispatched')")
 	if e != nil {
 		return e
 	}
@@ -629,13 +666,18 @@ func checkUnknownReplacement(tx *sql.Tx, in ActionInput, excludeID string) error
 		if e = json.Unmarshal(raw, &prior); e != nil {
 			return e
 		}
-		if prior.ID == excludeID || prior.Input.Channel != in.Channel ||
+		if prior.ID == excludeID {
+			continue
+		}
+		if in.CommitmentID != "" && prior.Input.CommitmentID == in.CommitmentID {
+			return ErrUnknownOutcome
+		}
+		if prior.Input.Channel != in.Channel ||
 			!strings.EqualFold(strings.TrimSpace(prior.Input.Recipient), strings.TrimSpace(in.Recipient)) {
 			continue
 		}
 		sameBody := norm(prior.Input.Body) == norm(in.Body) && norm(prior.Input.Subject) == norm(in.Subject)
-		sameCommitment := in.CommitmentID != "" && prior.Input.CommitmentID == in.CommitmentID
-		if sameBody || sameCommitment {
+		if sameBody {
 			return ErrUnknownOutcome
 		}
 	}
@@ -660,6 +702,9 @@ func planAction(tx *sql.Tx, c Config, actor string, in ActionInput, now time.Tim
 		if _, e := time.LoadLocation(in.RecipientTimezone); e != nil || len(in.RecipientTimezone) > 64 {
 			return a, errors.New("recipient_timezone must be an IANA zone")
 		}
+	}
+	if e := checkObjective(tx, in, now); e != nil {
+		return a, e
 	}
 	if e := checkUnknownReplacement(tx, in, ""); e != nil {
 		return a, e
@@ -873,6 +918,9 @@ func activateAction(tx *sql.Tx, c Config, actor string, in LeaseInput, now time.
 			return a, e
 		}
 	}
+	if e = checkObjective(tx, a.Input, now); e != nil {
+		return a, e
+	}
 	if e = checkUnknownReplacement(tx, a.Input, a.ID); e != nil {
 		return a, e
 	}
@@ -1032,6 +1080,9 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 		return r, ErrDispatched
 	default:
 		return r, ErrApproval
+	}
+	if e = checkObjective(tx, a.Input, now); e != nil {
+		return r, e
 	}
 	if e = checkUnknownReplacement(tx, a.Input, a.ID); e != nil {
 		return r, e

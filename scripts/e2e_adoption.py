@@ -52,6 +52,7 @@ with tempfile.TemporaryDirectory(prefix='crm-adoption-') as tmp:
     action('dispatch','revoked-authority-dispatch',{'action_id':current['id'],'payload_hash':current['payload_hash']},ok=False)
     cfg['execution']['external_authorities']=['synthetic-authority'];cfgpath.write_text(json.dumps(cfg))
     sent=action('dispatch','valid-authority-dispatch',{'action_id':current['id'],'payload_hash':current['payload_hash']});assert sent['send_authorized'],sent
+    action('outcome','authority-receipt',{'action_id':current['id'],'dispatch_token':sent['dispatch_token'],'outcome':'delivered','receipt_ref':'synthetic:authority'})
     checks.append('CLI authority requirement overrides auto-approve and rejects stale/revoked approvals')
     due=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(minutes=1)).isoformat().replace('+00:00','Z')
     queued=plan_action('scheduled-module-action',due)

@@ -374,6 +374,14 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
           "description": "Bounded worker activation retries (1..10, default 3 when scheduled)",
           "type": "integer"
         },
+        "objective_expires_at": {
+          "description": "Required RFC3339 deadline with objective_key",
+          "type": "string"
+        },
+        "objective_key": {
+          "description": "Stable lowercase SHA-256 from the objective coordinator, one dispatch per key",
+          "type": "string"
+        },
         "opportunity_id": {
           "type": "string"
         },
