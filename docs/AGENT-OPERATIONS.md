@@ -313,3 +313,39 @@ or verified_no_effect after ruling out any external effect. Active leases
 cannot be released. Completion prevents reuse of that objective ID on the
 same subject. Unknown outcomes remain blocked. Protect state and review access
 at the host level. This is a single shared POSIX state file, not a distributed lock.
+
+### Internal stall review for an objective lease
+
+A trusted host can opt into a two-step review for stalled opportunities.
+Use the current scoped CRM read, commitment ledger, target progress and
+effective authority. If any input is unavailable, stop and report the gap.
+Do not infer a negative flag from missing evidence. Keep the observation
+private. Use a stable opaque revision over all relevant input versions.
+
+```json
+{"subject_ref":"account_42","revision":"r17","observed_at":"2026-12-12T12:00:01Z","authorized":true,"stalled":true,"commitment_conflict":false,"target_met":false}
+```
+
+```sh
+python3 scripts/agent_ops.py plan --manifest MANIFEST --state STATE --run-id RUN --evidence OBSERVATION
+```
+
+1. Use the active objective run returned by poll. A review reserves one
+   item. Inspect the stall without calling a model. Retain the review ID
+   and an opaque reference to the completed review in private storage.
+2. Read all inputs again. Add the returned `review_id` and the completed
+   `review_ref` to a fresh observation. Repeat the command. Only a
+   `prepare_internal_draft` step reserves one model call, at most once per
+   revision review. Use remaining host budget and stop before expiry.
+3. Discard prior work on any changed input, stop, failure or expiry. A new
+   revision requires another review. Evidence lasts at most 60 seconds.
+   Each step expires by the original review deadline, run time limit,
+   objective deadline or lease expiry, whichever comes first.
+4. Finish or reconcile through the normal host workflow. No step grants
+   permission to contact customers, change CRM records or commit spend.
+
+Exit 0 returns one internal step. Exit 2 means no step. Refresh stale
+observations or stop the run as indicated. Exit 1 signals invalid input.
+The host must verify evidence, enforce budgets across other work and check
+current permissions before use. The coordinator cannot observe external
+model calls or revoke a draft already handed to a runtime.

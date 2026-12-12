@@ -201,7 +201,7 @@ def poll(m, sources, routines, state, now, lease_seconds, max_jobs):
         st['lease'] = {'run_id':run_id,'slot':due[k],'expires_at':iso(now+timedelta(seconds=lease_seconds))}
         if goal:
             claims[subject]={'run_id':run_id,'objective':goal,'status':'leased'}
-            st['lease']['objective']=goal
+            st['lease'].update(objective=goal, issued_at=iso(now), plan_scope=plan_scope(m,sources,r))
         jobs.append({'routine_id':k,'run_id':run_id,'agent':r['agent'],'role':m['agents'][r['agent']],
                      'kind':r['kind'],'budget':r['budget'],'lease_expires_at':st['lease']['expires_at'],
                      'sources':[{**sources[s], 'checkpoint':state['cursors'].get(s)} for s in r.get('sources',[])],
@@ -349,9 +349,87 @@ def reconcile_subject(state, now, run_id, evidence):
     return {'status':'reconciled','run_id':run_id}
 
 
+def plan_step(m, sources, routines, state, now, run_id, evidence):
+    """Reserve a single internal step against a live objective lease."""
+    matches = [(k, st['lease']) for k, st in state['routines'].items()
+               if st.get('lease', {}).get('run_id') == run_id]
+    if len(matches) != 1:
+        raise ValueError('unknown or completed run')
+    name, lease = matches[0]
+    goal = lease.get('objective')
+    if not goal or 'plan_scope' not in lease:
+        raise ValueError('planning requires a current objective lease')
+    claim = state['objective_claims'].get(goal['subject_ref'], {})
+    if claim.get('run_id') != run_id or claim.get('status') != 'leased':
+        raise ValueError('objective claim is no longer active')
+    fields = {'subject_ref','revision','observed_at','authorized','stalled','commitment_conflict','target_met'}
+    if (not isinstance(evidence, dict) or set(evidence)-{'review_ref','review_id'} != fields
+            or evidence['subject_ref'] != goal['subject_ref']
+            or not NAME.fullmatch(evidence['revision']) or not evidence['observed_at']
+            or any(type(evidence[k]) is not bool for k in ('authorized','stalled','commitment_conflict','target_met'))):
+        raise ValueError('invalid objective observation')
+    observed = utc(evidence['observed_at'])
+    r = routines.get(name)
+    result = dict(run_id=run_id, contact_authorized=False, steps=[])
+    def stop(reason):
+        lease['stop_reason'] = reason
+        return dict(result, status='stopped', reason_code=reason)
+    if lease.get('stop_reason'):
+        return stop(lease['stop_reason'])
+    if not r or lease['plan_scope'] != plan_scope(m, sources, r) or not evidence['authorized']:
+        return stop('authority_or_configuration_changed')
+    deadline = min(utc(lease['expires_at']), utc(goal['expires_at']),
+                   utc(lease['issued_at']) + timedelta(seconds=r['budget']['max_seconds']))
+    if now >= deadline:
+        return stop('deadline')
+    if (observed < utc(lease['issued_at']) or observed > now or now-observed >= timedelta(seconds=60)
+            or (lease.get('last_observed') and observed <= utc(lease['last_observed']))):
+        return dict(result, status='refresh_required', reason_code='stale_observation')
+    lease['last_observed'] = iso(observed)
+    if evidence['target_met']:
+        return stop('target_met')
+    if evidence['commitment_conflict']:
+        return stop('resolve_commitments')
+    if not evidence['stalled']:
+        return stop('no_stall')
+    previous = lease.get('planned_revision')
+    if previous == evidence['revision'] and lease.get('draft_reserved'):
+        return stop('draft_already_reserved')
+    changed = (previous != evidence['revision'] or now >= utc(lease['review_until']))
+    budget = r['budget']
+    if not changed and (not NAME.fullmatch(evidence.get('review_ref',''))
+                        or evidence.get('review_id') != lease['review_id']):
+        raise ValueError('a current review reference is required for drafting')
+    if changed and lease.get('items', 0) >= budget['max_items']:
+        return stop('item_budget_exhausted')
+    if not changed and lease.get('calls', 0) >= budget['max_model_calls']:
+        return stop('model_budget_exhausted')
+    if changed:
+        lease['items'] = lease.get('items', 0) + 1
+        lease['planned_revision'] = evidence['revision']
+        lease['draft_reserved'] = False
+        lease['review_id'] = str(uuid.uuid4())
+        lease['review_until'] = iso(min(deadline, observed+timedelta(seconds=60)))
+    else:
+        lease['calls'] = lease.get('calls', 0) + 1
+        lease['draft_reserved'] = True
+    step = dict(review_id=lease['review_id'], kind='review_stall' if changed else 'prepare_internal_draft',
+                priority=1 if changed else 2, revision=evidence['revision'],
+                depends_on=[] if changed else [evidence['review_ref']],
+                max_model_calls=0 if changed else 1,
+                expires_at=lease['review_until'])
+    return dict(result, status='replanned' if changed and previous else 'planned',
+                steps=[step], invalidate_prior=bool(changed and previous))
+
+
+def plan_scope(m, sources, routine):
+    data = [m, routine, sources]
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command',choices=['validate','poll','finish','health','reconcile'])
+    p.add_argument('command',choices=['validate','poll','finish','health','reconcile','plan'])
     p.add_argument('--manifest',required=True);p.add_argument('--state');p.add_argument('--now')
     p.add_argument('--lease-seconds',type=int,default=300);p.add_argument('--max-jobs',type=int,default=3)
     p.add_argument('--run-id');p.add_argument('--outcome',choices=['worked','idle','blocked']);p.add_argument('--evidence')
@@ -371,7 +449,11 @@ def main():
             result=health(m,routines,state,now)
             print(json.dumps(result));return 0 if result['status']=='ok' else 2
         with locked_state(a.state) as state:
-            if a.command=='reconcile':
+            if a.command=='plan':
+                if not a.run_id or not a.evidence:raise ValueError('plan requires run ID and evidence')
+                from evaluate_agents import read_json
+                result=plan_step(m,sources,routines,state,now,a.run_id,read_json(Path(a.evidence))[0])
+            elif a.command=='reconcile':
                 if not a.run_id or not a.evidence:raise ValueError('reconcile requires run ID and evidence')
                 result=reconcile_subject(state,now,a.run_id,json.loads(Path(a.evidence).read_text()))
             elif a.command=='poll':
@@ -380,7 +462,7 @@ def main():
             else:
                 if not a.run_id or not a.outcome or not a.evidence:raise ValueError('finish requires run ID, outcome and evidence file')
                 result=finish(routines,state,now,a.run_id,a.outcome,json.loads(Path(a.evidence).read_text()))
-        print(json.dumps(result));return 0
+        print(json.dumps(result));return 2 if a.command=='plan' and not result['steps'] else 0
     except (ValueError,KeyError,TypeError,AttributeError,OSError) as exc:
         print(json.dumps({'status':'error','message':str(exc)}));return 1
 

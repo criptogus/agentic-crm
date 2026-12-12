@@ -70,6 +70,52 @@ with tempfile.TemporaryDirectory(prefix='crm-agent-ops-') as tmp:
         claims=[j for p in pool.map(lambda _:host('poll'),range(2)) for j in p['jobs']]
     assert len(claims)==1 and claims[0]['objective']==goal and not claims[0]['contact_authorized']
     assert not host('poll',now+timedelta(hours=1))['jobs']
+    # Use separate copies of the same synthetic lease for independent stop paths.
+    original_state=state
+    original_bytes=state.read_bytes()
+    state=root/'plan.json'
+    def reset_plan():
+        state.write_bytes(original_bytes)
+    def step(seconds,revision='r1',success=True,**changes):
+        evidence=root/'observation.json'
+        at=now+timedelta(seconds=seconds)
+        obs=dict(subject_ref=goal['subject_ref'],revision=revision,observed_at=ops.iso(at),
+                 authorized=True,stalled=True,commitment_conflict=False,target_met=False)
+        if 'review_ref' in changes:
+            obs['review_id']=json.loads(state.read_text())['routines'][claims[0]['routine_id']]['lease']['review_id']
+        obs.update(changes)
+        evidence.write_text(json.dumps(obs))
+        result=host('plan',at,['--run-id',claims[0]['run_id'],'--evidence',str(evidence)],success)
+        if result['status']!='error':
+            assert not result['contact_authorized'] and bool(result['steps'])==success,result
+        return result
+    reset_plan()
+    first_review=step(1)['steps'][0]
+    assert first_review['kind']=='review_stall'
+    assert step(1,success=False)['status']=='refresh_required'
+    assert step(2,success=False)['status']=='error'
+    assert step(3,review_ref='review-1')['steps'][0]['depends_on']==['review-1']
+    assert step(4,'r2')['invalidate_prior']
+    assert step(5,'r2',False,review_id=first_review['review_id'],review_ref='old')['status']=='error'
+    assert step(5,'r2',review_ref='review-2')['steps'][0]['max_model_calls']==1
+    assert step(6,'r3')['status']=='replanned'
+    assert step(7,'r3',False,review_ref='review-3')['reason_code']=='model_budget_exhausted'
+    for flag,value,reason in [('authorized',False,'authority_or_configuration_changed'),
+                              ('commitment_conflict',True,'resolve_commitments'),
+                              ('target_met',True,'target_met'),('stalled',False,'no_stall')]:
+        reset_plan()
+        step(1)
+        assert step(2,success=False,**{flag:value})['reason_code']==reason
+        assert step(3,success=False)['reason_code']==reason
+    reset_plan()
+    step(1)
+    assert step(61)['invalidate_prior']
+    assert step(120,success=False)['reason_code']=='deadline'
+    reset_plan()
+    assert step(65,success=False,observed_at=ops.iso(now))['status']=='refresh_required'
+    for i in range(5): step(66+i,'rev'+str(i))
+    assert step(72,'last',False)['reason_code']=='item_budget_exhausted'
+    state=original_state
     review=root/'review.json'
     review.write_text(json.dumps(dict(resolution='verified_no_effect',review_ref='review-1')))
     args=['--run-id',claims[0]['run_id'],'--evidence',str(review)]
