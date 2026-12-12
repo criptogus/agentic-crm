@@ -82,3 +82,15 @@ When the private identity is held elsewhere, keep it there. Follow the
 for the key in chat. Match the owner's sanitized archive digest to the
 cutover ledger and record archive, runtime and external-source verification
 separately. An archive check alone cannot authorize migration.
+
+## Synthetic recovery regression
+
+From the matching source checkout, run
+`python3 scripts/e2e_agent_profile.py /absolute/path/to/crm` with a trusted binary.
+The script generates disposable identities and fixtures, runs local MCP and
+loopback HTTP, and exits nonzero on a failed check. Require all four recovery
+entries in the JSON summary. Compare stable contact and opportunity IDs,
+approval mode and scoped tool access across rename and encrypted restore.
+The native source note is taken offline. External notes stay outside the archive.
+This tests software compatibility only. Keep real backup recovery with the
+owner and collect separate acceptance evidence from each live runtime.

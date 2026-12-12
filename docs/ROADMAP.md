@@ -33,7 +33,7 @@ exposure, multi-runtime acceptance and four weeks of operations remain open. See
 | P2 | 0.31 | [Declared buying roles and introductions](RELATIONSHIP-OBSERVATIONS.md) implemented. Synthetic tests cover changed employers, namesakes, contradictory offers and private evidence. Live acceptance pending. |
 | P2 | 0.32 | [Versioned holdout and rollback review](STRATEGY-REVIEW.md) implemented. Controlled exposure and host rollback evidence pending. |
 | P2 | 0.33 | Coordinate persistent objectives across agents. Prove concurrent claims and retries cannot duplicate contact. |
-| P2 | 0.34 | Certify adapters and runtimes against identical native and external-brain journeys including rename and restore. |
+| P2 | 0.34 | Native, two Markdown layouts and a JSON projection exercise rename, linked deal replay and encrypted restore over MCP. Live certification on each host remains open. |
 | P3 | 1.0 | Publish compatibility and recovery evidence plus a four-week pilot with overdue commitments, interventions, cost and outcome coverage. |
 
 ## Delivery sequence

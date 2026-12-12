@@ -94,28 +94,34 @@ with tempfile.TemporaryDirectory(prefix='crm-agent-profile-') as tmp:
         r=json.loads(p.stdout); assert (p.returncode==0)==r['ok']; return r
     journey('CLI',call)
     generated=json.loads((ws/'mcp.json').read_text())['mcpServers']['agentic-crm']
-    proc=subprocess.Popen([generated['command'],*generated['args']],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
-    sel=selectors.DefaultSelector(); sel.register(proc.stdout,selectors.EVENT_READ); seq=0
-    def request(method,params):
-        global seq
-        seq+=1; proc.stdin.write(json.dumps({'jsonrpc':'2.0','id':seq,'method':method,'params':params})+'\n'); proc.stdin.flush()
-        deadline=time.monotonic()+15
-        while time.monotonic()<deadline:
-            assert sel.select(max(0,deadline-time.monotonic())), 'MCP timeout'
-            line=proc.stdout.readline(); assert line,'MCP exited'; r=json.loads(line)
-            if r.get('id')==seq:
-                assert 'error' not in r,r
-                return r['result']
-        raise AssertionError('MCP timeout')
-    try:
-        request('initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'portable-profile-test','version':'1'}})
-        proc.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');proc.stdin.flush()
-        assert len(request('tools/list',{})['tools'])==20
-        journey('MCP',lambda tool,args:request('tools/call',{'name':tool,'arguments':args})['structuredContent'])
-    finally:
-        sel.close();proc.stdin.close()
-        try: proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
+    def mcp(command,probe,expected):
+        proc=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
+        sel=selectors.DefaultSelector(); sel.register(proc.stdout,selectors.EVENT_READ); seq=0
+        def request(method,params):
+            nonlocal seq
+            seq+=1; proc.stdin.write(json.dumps({'jsonrpc':'2.0','id':seq,'method':method,'params':params})+'\n'); proc.stdin.flush()
+            deadline=time.monotonic()+15
+            while time.monotonic()<deadline:
+                assert sel.select(max(0,deadline-time.monotonic())), 'MCP timeout'
+                line=proc.stdout.readline(); assert line,'MCP exited'; r=json.loads(line)
+                if r.get('id')==seq:
+                    assert 'error' not in r,r
+                    return r['result']
+            raise AssertionError('MCP timeout')
+        try:
+            request('initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'portable-profile-test','version':'1'}})
+            proc.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');proc.stdin.flush()
+            names=sorted(t['name'] for t in request('tools/list',{})['tools'])
+            assert {'crm_search','crm_get_entity','crm_status'} <= set(names)
+            assert len(names)==20 if expected==20 else len(names)<20
+            probe(lambda tool,args:request('tools/call',{'name':tool,'arguments':args})['structuredContent'])
+            return names
+        finally:
+            sel.close();proc.stdin.close()
+            try: proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
+
+    mcp([generated['command'],*generated['args']],lambda client: journey('MCP',client),20)
 
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];sock.close()
     server=subprocess.Popen([binary,'serve','--workspace',str(ws),'--port',str(port)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
@@ -166,5 +172,74 @@ with tempfile.TemporaryDirectory(prefix='crm-agent-profile-') as tmp:
     assert not (altws/'grokbot.token').exists() and (altws/'tokens/seller.mcp.json').exists()
     checks.append('alternate mapping and runtime-neutral scoped identities use the same profile')
 
-assert len(checks)==10,checks
+    def recovery(space,token,note,query,update=None):
+        def inspect(target):
+            result=[]
+            def probe(client):
+                found=ok(client('crm_search',{'query':query}))
+                assert found['total']==1,found
+                entity_id=found['items'][0]['id']
+                assert query in json.dumps(ok(client('crm_get_entity',{'id':entity_id})))
+                caps=ok(client('crm_status',{'section':'capabilities'}))
+                assert caps['approval_policy']['mode']=='approval'
+                deal=ok(client('crm_save_opportunity',{'key':'recovery-linked-deal','opportunity':{
+                    'title':'Recovery probe','entity_id':entity_id,'stage':'lead','currency':'USD','amount_minor':100
+                }}))['value']
+                assert deal['entity_id']==entity_id
+                result.append((entity_id,deal['id'],sorted(caps['tools'])))
+            tools=mcp([binary,'mcp','--workspace',str(target),'--token-file',str(token)],probe,20 if space!=altws else 'scoped')
+            return result[0],tools
+        original=inspect(space)
+        if update:
+            query=update()
+            renamed=note
+        else:
+            renamed=note.rename(note.with_name('renamed.md'))
+        content=renamed.read_bytes()
+        assert inspect(space)==original
+        key=root/(space.name+'.key')
+        recipient=run(['backup-keygen','--out',str(key)])['recipient']
+        sealed=root/(space.name+'-sealed')
+        cfgpath=space/'config.json'
+        config=json.loads(cfgpath.read_text())
+        config['backup']={'dir':str(sealed),'recipients':[recipient]}
+        cfgpath.write_text(json.dumps(config))
+        archive=sealed/run(['backup','--workspace',str(space)])['file']
+        restored=root/(space.name+'-restored')
+        if space==native:
+            renamed.rename(root/'offline.md')
+        run(['restore','--from',str(archive),'--identity',str(key),'--workspace',str(restored)])
+        assert not (restored/'grokbot.token').exists() and not list(restored.rglob('*.token'))
+        assert (space/'policy.json').read_bytes()==(restored/'policy.json').read_bytes()
+        assert inspect(restored)==original
+        assert doctor(restored)['profile_readiness']['configuration_ready']
+        if space==native:
+            assert not renamed.exists()
+            assert next((restored/'brain').rglob('renamed.md')).read_bytes()==content
+        else:
+            assert renamed.read_bytes()==content and (renamed==note or not note.exists())
+            assert not list(restored.rglob(renamed.name))
+        checks.append(space.name+': stable MCP identity, scoped policy and approval mode after rename and encrypted restore')
+
+    recovery(native,native/'grokbot.token',next((native/'brain').rglob('*.md')),'Synthetic Native')
+    recovery(ws,ws/'grokbot.token',brain/'People/person.md','Synthetic Person')
+    recovery(altws,altws/'tokens/seller.token',other/'Contacts/contact.md','Synthetic Alternate')
+
+    projection=root/'projection'
+    projection.mkdir()
+    feed=projection/'entities.json'
+    def publish(revision):
+        name='Synthetic Projection '+str(revision)
+        row=dict(id='one',kind='person',name=name,revision=revision,deleted=False,status='active',confidentiality='public')
+        feed.write_text(json.dumps(dict(version=1,namespace='people',cursor=revision,entities=[row],
+                                        generated_at=datetime.datetime.now(datetime.timezone.utc).isoformat())))
+        return name
+    first=publish(1)
+    projected=root/'json-workspace'
+    mapping=root/'projection.json'
+    mapping.write_text(json.dumps(dict(mode='json',root=str(projection),namespace='people',tasks=dict(mode='native'))))
+    setup(projected,'--brain-config',str(mapping))
+    recovery(projected,projected/'grokbot.token',feed,first,lambda:publish(2))
+
+assert len(checks)==14,checks
 print(json.dumps({'passed':len(checks),'checks':checks}))
