@@ -156,3 +156,12 @@ history cannot be inferred from record counts. Never claim a complete migration
 without that reconciliation and acceptance of intentional exclusions. Session
 discovery provides a static reminder and does not scan the brain for coverage.
 Do not change external notes, broaden scopes or import data without source authority.
+
+## Optional cross-runtime smoke test
+
+For a release rehearsal on a POSIX host with trusted Codex or Claude Code
+clients, run `python3 scripts/verify_runtime_clients.py /absolute/path/to/crm codex claude`
+from the matching checkout. Specify only the installed clients under test.
+Check each result and the aggregate exit code. Keep registration health,
+scoped tool use and live model acceptance separate. Never substitute these
+temporary profiles for the operator's workspace or a GrokBot runtime check.

@@ -9,13 +9,38 @@ it does not register all four runtimes automatically.
 
 | Runtime | Available today | Remaining validation |
 | --- | --- | --- |
-| Claude Code | `claude mcp add` and project `.mcp.json`; Claude Code 2.1.336 health check connects to a v0.18.0 install | Automatic registration and a live model session through the full acceptance list |
-| Codex | `codex mcp add` writes the documented TOML entry (Codex CLI 0.174.0) | Automatic registration and a live model session through the full acceptance list |
+| Claude Code | `claude mcp add` and project `.mcp.json`; Claude Code 2.1.287 connected twice to v0.28.0 in a disposable local configuration | Automatic registration and a live model session through the full acceptance list |
+| Codex | Codex CLI 0.177.1 app server completed the scoped journey on v0.28.0 across restarts | Automatic registration and a live model session through the full acceptance list |
 | GrokBot | Per-agent generated MCP configs, install prompt and operating skill | Registration against the operator's actual runtime config |
 | Hermes Agent (Nous Research) | Portable plugin, scoped stdio MCP bridge, skill and local installer | Live model session, reload/profile behavior and wake integration on the operator's host |
 
 Hermes implementation: [adapter guide](../adapters/hermes/README.md). The plugin
 uses the existing CRM MCP tools rather than adding another tool contract.
+
+## Reproduce the client checks
+
+Run on a POSIX host with trusted client binaries on PATH and a verified CRM binary.
+
+```sh
+python3 scripts/verify_runtime_clients.py /absolute/path/to/crm codex claude
+```
+
+Specify one or both clients. The command creates a temporary home, client
+configuration directories and a synthetic sales workspace per client. It
+does not register a server in the operator's active profile. It exits nonzero
+if any requested client fails. The current Codex app-server protocol is
+experimental. An incompatible client requires inspection.
+
+The macOS arm64 run against the v0.28.0 package discovered 18 tools through
+Codex, read the sales identity and approval policy, projected a bounded
+result, excluded an archived record and refused self-approval. A second
+app-server process replayed the same write with the same opportunity ID.
+Claude Code reported Connected across two CLI invocations. Both clients
+removed the registration while retaining a separate test entry.
+
+These checks run without a model turn. Claude connection health does not
+demonstrate tool use. Verify the operator's actual model, profile, authority,
+wake delivery and external sources separately before production acceptance.
 
 ## Phase 1 — Shared registration contract
 
