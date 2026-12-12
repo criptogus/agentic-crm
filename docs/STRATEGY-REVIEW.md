@@ -7,7 +7,7 @@ is a new private file. The helper neither sends messages nor changes a strategy.
 
 Run `python3 scripts/strategy_review.py pilot INPUT.json OUTPUT.json` on a
 [bounded pilot manifest](OPERATIONAL-PILOT.md). It revalidates the original
-capture hashes and census, then requires 28 closed UTC days, at least one due
+capture hashes and [four weekly manifests](OPERATIONAL-PILOT.md#closing-reconciliation), then requires 28 closed UTC days, at least one due
 commitment per week and evidence for all three journeys. Short reports can still
 be reviewed with pilot_report.py. A passing result only qualifies for human
 review. Independently check the provider, incidents and operator evidence.

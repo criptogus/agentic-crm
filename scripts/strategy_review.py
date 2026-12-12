@@ -10,7 +10,7 @@ from pathlib import Path
 import statistics
 import sys
 
-from evaluate_agents import integer, name, read_json, require, wilson
+from evaluate_agents import artifact, integer, name, read_json, require, wilson
 from pilot_report import day, instant, report
 
 
@@ -202,15 +202,70 @@ def review(path, plan_path=None):
     return result
 
 
+def reconcile_weeks(path, final, summary):
+    """Compare original weekly captures with the closing census without exposing IDs."""
+    gaps, evidence = set(), []
+    manifest, digest = read_json(path)
+    require(digest == summary['input_sha256'], 'closing manifest changed')
+    pins = manifest.get('weekly_manifests', [])
+    if not pins:
+        return ['weekly_manifests_required'], evidence
+    require(isinstance(pins, list) and len(pins)==4 and len(summary['weeks'])==4,
+            'expected four weekly manifests')
+    covered = set()
+    for pin, window in zip(pins, summary['weeks']):
+        original = artifact(path.parent, pin)
+        require(all(original[field] == manifest[field] for field in ('pilot_id','owner_ref','kind')),
+                'weekly pilot identity changed')
+        require(original['start']==window['start'] and original['end']==window['end']
+                and (day(window['end'])-day(window['start'])).days==7,
+                'weekly boundary mismatch')
+        weekly = {}
+        part = report(path.parent / pin['path'], weekly)
+        require(part['input_sha256']==pin['sha256'], 'weekly manifest changed')
+        observed = instant(original['as_of'])
+        require(day(window['end']) <= observed.date() and observed <= instant(manifest['as_of']),
+                'weekly observation outside closing horizon')
+        if not original['census_complete']:
+            gaps.add('weekly_incomplete_census')
+        if not part['summary']['due_commitments']:
+            gaps.add('empty_weekly_cohort')
+        evidence.append(dict(start=window['start'], input_sha256=pin['sha256'],
+                             due_commitments=part['summary']['due_commitments'], original_gaps=part['gaps']))
+        for key, prior in weekly.items():
+            current = final.get(key)
+            if current is None:
+                gaps.add('weekly_record_omitted')
+                continue
+            if prior['eligible']:
+                covered.add(key)
+            if any(prior[k]!=current[k] for k in ('journey','currency','due','created','confirmed','actionable')):
+                gaps.add('weekly_cohort_changed')
+            if (current['updated'] < prior['updated'] or
+                    (prior['state']!='open' and prior['state']!=current['state']) or
+                    (prior['fulfilled'] and prior['fulfilled']!=current['fulfilled'])):
+                gaps.add('weekly_outcome_changed')
+            if prior['policy_compliant'] is False and current['policy_compliant'] is not False:
+                gaps.add('weekly_policy_violation_removed')
+            for field in ('cost_micros','interventions','incidents','duration_ms'):
+                if prior[field] is not None and (current[field] is None or current[field]<prior[field]):
+                    gaps.add('weekly_metric_reduced')
+    if covered != {k for k,v in final.items() if v['eligible']}:
+        gaps.add('weekly_population_mismatch')
+    return sorted(gaps), evidence
+
+
 def pilot(path):
-    r = report(path)
-    gaps = list(r['gaps'])
+    final = {}
+    r = report(path, final)
+    weekly_gaps, evidence = reconcile_weeks(path, final, r)
+    gaps = list(r['gaps']) + weekly_gaps
     if r['kind']!='host_reported':
         gaps.append('synthetic')
     if (day(r['end'])-day(r['start'])).days!=28 or any(not w['period_closed'] or not w['due_commitments'] for w in r['weeks']):
         gaps.append('four_populated_closed_weeks_required')
     gaps.extend('missing_'+k for k,v in r['journeys'].items() if not v['due_commitments'])
-    return dict(input_sha256=r['input_sha256'], gaps=gaps, ready_for_human_review=not gaps, automatic_activation=False)
+    return dict(input_sha256=r['input_sha256'], weekly_evidence=evidence, gaps=gaps, ready_for_human_review=not gaps, automatic_activation=False)
 
 
 def main():

@@ -103,6 +103,68 @@ with tempfile.TemporaryDirectory(prefix='crm-pilot-e2e-') as tmp:
     gate = root/'readiness.json'
     proc = subprocess.run([sys.executable,str(repo/'scripts/strategy_review.py'),'pilot',str(root/f'input-{serial}.json'),str(gate)])
     assert proc.returncode==2 and not json.loads(gate.read_text())['ready_for_human_review']
+    assert 'weekly_manifests_required' in json.loads(gate.read_text())['gaps']
+    # Exercise the host contract in a disposable directory only.
+    closing=dict(ready,records=[],weekly_manifests=[])
+    for index in range(4):
+        monday=datetime(2020,1,1,tzinfo=timezone.utc)+timedelta(days=7*index)
+        boundary=monday+timedelta(days=7)
+        key=f'private-record-{index}'
+        cm=dict(fulfilled,id=key,due=monday.date().isoformat(),created_at='2019-12-01T00:00:00Z',
+                updated_at=monday.isoformat(),fulfilled_at=monday.isoformat())
+        row=dict(entry,id=key,journey=['lead_to_meeting','meeting_to_decision','won_to_followup'][index%3],
+                 capture=capture(cm,f'closed-{index}.json'))
+        closing['records'].append(row)
+        weekly=dict(ready,start=monday.date().isoformat(),end=boundary.date().isoformat(),
+                    as_of=boundary.isoformat(),records=[row])
+        file=root/f'week-{index}.json'
+        file.write_text(json.dumps(weekly))
+        closing['weekly_manifests'].append(dict(path=file.name,sha256=hashlib.sha256(file.read_bytes()).hexdigest()))
+    def review(data,expected):
+        global serial
+        serial+=1
+        src,out=root/'closing.json',root/f'gate-{serial}.json'
+        src.write_text(json.dumps(data))
+        p=subprocess.run([sys.executable,str(repo/'scripts/strategy_review.py'),'pilot',str(src),str(out)],capture_output=True,timeout=20)
+        assert p.returncode==expected,(p.stderr,out.read_text() if out.exists() else '')
+        if expected==1:
+            assert not out.exists()
+            return
+        assert 'private-record' not in out.read_text()
+        return json.loads(out.read_text())
+    complete=review(closing,0)
+    assert complete['ready_for_human_review'] and len(complete['weekly_evidence'])==4
+    for field,value,reason in [('cost_micros',0,'weekly_metric_reduced'),('interventions',0,'weekly_metric_reduced'),
+                              ('journey','won_to_followup','weekly_cohort_changed')]:
+        bad=copy.deepcopy(closing)
+        bad['records'][0][field]=value
+        assert reason in review(bad,2)['gaps']
+    bad=copy.deepcopy(closing)
+    bad['records'].pop()
+    assert 'weekly_record_omitted' in review(bad,2)['gaps']
+    bad=copy.deepcopy(closing)
+    bad['weekly_manifests'].reverse()
+    review(bad,1)
+    bad=copy.deepcopy(closing)
+    bad['weekly_manifests'][0]['sha256']='0'*64
+    review(bad,1)
+    week=json.loads((root/'week-0.json').read_text())
+    first=json.loads((root/'closed-0.json').read_text())['commitment']
+    earlier=dict(first,state='open')
+    earlier.pop('fulfilled_at')
+    week['records'][0].update(capture=capture(earlier,'previously-open.json'),cost_micros=None)
+    def weekly_revision():
+        file=root/'week-revised.json'
+        file.write_text(json.dumps(week))
+        data=copy.deepcopy(closing)
+        data['weekly_manifests'][0]=dict(path=file.name,sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+        later=dict(first,updated_at='2020-01-10T12:00:00Z',fulfilled_at='2020-01-10T12:00:00Z')
+        data['records'][0]['capture']=capture(later,'eventually-closed.json')
+        return data
+    assert 'unresolved_outcomes' in review(weekly_revision(),0)['weekly_evidence'][0]['original_gaps']
+    week['records'][0].update(incidents=1,policy_compliant=False)
+    assert {'weekly_metric_reduced','weekly_policy_violation_removed'} <= set(review(weekly_revision(),2)['gaps'])
+    checks.append('Four pinned weekly censuses, closing population, costs, intervention drift and digest checks')
     # Host-reported contract test only; this does not make these fixtures live evidence.
     incomplete=copy.deepcopy(ready);incomplete['census_complete']=False
     assert run(incomplete,2)['status']=='incomplete_or_attention'

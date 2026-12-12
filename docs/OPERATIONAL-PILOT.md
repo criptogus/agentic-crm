@@ -119,3 +119,29 @@ are synthetic fixtures. For the live pilot retain weekly immutable input/capture
 sets and reports, collect failures as sanitized R3 scenarios, and have the named
 owner review the commercial results. No script can manufacture elapsed time,
 independent human judgment or missing financial evidence.
+
+## Closing reconciliation
+
+At each weekly close retain the original seven-day manifest, its captures
+and the manifest SHA-256 in the owner's private evidence store. Preserve
+relative capture paths. Record the same pilot ID, owner and provenance
+throughout. Keep a cumulative total per commitment for cost, duration,
+incidents and interventions, including excluded records.
+
+For the 28-day closing review add a top-level `weekly_manifests` array to
+the final input. Include four entries in chronological order, each shaped
+like `{"path":"week-1/input.json","sha256":"<64 lowercase hex characters>"}`.
+Paths must stay below the closing manifest directory. Each weekly observation
+must cover its closed UTC week and precede or equal the closing observation.
+The ordinary weekly report still works without these references.
+
+Run `python3 scripts/strategy_review.py pilot FINAL.json REVIEW.json`.
+The review recomputes all four weekly reports from pinned inputs. Compare the
+returned hashes with the owner's original records. Hashes alone cannot prove
+capture time. A missing weekly census, changed cohort, disappearing record,
+reduced known metric or erased policy violation prevents readiness. Resolve
+legitimate corrections with the owner and retain evidence of the discrepancy.
+
+Open commitments can close later and missing metrics can become known. The
+report retains original weekly gaps even after resolution. Closing readiness
+only requests human review. It grants no deployment or customer contact.

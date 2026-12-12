@@ -65,7 +65,7 @@ def aggregate(rows):
             'unknown_duration_records': total - len(durations), 'costs': money}
 
 
-def report(path):
+def report(path, ledger=None):
     data, digest = read_json(path)
     require(isinstance(data, dict) and type(data.get('schema_version')) is int and data['schema_version'] == 1, 'unsupported pilot schema')
     require(name(data.get('pilot_id')) and name(data.get('owner_ref')), 'pilot ID and owner reference required')
@@ -117,6 +117,11 @@ def report(path):
             require(name(entry.get('policy_review_ref')), 'policy assessment needs a review reference')
         metrics = {k: optional_count(entry, k) for k in ('interventions', 'incidents', 'duration_ms', 'cost_micros')}
         require(isinstance(entry.get('currency'), str) and re.fullmatch(r'[A-Z]{3}', entry['currency']), 'currency required; currencies are not combined')
+        if ledger is not None:
+            ledger[entry['id']] = dict(eligible=reason is None, journey=entry['journey'],
+                currency=entry['currency'], due=due, created=created, updated=updated, fulfilled=fulfilled,
+                state=cm['state'], confirmed=entry['confirmed'], actionable=entry['actionable'],
+                policy_compliant=entry['policy_compliant'], **metrics)
         if reason:
             excluded[reason] += 1
             excluded_rows.append(dict(outcome='excluded', policy_compliant=entry['policy_compliant'], currency=entry['currency'], **metrics))
