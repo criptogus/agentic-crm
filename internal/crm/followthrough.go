@@ -1318,7 +1318,36 @@ type AttentionItem struct {
 	Due           string `json:"due,omitempty"`
 }
 
+// DeliveryEvidence classifies visible delivered actions by provenance.
+// A reference supplied by the caller does not authenticate a provider.
+type DeliveryEvidence struct {
+	AgentReported      int `json:"agent_reported"`
+	HistoricalReported int `json:"historical_reported"`
+	MissingReceipt     int `json:"missing_receipt"`
+	ProviderConfirmed  int `json:"provider_confirmed"`
+}
+
+func (e *DeliveryEvidence) count(a Action) {
+	if a.State != "delivered" {
+		return
+	}
+	if len(a.Attempts) == 0 {
+		e.MissingReceipt++
+		return
+	}
+	last := a.Attempts[len(a.Attempts)-1]
+	switch {
+	case last.Outcome != "delivered" || strings.TrimSpace(last.ReceiptRef) == "":
+		e.MissingReceipt++
+	case a.Historical:
+		e.HistoricalReported++
+	default:
+		e.AgentReported++
+	}
+}
+
 type FulfillmentReport struct {
+	DeliveryEvidence DeliveryEvidence          `json:"delivery_evidence"`
 	AsOf             string                    `json:"as_of"`
 	Commitments      map[string]int            `json:"commitments"`
 	ByOwner          map[string]map[string]int `json:"by_owner"`
@@ -1333,7 +1362,7 @@ func (s *Store) Fulfillment(now time.Time) (FulfillmentReport, error) {
 }
 
 func (s *Store) FulfillmentFor(now time.Time, allow func(opportunityID string) bool) (FulfillmentReport, error) {
-	r := FulfillmentReport{AsOf: now.Format(time.RFC3339), Commitments: map[string]int{}, ByOwner: map[string]map[string]int{"us": {}, "them": {}}, Actions: map[string]int{}, Attention: []AttentionItem{}, OnTimeDefinition: "fulfilled on or before due / (fulfilled with a due date + open past due). Commitments without a due date are excluded. Unknown outcomes are not counted as delivered."}
+	r := FulfillmentReport{AsOf: now.Format(time.RFC3339), Commitments: map[string]int{}, ByOwner: map[string]map[string]int{"us": {}, "them": {}}, Actions: map[string]int{}, Attention: []AttentionItem{}, OnTimeDefinition: "fulfilled on or before due / (fulfilled with a due date + open past due). Commitments without a due date are excluded. Unknown outcomes are not counted as delivered. Fulfillment includes reported outcomes without provider verification."}
 	cms, e := s.Commitments()
 	if e != nil {
 		return r, e
@@ -1350,7 +1379,11 @@ func (s *Store) FulfillmentFor(now time.Time, allow func(opportunityID string) b
 		}
 		if cm.State == "fulfilled" && cm.Due != "" {
 			denom++
-			if cm.FulfilledAt[:10] <= cm.Due {
+			fulfilled, parseErr := time.Parse(time.RFC3339Nano, cm.FulfilledAt)
+			if parseErr != nil {
+				bucket = "fulfilled_time_unknown"
+				r.Attention = append(r.Attention, AttentionItem{"invalid_fulfillment_time", cm.ID, cm.OpportunityID, "Review missing or invalid fulfillment timestamp", cm.Due})
+			} else if fulfilled.Format("2006-01-02") <= cm.Due {
 				onTime++
 				bucket = "fulfilled_on_time"
 			} else {
@@ -1377,6 +1410,7 @@ func (s *Store) FulfillmentFor(now time.Time, allow func(opportunityID string) b
 			continue
 		}
 		r.Actions[a.State]++
+		r.DeliveryEvidence.count(a)
 		switch a.State {
 		case "unknown":
 			r.Attention = append(r.Attention, AttentionItem{"outcome_unknown", a.ID, a.Input.OpportunityID, "Delivery outcome unknown; check the provider and reconcile before any resend", ""})

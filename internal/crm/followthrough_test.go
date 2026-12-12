@@ -271,3 +271,39 @@ func TestUnknownOutcomeBlocksReplacementAndRuleApprovalRecorded(t *testing.T) {
 		t.Fatal(approved, e)
 	}
 }
+
+func TestDeliveryEvidenceIsNotProviderConfirmation(t *testing.T) {
+	var got DeliveryEvidence
+	a := Action{State: "delivered"}
+	got.count(a)
+	a.Attempts = []Attempt{{Outcome: "delivered", ReceiptRef: " "}}
+	got.count(a)
+	a.Attempts[0].ReceiptRef = "provider-confirmed:claim"
+	got.count(a)
+	a.Historical = true
+	got.count(a)
+	a.State = "unknown"
+	got.count(a)
+	if got != (DeliveryEvidence{MissingReceipt: 2, AgentReported: 1, HistoricalReported: 1}) {
+		t.Fatal(got)
+	}
+}
+
+func TestMissingFulfillmentTimestampNeedsReview(t *testing.T) {
+	s, _, d := ftStore(t)
+	tx, err := s.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err = putCommitment(tx, Commitment{ID: "legacy", OpportunityID: d.ID, Owner: "us", State: "fulfilled", Due: "2026-01-01"}, "legacy", true); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Fulfillment(time.Now())
+	if err != nil || r.OnTimeRate == nil || *r.OnTimeRate != 0 || r.Commitments["fulfilled_time_unknown"] != 1 || len(r.Attention) != 1 {
+		t.Fatal(r, err)
+	}
+}

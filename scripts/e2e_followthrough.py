@@ -82,6 +82,7 @@ with tempfile.TemporaryDirectory(prefix='crm-followthrough-') as tmp:
 
     report = call('ops', 'crm_reports', {'kind': 'fulfillment'})
     assert report['commitments'] == {'fulfilled_on_time': 1, 'open': 1}, report
+    assert report['delivery_evidence']=={'agent_reported':1,'historical_reported':0,'missing_receipt':0,'provider_confirmed':0}
     assert report['on_time_rate'] == 1 and report['actions'] == {'delivered': 1}, report
     checks.append('owner-credential approval, agents denied, single dispatch, replay suppression and expired-unknown reconciliation')
 

@@ -93,3 +93,14 @@ fail closed with an idempotency conflict. Inspect the stored opportunity/result
 before choosing a new key; do not blindly replay a financial change. No database
 schema migration is required. These operations require v0.23.0 or later; the v0.22.0 binary
 does not implement them. Validate deployment separately from synthetic E2E.
+
+## Delivery evidence in fulfillment reports
+
+The `delivery_evidence` counts partition visible delivered actions. A supplied
+receipt reference counts as `agent_reported` or `historical_reported`.
+Missing or inconsistent final attempt evidence counts as `missing_receipt`.
+The core has no independent provider verification yet, so `provider_confirmed`
+is zero even if a reference claims verification. Unknown actions remain outside
+these counts. Never use the operational on-time rate as a verified delivery rate.
+A fulfilled commitment with a due date but an invalid completion timestamp
+stays in the denominator, appears as `fulfilled_time_unknown` and needs review.
