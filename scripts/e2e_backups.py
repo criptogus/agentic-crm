@@ -139,6 +139,18 @@ with tempfile.TemporaryDirectory(prefix='crm-backups-e2e-') as tmp:
     wrong = root / 'wrong.key'
     run([binary, 'backup-keygen', '--out', str(wrong)])
     verify(identity=wrong, success=False)
+    def offline(identity, accepted):
+        args=[binary,'verify-backup','--offline','--identity','-','--from',str(sealed)]
+        result=subprocess.run(args,input=identity,capture_output=True,timeout=40)
+        assert (result.returncode==0)==accepted
+        assert identity not in result.stdout+result.stderr and str(root).encode() not in result.stdout+result.stderr
+        if accepted:
+            assert json.loads(result.stdout)==dict(archive_verified=True,sha256=latest['sha256'],
+                schema_version=latest['schema_version'],integrity='ok',runtime_verified=False,external_sources_checked=False)
+    offline(key.read_bytes(),True)
+    offline(wrong.read_bytes(),False)
+    offline(b'x'*65537,False)
+    checks.append('offline owner recovery, redacted attestation and rejected foreign or oversized identities')
     damaged = root / 'damaged.age'
     data = bytearray(sealed.read_bytes()); data[-10] ^= 255; damaged.write_bytes(data)
     pathlib.Path(str(damaged) + '.json').write_bytes(pathlib.Path(str(sealed) + '.json').read_bytes())

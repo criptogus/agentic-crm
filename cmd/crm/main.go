@@ -341,6 +341,10 @@ func run() error {
 func ownerBackup(cmd string, args []string) error {
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	dir := f.String("workspace", "data", "CRM workspace (backup) or new empty target (restore)")
+	offline := false
+	if cmd == "verify-backup" {
+		f.BoolVar(&offline, "offline", false, "Check archive and SQLite only using --identity - from stdin, without external sources")
+	}
 	from := f.String("from", "", "sealed .tar.gz.age file (verify-backup, restore)")
 	identity := f.String("identity", "", "file holding the owner's age private key (verify-backup, restore)")
 	out := f.String("out", "", "write the private key to this new file (backup-keygen)")
@@ -382,6 +386,19 @@ func ownerBackup(cmd string, args []string) error {
 		}
 		return encode(m)
 	case "verify-backup":
+		if offline {
+			if *identity != "-" || *from == "" {
+				return errors.New("offline verification requires --from ARCHIVE --identity - (pipe the identity on stdin)")
+			}
+			if stat, e := os.Stdin.Stat(); e != nil || stat.Mode()&os.ModeCharDevice != 0 {
+				return errors.New("pipe the identity from a trusted local secret manager")
+			}
+			report, e := crm.VerifyRecovery(*from, os.Stdin)
+			if e != nil {
+				return e
+			}
+			return encode(report)
+		}
 		v, e := crm.VerifyBackup(*from, *identity)
 		if e != nil {
 			return e

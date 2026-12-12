@@ -33,7 +33,33 @@ def state(ws, schema):
         return deals, (ws/'config.json').read_bytes()
 
 
-def verify(old, new, before, after):
+def encrypted_drill(old, new, root, before):
+    ws, sealed, key = root/'external-ws', root/'sealed', root/'identity'
+    external = root/'source'
+    (external/'People').mkdir(parents=True)
+    (external/'People'/'one.md').write_text('---\nid: one\ntitle: Synthetic\n---\n')
+    execute(old,ws,'init')
+    recipient = json.loads(subprocess.check_output([old,'backup-keygen','--out',key],timeout=30))['recipient']
+    config=dict(mode='markdown',root=str(external),namespace='demo',
+                mappings=[dict(folder='People',kind='person',name_field='title',id_field='id')],
+                backup=dict(dir=str(sealed),recipients=[recipient]))
+    (ws/'config.json').write_text(json.dumps(config))
+    manifest=json.loads(subprocess.check_output([old,'backup','--workspace',ws],timeout=60))
+    archive=sealed/manifest['file']
+    external.rename(root/'source-offline')
+    with key.open('rb') as identity:
+        report=json.loads(subprocess.check_output([new,'verify-backup','--offline','--identity','-',
+                                                   '--from',archive],stdin=identity,timeout=60))
+    if report!=dict(archive_verified=True,sha256=manifest['sha256'],schema_version=before,
+                    integrity='ok',runtime_verified=False,external_sources_checked=False) or external.exists():
+        raise ValueError('offline verification evidence mismatch')
+    attempt=subprocess.run([new,'restore','--from',archive,'--identity',key,'--workspace',root/'invalid'],
+                           capture_output=True,timeout=60)
+    if not attempt.returncode or (root/'invalid').exists():
+        raise ValueError('ordinary restore accepted incompatible backup')
+
+
+def verify(old, new, before, after, encrypted):
     if old.samefile(new) or before >= after:
         raise ValueError('two distinct binaries and an increasing schema are required')
     with tempfile.TemporaryDirectory() as tmp:
@@ -53,7 +79,9 @@ def verify(old, new, before, after):
         shutil.copytree(snapshot,ws)
         if not write(old)['replayed'] or state(ws,before) != original:
             raise ValueError('restored workspace failed replay')
-        print(json.dumps(dict(before=before,after=after,deal_count=1,upgrade=True,restore=True,replay=True)))
+        if encrypted:
+            encrypted_drill(old,new,Path(tmp).resolve(),before)
+        print(json.dumps(dict(encrypted_checked=encrypted,before=before,after=after,deal_count=1,upgrade=True,restore=True,replay=True)))
 
 
 if __name__ == '__main__':
@@ -62,4 +90,5 @@ if __name__ == '__main__':
     p.add_argument('--new', type=Path, required=True)
     p.add_argument('--before', type=int, required=True)
     p.add_argument('--after', type=int, required=True)
+    p.add_argument('--encrypted',action='store_true',help='Also test offline ciphertext recovery on a compatible verifier')
     verify(**vars(p.parse_args()))

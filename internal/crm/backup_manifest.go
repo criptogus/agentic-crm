@@ -15,6 +15,14 @@ import (
 // The sidecar is untrusted input (including in a synchronized folder). Its file
 // field must name exactly the adjacent regular archive, never another path.
 func readBackupManifest(file string) (Manifest, error) {
+	return parseBackupManifest(file, false)
+}
+
+func supportedRecoverySchema(version int, offline bool) bool {
+	return version == SchemaVersion || offline && (version == 20 || version == 21)
+}
+
+func parseBackupManifest(file string, offline bool) (Manifest, error) {
 	var m Manifest
 	name := filepath.Base(file)
 	if !strings.HasPrefix(name, "agentic-crm-") || !strings.HasSuffix(name, ".tar.gz.age") || strings.ContainsAny(name, "/\\") {
@@ -42,7 +50,7 @@ func readBackupManifest(file string) (Manifest, error) {
 		return m, e
 	}
 	hash, e := hex.DecodeString(m.SHA256)
-	if e != nil || len(hash) != sha256.Size || m.File != name || m.Bytes <= 0 || m.Bytes != archive.Size() || m.SchemaVersion != SchemaVersion || m.Encryption != "age X25519" || m.Recipients < 1 || m.Recipients > 10 {
+	if e != nil || len(hash) != sha256.Size || m.File != name || m.Bytes <= 0 || m.Bytes != archive.Size() || !supportedRecoverySchema(m.SchemaVersion, offline) || m.Encryption != "age X25519" || m.Recipients < 1 || m.Recipients > 10 {
 		return m, errors.New("invalid backup manifest metadata")
 	}
 	if _, e = time.Parse(time.RFC3339Nano, m.Created); e != nil {

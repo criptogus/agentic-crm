@@ -35,11 +35,23 @@ type sealedArchive struct {
 // extracting anything. finish must also be called: tar EOF alone does not verify
 // the gzip trailer or the final authenticated age stream chunk.
 func openSealed(file, identityFile string) (*sealedArchive, error) {
-	m, err := readBackupManifest(file)
+	return openRecoveryArchive(file, identityFile, nil)
+}
+
+func openRecoveryArchive(file, identityFile string, offlineKey io.Reader) (*sealedArchive, error) {
+	m, err := parseBackupManifest(file, offlineKey != nil)
 	if err != nil {
 		return nil, err
 	}
-	keys, err := os.ReadFile(identityFile)
+	var keys []byte
+	if offlineKey != nil {
+		keys, err = io.ReadAll(io.LimitReader(offlineKey, 65537))
+		if len(keys) > 65536 {
+			return nil, errors.New("identity exceeds limit")
+		}
+	} else {
+		keys, err = os.ReadFile(identityFile)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +126,30 @@ func restoreTargetEmpty(target string) error {
 // Restore validates in a private staging directory and publishes only a complete
 // workspace. Failures leave an existing empty target untouched.
 func Restore(file, identityFile, target string) (map[string]any, error) {
+	return restoreArchive(file, identityFile, target, nil)
+}
+
+// VerifyRecovery decrypts and checks a disposable extraction on the key holder's
+// machine. Never publish this staging directory or consult external brain paths.
+func VerifyRecovery(file string, key io.Reader) (map[string]any, error) {
+	if key == nil {
+		return nil, errors.New("identity required")
+	}
+	tmp, err := os.MkdirTemp("", "crm-recovery-")
+	if err != nil {
+		return nil, err
+	}
+	report, err := restoreArchive(file, "", filepath.Join(tmp, "ws"), key)
+	if cleanup := os.RemoveAll(tmp); cleanup != nil {
+		return nil, errors.New("private recovery cleanup failed")
+	}
+	if err != nil {
+		return nil, errors.New("offline recovery failed: check archive, manifest, identity and database")
+	}
+	return report, nil
+}
+
+func restoreArchive(file, identityFile, target string, offlineKey io.Reader) (map[string]any, error) {
 	target, err := filepath.Abs(target)
 	if err != nil {
 		return nil, err
@@ -121,7 +157,7 @@ func Restore(file, identityFile, target string) (map[string]any, error) {
 	if err = restoreTargetEmpty(target); err != nil {
 		return nil, err
 	}
-	archive, err := openSealed(file, identityFile)
+	archive, err := openRecoveryArchive(file, identityFile, offlineKey)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +213,7 @@ func Restore(file, identityFile, target string) (map[string]any, error) {
 	if !seen["crm.db"] || !seen["config.json"] {
 		return nil, errors.New("backup must contain crm.db and config.json")
 	}
-	report, err := checkDB(filepath.Join(stage, "crm.db"))
+	report, err := checkRecoveryDB(filepath.Join(stage, "crm.db"), offlineKey != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -197,6 +233,13 @@ func Restore(file, identityFile, target string) (map[string]any, error) {
 	var mode string
 	if err = json.Unmarshal(config["mode"], &mode); err != nil {
 		return nil, err
+	}
+	if offlineKey != nil {
+		var cfg Config
+		if err = json.Unmarshal(raw, &cfg); err != nil || (mode != "native" && mode != "markdown" && mode != "json") || cfg.Namespace == "" || cfg.Root == "" {
+			return nil, errors.New("invalid archived configuration")
+		}
+		return map[string]any{"archive_verified": true, "sha256": archive.manifest.SHA256, "schema_version": archive.manifest.SchemaVersion, "integrity": report["integrity"], "runtime_verified": false, "external_sources_checked": false}, nil
 	}
 	if mode == "native" {
 		config["root"] = json.RawMessage(`"brain"`)
@@ -265,6 +308,10 @@ func VerifyBackup(file, identityFile string) (map[string]any, error) {
 }
 
 func checkDB(path string) (map[string]any, error) {
+	return checkRecoveryDB(path, false)
+}
+
+func checkRecoveryDB(path string, offline bool) (map[string]any, error) {
 	st, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
@@ -282,11 +329,22 @@ func checkDB(path string) (map[string]any, error) {
 	if err = db.QueryRow("PRAGMA integrity_check").Scan(&ok); err != nil || ok != "ok" {
 		return nil, fmt.Errorf("integrity check failed: %v %s", err, ok)
 	}
+	if offline {
+		rows, err := db.Query("PRAGMA foreign_key_check")
+		if err != nil {
+			return nil, err
+		}
+		bad := rows.Next()
+		rows.Close()
+		if bad || rows.Err() != nil {
+			return nil, errors.New("foreign key check failed")
+		}
+	}
 	var version, deals int
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return nil, err
 	}
-	if version != SchemaVersion {
+	if !supportedRecoverySchema(version, offline) {
 		return nil, fmt.Errorf("unsupported backup database schema %d", version)
 	}
 	for _, table := range []string{"deals", "commands", "command_events", "task_source_heads", "tasks", "budgets", "reasoning_runs", "insights", "signals", "worker_status", "sources", "commitments", "actions", "stage_history", "webhook_cursors", "owner_history", "backups", "backup_uploads", "wake_state"} {

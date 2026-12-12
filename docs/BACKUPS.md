@@ -118,3 +118,46 @@ Use `python3 scripts/verify.py` to exercise the complete suite, including actual
 CLI/MCP/HTTP backup journeys, restore failures, unique concurrent archives, forged
 manifests, scoped worker behavior and bootstrap's generated GrokBot connection.
 These are synthetic local tests; they do not prove a cloud provider uploaded a file.
+
+## Offline recovery drill for a separate key holder
+
+When the CRM host only has a public recipient, keep the private identity on
+the recovery machine. Use an approved private transfer for the sealed archive
+and adjacent .json sidecar. Compare the archive digest against the independent
+production ledger for this specific snapshot. A sidecar alone cannot establish
+authenticity or freshness. Use a trusted binary on an owner-controlled machine
+with an encrypted local temporary volume and sufficient space for extraction.
+
+```sh
+crm verify-backup --offline --from "$ARCHIVE" --identity - < "$OWNER_IDENTITY_FILE"
+```
+
+The command also accepts a trusted local secret manager's raw age identity
+through a pipe. Do not pass key material in arguments, chat, logs or environment
+variables. Do not use a remote model to retrieve the identity. Input is bounded
+to 64 KiB. Only use this owner CLI command locally. No agent tool receives keys.
+
+This drill checks the manifest, ciphertext hash, decryption, complete archive
+stream, safe extraction, database integrity, foreign keys, schema agreement,
+required core tables and basic configuration shape. It accepts schemas 20, 21
+and 22 for inspection. Ordinary restore and backup retention still use the
+current schema only. Private temporary files are removed on normal return.
+After a crash inspect the private temporary volume for recovery directories.
+
+A successful report contains the sealed digest, schema, integrity and
+`archive_verified=true`. It intentionally returns `runtime_verified=false` and
+`external_sources_checked=false`. Compare the digest with the intended backup
+and discard the result if a newer cutover snapshot is required. This does not
+validate private source availability, permissions, complete config semantics,
+worker startup, or a live rollback. Keep the matching old binary and run an
+isolated restore with the real source configuration before production changes.
+Never downgrade by swapping only the executable.
+
+For a synthetic cross-version drill, run the following from a checkout that
+includes offline verification. The previous executable creates an encrypted
+external-brain fixture. The new one checks it after the source has been moved
+offline. The script separately exercises upgrade and rollback with replay.
+
+```sh
+python3 scripts/verify_upgrade.py --old "$CRM_026" --new "$CRM_CANDIDATE" --before 20 --after 22 --encrypted
+```
