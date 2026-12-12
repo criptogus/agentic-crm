@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## v0.27.0 — 2026-12-12
+
+- [Schema 22](docs/releases/v0.27.0.md) adds scoped decision costs, policy versions
+  and append-only corrections. Reports separate delivery evidence by provenance.
+- Add JSON entities, SQLite projection, four-layout tests, objective leases
+  and offline strategy and pilot review.
+
+## v0.26.0 — 2026-12-12
+
+- [Commercial guidance](docs/releases/v0.26.0.md) adds next-action review,
+  buying links, contribution scenarios and versioned sales decisions.
+
 ## v0.25.1 — 2026-12-08
 
 - Keep Git/source-only documentation linters in source verification; run their

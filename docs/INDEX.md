@@ -3,7 +3,7 @@
 ## Installing or upgrading an agent runtime
 
 Start with [agent-full](AGENT-FULL-PROFILE.md), [adoption](ADOPTION.md), and the
-[v0.26.0 upgrade prompt](../prompts/upgrade-v0.26.0-and-validate.md).
+[v0.27.0 upgrade prompt](../prompts/upgrade-v0.27.0-and-validate.md).
 GrokBot, Claude, Codex and Hermes use the same CRM; runtime registration and
 credentials remain separate per agent. Existing second brains remain read-only.
 See [read-only JSON entities](JSON-BRAIN.md) for a SQLite-backed second brain.
@@ -27,4 +27,4 @@ not a live runtime. Keep [agent evaluation](AGENT-EVALUATION.md) and the
 ## Understanding the product
 
 Read [product overview](../PRODUCT.md), [current status](STATUS.md),
-[roadmap](ROADMAP.md) and [release notes](releases/v0.26.0.md).
+[roadmap](ROADMAP.md) and [release notes](releases/v0.27.0.md).
