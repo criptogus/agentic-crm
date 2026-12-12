@@ -2032,6 +2032,17 @@ Use next_action or buying_links with customer for non-executing guidance or scop
           "description": "offer, follow_up, wait or skip when creating a decision",
           "type": "string"
         },
+        "correction_reason": {
+          "description": "entry_error or new_evidence, corrections only",
+          "type": "string"
+        },
+        "corrects_revision": {
+          "description": "Current report revision, only for explicit corrections by its reporter",
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
         "cost_microusd": {
           "description": "Reported decision cost in millionths of USD",
           "type": [

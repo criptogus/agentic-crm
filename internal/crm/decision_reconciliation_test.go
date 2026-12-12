@@ -84,3 +84,48 @@ func TestDecisionPolicyUpgrade(t *testing.T) {
 		}
 	}
 }
+
+func TestResultCorrectionReporterAndHistory(t *testing.T) {
+	s, _, d := ftStore(t)
+	tx, err := s.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	record := func(actor string, in SalesDecisionInput) (string, error) {
+		return recordSalesDecision(tx, catalogConfig(), actor, in)
+	}
+	id, err := record("agent", SalesDecisionInput{OpportunityID: d.ID, Action: "wait"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := SalesDecisionInput{OpportunityID: d.ID, DecisionID: id, Outcome: "accepted"}
+	if _, err = record("reporter", in); err != nil {
+		t.Fatal(err)
+	}
+	rev := int64(1)
+	in.CorrectsRevision = &rev
+	in.Outcome = "rejected"
+	in.CorrectionReason = "entry_error"
+	if _, err = record("agent", in); err == nil {
+		t.Fatal("different reporter")
+	}
+	in.OpportunityID = "different"
+	if _, err = record("reporter", in); err == nil {
+		t.Fatal("different opportunity")
+	}
+	in.OpportunityID = d.ID
+	if _, err = record("reporter", in); err != nil {
+		t.Fatal(err)
+	}
+	rev++
+	in.Outcome = "no_response"
+	if _, err = record("reporter", in); err != nil {
+		t.Fatal(err)
+	}
+	var original, previous string
+	err = tx.QueryRow("SELECT r.outcome,x.outcome FROM sales_results r JOIN result_corrections x USING(decision_id) WHERE decision_id=? AND revision=2", id).Scan(&original, &previous)
+	if err != nil || original != "accepted" || previous != "rejected" {
+		t.Fatal(err, original, previous)
+	}
+}

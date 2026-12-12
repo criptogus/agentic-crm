@@ -425,6 +425,22 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         ok(invoke('crm_learning',{'op':'record_decision','key':'conflicting-report','sales_decision':reported}))
         row=linked_row()
         assert row['outcome']=='rejected' and row['quote_outcome']=='accepted' and row['reconciliation']=='conflict',row
+        assert row['report_revision']==1
+        def correct(key, **changes):
+            correction=dict(reported, outcome='accepted', corrects_revision=1, correction_reason='entry_error')
+            correction.update(changes)
+            return invoke('crm_learning',{'op':'record_decision','key':key,'sales_decision':correction})
+        denied(correct('unchanged-report',outcome='rejected'))
+        denied(correct('bad-reason',correction_reason='arbitrary'))
+        ok(correct('correct-report'))
+        assert ok(correct('correct-report'))['replayed']
+        denied(correct('stale-report',outcome='no_response'))
+        row=linked_row()
+        assert row['report_revision']==2 and row['original_outcome']=='rejected'
+        assert row['reconciliation']=='matched' and row['outcome']=='accepted'
+        ok(correct('revise-again',corrects_revision=2,outcome='no_response',correction_reason='new_evidence'))
+        row=linked_row()
+        assert row['report_revision']==3 and row['quote_outcome']=='accepted' and row['reconciliation']=='conflict'
         checks.append(label + ': exact quote reconciliation, version provenance and conflicting report')
         versions = ok(invoke('crm_revenue', {'op': 'quotes', 'opportunity_id': opp['id']}))['quotes']
         assert [v['state'] for v in versions] == ['superseded', 'accepted'], versions

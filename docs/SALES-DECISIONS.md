@@ -46,7 +46,7 @@ actor and time. Its outcome stays unknown until explicitly reported.
 Accepted, rejected and no_response are agent reports. They do not establish
 delivery, a sale, consent or revenue. Never infer no_response from an
 unreconciled action. Reuse the same key and payload on retry. A second
-result under another key is refused. No correction workflow exists yet.
+result under another key is refused.
 
 ```json
 {"op":"decisions","opportunity_id":"opp-1"}
@@ -55,6 +55,27 @@ result under another key is refused. No correction workflow exists yet.
 Returns the newest 100 decisions, with truncated=true if older entries exist.
 The store creates two additive tables on open. Back up before upgrade.
 Run python3 scripts/verify.py for synthetic regression coverage.
+
+## Correct a reported result (schema 22)
+
+Read `decisions` first. Only the original reporter with current write access
+can append a correction. Use the returned `report_revision` and a new key.
+A quote answer alone has no report revision and cannot be corrected here.
+
+```json
+{"op":"record_decision","key":"fix-1","sales_decision":{"opportunity_id":"opp-1","decision_id":"returned-id","outcome":"rejected","corrects_revision":1,"correction_reason":"entry_error"}}
+```
+
+Use `entry_error` for mistakes or `new_evidence` for a changed assessment.
+The first report is revision 1. Each correction must change the outcome.
+On a stale revision, reread and review before deciding whether to resubmit.
+For transport retries use the identical payload and key. History retains the
+first report and every correction. The decisions view shows the latest report,
+its timestamp, revision, last reason and the original outcome after correction.
+Quote answers remain independent. Reconciliation compares the latest report
+with the recorded quote answer. These changes never authorize outreach.
+Back up before opening with schema 22. Older binaries need their own restored
+pre-upgrade copy. Preserve the upgraded database for any later reconciliation.
 
 ## Versioned offers and automatic reconciliation
 
@@ -84,9 +105,9 @@ No receipt text is copied into the decision. The read contract is:
 | unconfirmed | Agent report or unknown | Await evidence |
 | quote_only | Quote answer | Count once as a recorded answer |
 | matched | Both agree | Count once |
-| conflict | Original agent report | Review quote_outcome separately and exclude from training |
+| conflict | Current agent report | Review quote_outcome separately and exclude from training |
 
-Without revenue visibility, only the original agent report or unknown is shown.
+Without revenue visibility, only the current agent report and its revision metadata or unknown is shown.
 Two additive tables store version context and quote answers on database open.
 
 ## Scale baseline
