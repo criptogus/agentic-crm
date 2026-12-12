@@ -390,12 +390,15 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         approved = ok(cli('manager', 'crm_revenue', {'op': 'decide_quote', 'key': label + '-approve', 'decision': decision}))['value']
         assert approved['state'] == 'approved' and approved['approved_by'] == 'manager', approved
         context = {'opportunity_id':opp['id'],'action':'offer','product':'seat',
-                   'quote_id':quote2['id'],'model_version':'synthetic/model@2.1','strategy_version':'expansion-v3'}
+                   'quote_id':quote2['id'],'model_version':'synthetic/model@2.1','strategy_version':'expansion-v3',
+                   'policy_version':'review-v2','cost_microusd':0}
         def bind(key, **overrides):
             return invoke('crm_learning',{'op':'record_decision','key':key,'sales_decision':dict(context,**overrides)})
         denied(bind('wrong-product',product='equipment'))
         denied(bind('stale-quote',quote_id=quote['id']))
         denied(bind('bad-version',model_version='not a version'))
+        denied(bind('bad-cost',cost_microusd=-1))
+        denied(bind('bad-policy',policy_version='free text'))
         linked = ok(bind('bind'))['value']['decision_id']
         denied(bind('duplicate-bind'))
         def linked_row():
@@ -414,6 +417,8 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         row = linked_row()
         assert row['outcome']=='accepted' and row['reconciliation']=='quote_only' and row['quote_answered_at'],row
         assert row['model_version']==context['model_version'] and row['strategy_version']==context['strategy_version']
+        assert row['cost_microusd']==0 and row['policy_version']=='review-v2'
+        denied(bind('bind',cost_microusd=100))
         assert 'synthetic-signature' not in json.dumps(row)
         reported = {'opportunity_id':opp['id'],'decision_id':linked,'outcome':'rejected'}
         denied(invoke('crm_learning',{'op':'record_decision','key':'rewrite','sales_decision':dict(reported,model_version='changed')}))

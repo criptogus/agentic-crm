@@ -2032,6 +2032,13 @@ Use next_action or buying_links with customer for non-executing guidance or scop
           "description": "offer, follow_up, wait or skip when creating a decision",
           "type": "string"
         },
+        "cost_microusd": {
+          "description": "Reported decision cost in millionths of USD",
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
         "decision_id": {
           "description": "For a result only, supply the original decision ID and outcome",
           "type": "string"
@@ -2045,6 +2052,9 @@ Use next_action or buying_links with customer for non-executing guidance or scop
         },
         "outcome": {
           "description": "Agent-reported accepted, rejected or no_response",
+          "type": "string"
+        },
+        "policy_version": {
           "type": "string"
         },
         "product": {

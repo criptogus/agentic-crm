@@ -605,7 +605,7 @@ func (s Service) executeCommand(cmd crm.Command) (crm.CommandResult, *Failure) {
 			return crm.CommandResult{}, denied.Error
 		}
 	}
-	if cmd.SalesDecision != nil && cmd.SalesDecision.QuoteID != "" {
+	if cmd.SalesDecision != nil && (cmd.SalesDecision.QuoteID != "" || cmd.SalesDecision.CostMicroUSD != nil) {
 		if !s.Brain.ModuleOn("revenue") {
 			return crm.CommandResult{}, &Failure{Code: "module_disabled", Message: "revenue module required"}
 		}

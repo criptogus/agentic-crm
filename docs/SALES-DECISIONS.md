@@ -108,3 +108,15 @@ one customer lookup over the whole cohort per size. Timings exclude setup,
 network and process startup. Small sample variation is expected. The offer
 scan remains linear for this mix. Test segment cardinality and concurrent
 traffic before setting deployment latency targets.
+
+## Policy and cost attribution (schema 21)
+
+At creation, a decision may also include `"policy_version":"sales-v3"` and
+`"cost_microusd":12500` ($0.0125). Use the same identifier rules as model
+versions. Cost is a reported observation, with no billing or budget effect.
+Supply an integer from 0 through 9007199254740991. Missing cost stays unknown
+even after migration. Never fill missing costs with zero in aggregate reports.
+Writing or viewing costs requires the revenue module and revenue:read in
+addition to normal decision access. An outcome cannot revise these fields.
+Back up the workspace before upgrading. Restore the pre-upgrade backup for
+older binaries that refuse schema 21.
