@@ -30,7 +30,7 @@ exposure, multi-runtime acceptance and four weeks of operations remain open. See
 | P1 | 0.28 | Relationship memory with evidence, expiry and contradiction handling. Active declarations now override inferred patterns across short windows. [Resolution states and expiry](RELATIONSHIP-OBSERVATIONS.md) tested on synthetic fixtures. Live acceptance pending. |
 | P1 | 0.29 | Rank action, product, channel and timing including waiting. Scoped commitment review dates and stale evidence holds implemented. Compare segmented predictions against a temporal baseline and abstain on sparse data. |
 | P1 | 0.30 | Cohort LTV, marginal CAC, payback, attribution and gross profit scenarios. Daily census and ledger contribution checks implemented. Validate with an authoritative financial export. |
-| P2 | 0.31 | Map buying committees and introductions. Test job changes, ambiguous identities and inaccessible relationships. |
+| P2 | 0.31 | [Declared buying roles and introductions](RELATIONSHIP-OBSERVATIONS.md) implemented. Synthetic tests cover changed employers, namesakes, contradictory offers and private evidence. Live acceptance pending. |
 | P2 | 0.32 | Version experiments and measure incremental margin with holdouts, uncertainty and rollback. |
 | P2 | 0.33 | Coordinate persistent objectives across agents. Prove concurrent claims and retries cannot duplicate contact. |
 | P2 | 0.34 | Certify adapters and runtimes against identical native and external-brain journeys including rename and restore. |

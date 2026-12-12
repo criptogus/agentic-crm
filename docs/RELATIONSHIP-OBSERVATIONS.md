@@ -96,3 +96,47 @@ omits the quotes. When available, `recheck_at` is the earliest declaration
 expiry in UTC. Recompute then or sooner if consent, evidence, visibility or
 policy changes. This is never a scheduled send time. Check current permission
 independently. Never infer permission from a preferred channel.
+
+## Buying committees and introduction offers
+
+Record account-specific declarations using `crm_learning` with
+`op=record_observation`. Use stable IDs from a visible organization, person
+and opportunity. Names and job titles never establish purchasing authority.
+The source must reference the opportunity and explicitly link both IDs in
+`entity_ids`. The opportunity must still list the person in `contact_ids` and
+the organization as primary customer. Use one current, visible exact quote.
+
+```json
+{
+  "op": "record_observation",
+  "key": "role-example-1",
+  "observation": {
+    "kind": "buying_role", "value": "evaluator", "basis": "declared",
+    "account_id": "organization-id", "subject_id": "person-id",
+    "subject_revision": "current-person-revision",
+    "confidence": 0.9, "status": "active",
+    "observed_at": "2026-12-01T10:00:00Z", "expires_at": "2027-01-01T10:00:00Z",
+    "evidence": [{"kind":"source","id":"source-id","revision":"source-revision","quote":"I evaluate this purchase."}]
+  }
+}
+```
+
+Allowed roles are sponsor, decision_maker, evaluator, procurement, user and
+influencer. Multiple roles can coexist. For an introduction use
+`kind=introduction_offer` with `value=offered` or `declined`. Do not infer a
+role or an offer from meeting attendance. Correct or retract a claim with
+`supersedes` on the same person, organization, opportunity and kind.
+
+Read these claims through `{"op":"buying_links","customer":"organization-id"}`
+on `crm_learning`. Account-specific claims are excluded from the general
+relationship brief. The map includes source and observation IDs, opportunity,
+revision and expiry without source text. Any person revision change suppresses
+old claims until reviewed, including unrelated edits. A historical opportunity
+link may remain. Verify the current affiliation independently.
+
+The map reports up to 100 contacts. Above 20 current claims for a contact it
+withholds that set and marks it incomplete. Conflicting introduction declarations
+produce conflict. A refusal, conflict, unknown or incomplete result must never
+be interpreted as an offer. Even an offer requires checking the specific
+opportunity, intended recipient, approval and consent before contact. No
+introduction is sent or scheduled by this report.

@@ -67,8 +67,18 @@ func NextCommercialAction(r RecommendationsReport, b RelationshipReport) Commerc
 	return g
 }
 
-// BuyingLinks reports scoped links, never inferred authority or introductions.
-func (s *Store) BuyingLinks(id string, allow, visible func(string) bool) (map[string]any, error) {
+// BuyingLinks joins visible opportunities to declared, revision-bound claims.
+type CommitteeClaim struct {
+	Kind           string `json:"kind"`
+	Value          string `json:"value"`
+	ObservationID  string `json:"observation_id"`
+	OpportunityID  string `json:"opportunity_id"`
+	SourceID       string `json:"source_id"`
+	SourceRevision string `json:"source_revision"`
+	ExpiresAt      string `json:"expires_at"`
+}
+
+func (s *Store) BuyingLinks(id string, allow func(string) bool, entities map[string]Entity, visible func(Source) bool, now time.Time) (map[string]any, error) {
 	deals, err := s.Deals()
 	if err != nil {
 		return nil, err
@@ -80,7 +90,7 @@ func (s *Store) BuyingLinks(id string, allow, visible func(string) bool) (map[st
 		}
 		complete := true
 		for _, contact := range d.ContactIDs {
-			if !visible(contact) {
+			if _, ok := entities[contact]; !ok {
 				complete = false
 				break
 			}
@@ -102,9 +112,42 @@ func (s *Store) BuyingLinks(id string, allow, visible func(string) bool) (map[st
 	sort.Strings(ids)
 	rows := []map[string]any{}
 	for _, key := range ids[:min(100, len(ids))] {
-		rows = append(rows, map[string]any{"contact_id": key, "opportunities": len(links[key])})
+		person := entities[key]
+		claims, err := s.relationshipObservations(key, now.AddDate(0, 0, -730), now, visible, id)
+		if err != nil {
+			return nil, err
+		}
+		current := []CommitteeClaim{}
+		intro := "unknown"
+		for _, claim := range claims {
+			in := claim.Input
+			if claim.EffectiveStatus != "active" || person.Kind != "person" || entities[id].Kind != "organization" || in.SubjectID != key || in.SubjectRevision != person.Revision || len(in.Evidence) != 1 {
+				continue
+			}
+			ev := in.Evidence[0]
+			src, err := s.Source(ev.ID)
+			if err != nil {
+				return nil, err
+			}
+			if !links[key][src.OpportunityID] {
+				continue
+			}
+			if in.Kind == "introduction_offer" {
+				if intro == "unknown" {
+					intro = in.Value
+				} else if intro != in.Value {
+					intro = "conflict"
+				}
+			}
+			current = append(current, CommitteeClaim{in.Kind, in.Value, claim.ID, src.OpportunityID, ev.ID, ev.Revision, in.ExpiresAt})
+		}
+		if len(current) > 20 {
+			current = nil
+			intro = "incomplete"
+		}
+		rows = append(rows, map[string]any{"contact_id": key, "opportunities": len(links[key]), "claims": current, "introduction": intro, "claims_truncated": current == nil})
 	}
-	return map[string]any{"customer": id, "contacts": rows, "truncated": len(ids) > 100, "basis": "Visible opportunity links only. Verify current role before outreach."}, nil
+	return map[string]any{"customer": id, "contacts": rows, "truncated": len(ids) > 100, "contact_authorized": false, "basis": "Opportunity links and host-reported declarations for the current person revision. Recheck roles, introductions and authority separately."}, nil
 }
 
 type ContributionScenario struct {

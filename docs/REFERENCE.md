@@ -1680,6 +1680,10 @@ Use next_action or buying_links with customer for non-executing guidance or scop
       "additionalProperties": false,
       "description": "record_observation: source-backed work-relevant preference or observation; corrections are append-only",
       "properties": {
+        "account_id": {
+          "description": "Organization for a buying_role or introduction_offer only",
+          "type": "string"
+        },
         "basis": {
           "description": "declared, observed or inferred; caller assertion, not independently verified interpretation",
           "type": "string"
@@ -1723,7 +1727,7 @@ Use next_action or buying_links with customer for non-executing guidance or scop
           "type": "string"
         },
         "kind": {
-          "description": "channel_preference, work_style, interest, business_goal or decision_criterion; never a speculative personality or sensitive-trait label",
+          "description": "channel_preference, work_style, interest, business_goal, decision_criterion, buying_role or introduction_offer; never a speculative personality or sensitive-trait label",
           "type": "string"
         },
         "model": {
@@ -1738,6 +1742,10 @@ Use next_action or buying_links with customer for non-executing guidance or scop
           "type": "string"
         },
         "subject_id": {
+          "type": "string"
+        },
+        "subject_revision": {
+          "description": "Current person revision for a buying_role or introduction_offer",
           "type": "string"
         },
         "supersedes": {

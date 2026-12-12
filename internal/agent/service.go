@@ -2607,11 +2607,15 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return failure("not_found", "customer not found", "Use a visible customer entity.")
 			}
 			if a.Op == "buying_links" {
-				ids := map[string]bool{}
+				entities := map[string]crm.Entity{}
 				for _, entity := range scan.Entities {
-					ids[entity.ID] = true
+					entities[entity.ID] = entity
 				}
-				links, err := s.Store.BuyingLinks(a.Customer, allow, func(id string) bool { return ids[id] })
+				sourceVisible, err := s.evidenceSourceFilter(allow)
+				if err != nil {
+					return storage(err)
+				}
+				links, err := s.Store.BuyingLinks(a.Customer, allow, entities, sourceVisible, now())
 				if err != nil {
 					return storage(err)
 				}

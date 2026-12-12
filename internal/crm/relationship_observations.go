@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,17 +15,19 @@ import (
 var ErrObservation = errors.New("invalid relationship observation")
 
 type ObservationInput struct {
-	SubjectID  string     `json:"subject_id"`
-	Kind       string     `json:"kind" jsonschema:"channel_preference, work_style, interest, business_goal or decision_criterion; never a speculative personality or sensitive-trait label"`
-	Value      string     `json:"value" jsonschema:"Supported work-relevant observation, max 500 bytes; channel_preference uses email/message/call/meeting"`
-	Basis      string     `json:"basis" jsonschema:"declared, observed or inferred; caller assertion, not independently verified interpretation"`
-	Confidence float64    `json:"confidence" jsonschema:"Host-assessed support 0..1, not calibrated personality certainty"`
-	Model      string     `json:"model,omitempty" jsonschema:"Required for inferred observations; host model/version"`
-	ObservedAt string     `json:"observed_at"`
-	ExpiresAt  string     `json:"expires_at"`
-	Status     string     `json:"status" jsonschema:"active, disputed or retracted"`
-	Supersedes string     `json:"supersedes,omitempty" jsonschema:"Append a correction/retraction to the latest record of the same subject and kind"`
-	Evidence   []Evidence `json:"evidence" jsonschema:"1..4 exact quotes from visible, current source revisions linked to this subject"`
+	AccountID       string     `json:"account_id,omitempty" jsonschema:"Organization for a buying_role or introduction_offer only"`
+	SubjectRevision string     `json:"subject_revision,omitempty" jsonschema:"Current person revision for a buying_role or introduction_offer"`
+	SubjectID       string     `json:"subject_id"`
+	Kind            string     `json:"kind" jsonschema:"channel_preference, work_style, interest, business_goal, decision_criterion, buying_role or introduction_offer; never a speculative personality or sensitive-trait label"`
+	Value           string     `json:"value" jsonschema:"Supported work-relevant observation, max 500 bytes; channel_preference uses email/message/call/meeting"`
+	Basis           string     `json:"basis" jsonschema:"declared, observed or inferred; caller assertion, not independently verified interpretation"`
+	Confidence      float64    `json:"confidence" jsonschema:"Host-assessed support 0..1, not calibrated personality certainty"`
+	Model           string     `json:"model,omitempty" jsonschema:"Required for inferred observations; host model/version"`
+	ObservedAt      string     `json:"observed_at"`
+	ExpiresAt       string     `json:"expires_at"`
+	Status          string     `json:"status" jsonschema:"active, disputed or retracted"`
+	Supersedes      string     `json:"supersedes,omitempty" jsonschema:"Append a correction/retraction to the latest record of the same subject and kind"`
+	Evidence        []Evidence `json:"evidence" jsonschema:"1..4 exact quotes from visible, current source revisions linked to this subject"`
 }
 type RelationshipObservation struct {
 	ID              string           `json:"id"`
@@ -51,6 +54,10 @@ func observationID(in ObservationInput) string {
 	return "observation:" + digest(string(raw))
 }
 
+func (in ObservationInput) committee() bool {
+	return in.Kind == "buying_role" || in.Kind == "introduction_offer"
+}
+
 func checkObservationAccess(tx *sql.Tx, c Config, in ObservationInput, access *commandAccess, current bool, depth int) error {
 	if depth > 100 {
 		return ErrNotVisible
@@ -61,6 +68,24 @@ func checkObservationAccess(tx *sql.Tx, c Config, in ObservationInput, access *c
 	}
 	if err := ValidateLink(c, Deal{EntityID: subject}); err != nil {
 		return ErrNotVisible
+	}
+	if in.committee() && current {
+		scan, err := ScanBrain(c)
+		if err != nil {
+			return ErrNotVisible
+		}
+		person, account := false, false
+		for _, entity := range scan.Entities {
+			if entity.ID == subject && entity.Kind == "person" && entity.Revision == in.SubjectRevision {
+				person = true
+			}
+			if entity.ID == in.AccountID && entity.Kind == "organization" {
+				account = true
+			}
+		}
+		if !person || !account {
+			return ErrNotVisible
+		}
 	}
 	for _, ev := range in.Evidence {
 		src, err := sourceFrom(tx, ev.ID)
@@ -79,6 +104,9 @@ func checkObservationAccess(tx *sql.Tx, c Config, in ObservationInput, access *c
 				linked = true
 			}
 		}
+		if in.committee() && (src.OpportunityID == "" || !slices.Contains(src.EntityIDs, subject) || !slices.Contains(src.EntityIDs, in.AccountID)) {
+			return ErrEvidence
+		}
 		if src.OpportunityID != "" {
 			d, err := dealFrom(tx, src.OpportunityID)
 			if err != nil {
@@ -89,6 +117,9 @@ func checkObservationAccess(tx *sql.Tx, c Config, in ObservationInput, access *c
 			}
 			if err = ValidateLink(c, d); err != nil {
 				return ErrNotVisible
+			}
+			if in.committee() && (d.EntityID != in.AccountID || !slices.Contains(d.ContactIDs, subject)) {
+				return ErrEvidence
 			}
 			if d.EntityID == subject {
 				linked = true
@@ -130,7 +161,23 @@ func recordObservation(tx *sql.Tx, actor string, in ObservationInput, now time.T
 	if in.SubjectID == "" || strings.TrimSpace(in.Value) == "" || len(in.Value) > 500 || len(in.Model) > 200 || math.IsNaN(in.Confidence) || in.Confidence < 0 || in.Confidence > 1 || len(in.Evidence) < 1 || len(in.Evidence) > 4 {
 		return bad("subject, value 1..500 bytes, confidence 0..1 and 1..4 source quotes required")
 	}
+	if !in.committee() && (in.AccountID != "" || in.SubjectRevision != "") {
+		return bad("account and subject revision are only for committee evidence")
+	}
+	if in.committee() && (in.Basis != "declared" || in.AccountID == "" || in.SubjectRevision == "" || len(in.Evidence) != 1) {
+		return bad("committee claims require a declaration, account, current person revision and one source")
+	}
 	switch in.Kind {
+	case "buying_role":
+		switch in.Value {
+		case "sponsor", "decision_maker", "evaluator", "procurement", "user", "influencer":
+		default:
+			return bad("unsupported buying role")
+		}
+	case "introduction_offer":
+		if in.Value != "offered" && in.Value != "declined" {
+			return bad("introduction_offer requires offered or declined")
+		}
 	case "channel_preference", "work_style", "interest", "business_goal", "decision_criterion":
 	default:
 		return bad("unsupported observation kind")
@@ -175,8 +222,21 @@ func recordObservation(tx *sql.Tx, actor string, in ObservationInput, now time.T
 		if err != nil {
 			return bad("prior observation missing")
 		}
-		if canonicalEntity(tx, prior.Input.SubjectID) != canonicalEntity(tx, in.SubjectID) || prior.Input.Kind != in.Kind {
+		if canonicalEntity(tx, prior.Input.SubjectID) != canonicalEntity(tx, in.SubjectID) || prior.Input.Kind != in.Kind || prior.Input.AccountID != in.AccountID {
 			return bad("correction must preserve subject and kind")
+		}
+		if in.committee() {
+			if len(prior.Input.Evidence) != 1 {
+				return bad("prior committee evidence missing")
+			}
+			previous, e := sourceMetaFrom(tx, prior.Input.Evidence[0].ID)
+			if e != nil {
+				return out, ErrNotVisible
+			}
+			updated, e := sourceMetaFrom(tx, in.Evidence[0].ID)
+			if e != nil || updated.OpportunityID != previous.OpportunityID {
+				return bad("correction must preserve opportunity")
+			}
 		}
 		var count int
 		if err = tx.QueryRow("SELECT COUNT(*) FROM relationship_observations WHERE supersedes=?", prior.ID).Scan(&count); err != nil {
@@ -192,7 +252,7 @@ func recordObservation(tx *sql.Tx, actor string, in ObservationInput, now time.T
 	return out, err
 }
 
-func (s *Store) relationshipObservations(subject string, start, now time.Time, visible func(Source) bool) ([]RelationshipObservation, error) {
+func (s *Store) relationshipObservations(subject string, start, now time.Time, visible func(Source) bool, account string) ([]RelationshipObservation, error) {
 	rows, err := s.DB.Query("SELECT payload FROM relationship_observations WHERE subject_id=? ORDER BY id", subject)
 	if err != nil {
 		return nil, err
@@ -209,7 +269,9 @@ func (s *Store) relationshipObservations(subject string, start, now time.Time, v
 			rows.Close()
 			return nil, err
 		}
-		all = append(all, out)
+		if out.Input.AccountID == account && out.Input.committee() == (account != "") {
+			all = append(all, out)
+		}
 	}
 	err = rows.Err()
 	rows.Close()

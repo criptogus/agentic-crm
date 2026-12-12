@@ -100,7 +100,7 @@ func (s *Store) RelationshipBrief(entity string, days int, now time.Time, visibl
 		r.Truncated = true
 		r.Evidence = r.Evidence[:100]
 	}
-	observations, e := s.relationshipObservations(entity, start, now, visible)
+	observations, e := s.relationshipObservations(entity, start, now, visible, "")
 	if e != nil {
 		return r, e
 	}

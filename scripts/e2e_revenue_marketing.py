@@ -607,6 +607,53 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         links=ok(invoke('crm_learning',{'op':'buying_links','customer':fit_customer['id']}))
         assert links['contacts']==[],links
         denied(invoke('crm_learning',{'op':'next_action','customer':'native:missing'}),'not_found')
+        def new_person(key):
+            return ok(invoke('crm_save_entity',{'key':key,'entity':{'kind':'person','name':'Committee '+label}}))['value']
+        buyer=new_person('buyer')
+        other=new_person('namesake')
+        account=fit_customer['id']
+        committee=ok(invoke('crm_save_opportunity',{'key':'committee','opportunity':{
+            'title':'Synthetic committee','entity_id':account,'stage':'won','currency':'USD',
+            'contact_ids':[buyer['id'],other['id']]}}))['value']
+        quote='I evaluate this purchase and offered an introduction.'
+        source=ok(invoke('crm_sources',{'op':'record','key':'committee-proof','source':{
+            'kind':'meeting','external_ref':label+'-committee','opportunity_id':committee['id'],
+            'entity_ids':[account,buyer['id']],'occurred_at':stamp,'text':quote,'visibility':'private'}}))['value']
+        declaration=dict(claim,kind='buying_role',value='evaluator',subject_id=buyer['id'],
+                         subject_revision=buyer['revision'],account_id=account,
+                         evidence=[dict(kind='source',id=source['id'],revision=source['revision'],quote=quote)])
+        def role(key, **changes):
+            return invoke('crm_learning',{'op':'record_observation','key':key,'observation':dict(declaration,**changes)})
+        denied(role('wrong-buyer',subject_id=other['id'],subject_revision=other['revision']))
+        denied(role('guess-role',basis='inferred',model='test-v1'))
+        role_id=ok(role('buyer-role'))['value']['id']
+        offer=ok(role('intro',kind='introduction_offer',value='offered'))['value']
+        def committee_links():
+            result=ok(invoke('crm_learning',{'op':'buying_links','customer':account}))
+            assert not result['contact_authorized'] and quote not in json.dumps(result)
+            return {c['contact_id']:c for c in result['contacts']}
+        by_id=committee_links()
+        assert by_id[other['id']]['claims']==[] and by_id[buyer['id']]['introduction']=='offered',by_id
+        assert role_id in [r['observation_id'] for r in by_id[buyer['id']]['claims']]
+        private=ok(cli('manager','crm_learning',{'op':'buying_links','customer':account}))
+        assert role_id not in json.dumps(private) and source['id'] not in json.dumps(private)
+        refusal='I decline the introduction.'
+        refused=ok(invoke('crm_sources',{'op':'record','key':'declined-proof','source':{
+            'kind':'email','external_ref':label+'-refusal','opportunity_id':committee['id'],
+            'entity_ids':[account,buyer['id']],'occurred_at':stamp,'text':refusal,'visibility':'private'}}))['value']
+        refusal_evidence=[dict(kind='source',id=refused['id'],revision=refused['revision'],quote=refusal)]
+        refusal_claim=ok(role('declined',kind='introduction_offer',value='declined',evidence=refusal_evidence))['value']
+        assert committee_links()[buyer['id']]['introduction']=='conflict'
+        ok(role('intro-retract',kind='introduction_offer',value='offered',supersedes=offer['id'],status='retracted'))
+        assert committee_links()[buyer['id']]['introduction']=='declined'
+        ok(role('decline-retract',kind='introduction_offer',value='declined',evidence=refusal_evidence,
+                supersedes=refusal_claim['id'],status='retracted'))
+        assert committee_links()[buyer['id']]['introduction']=='unknown'
+        ok(invoke('crm_save_entity',{'key':'changed-company','entity':{'kind':'person','name':buyer['name'],
+            'id':buyer['id'],'expected_revision':buyer['revision'],'metadata':{'company':'Different employer'}}}))
+        assert committee_links()[buyer['id']]['claims']==[]
+        denied(role('stale-role'))
+        checks.append(label+': buying roles, private evidence, namesakes, retracted introduction and employer change')
         updated_fit=ok(invoke('crm_save_entity',{'key':'fit-mismatch','entity':{'id':fit_customer['id'],'expected_revision':fit_customer['revision'],'kind':'organization','name':'Synthetic fit '+label,'metadata':{'profile_installed_model':'model-b','profile_operating_sites':'2','profile_objective':'implementation'}}}))['value']
         mismatch=ok(invoke('crm_learning',{'op':'recommendations','customer':fit_customer['id']}))
         assert mismatch['customer_revision']==updated_fit['revision']
@@ -729,6 +776,6 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 58, checks
+assert len(checks) == 61, checks
 assert {c.split(':')[0] for c in checks if 'matched acquisition census' in c} == {'CLI','MCP','HTTP'}
 print(json.dumps({'passed': len(checks), 'checks': checks}))
