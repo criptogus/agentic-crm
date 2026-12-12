@@ -111,6 +111,9 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         assert ok(call('crm_marketing',args))['replayed']
         read=ok(call('crm_reports',{'kind':'unit_economics','snapshot_id':saved['id']}))
         assert read==saved,read
+        scenario=ok(call('crm_reports',{'kind':'contribution','snapshot_id':saved['id']}))
+        assert scenario['payback_months']==1 and scenario['net_contribution_per_customer_minor']==7750 and scenario['incremental_cac_minor'] is None,scenario
+        denied(call('crm_reports',{'kind':'contribution','snapshot_id':saved['id'],'prior_snapshot_id':saved['id']}),'invalid_input')
         compact=ok(call('crm_reports',{'kind':'unit_economics','snapshot_id':saved['id'],'output':{'fields':['cac.value','ltv.value']}}))
         assert compact['cac']['value']==1000 and compact['ltv']['value']==8750,compact
         bad=dict(payload,coverage_complete=False)
@@ -297,10 +300,15 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         assert ok(invoke('crm_learning',{'op':'record_observation','key':'channel-retry','observation':claim}))['value']['id']==observation['id']
         brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
         assert brief['preferred_channel']=='message' and len(brief['observations'])==1,brief
+        guidance={'op':'next_action','customer':entity_id}
+        tip=ok(invoke('crm_learning',guidance))
+        assert tip['declared_channel']=='message' and tip['action']=='wait' and not tip['contact_authorized'],tip
+        assert secret_src['id'] not in json.dumps(tip)
         disagree=dict(claim,value='email')
         second=ok(invoke('crm_learning',{'op':'record_observation','key':'channel-conflict','observation':disagree}))['value']
         brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
         assert brief['preferred_channel'] is None and brief['conflicts']==['channel_preference'],brief
+        assert ok(invoke('crm_learning',guidance))['reason']=='resolve_channel_conflict'
         retract=dict(disagree,status='retracted',supersedes=second['id'])
         ok(invoke('crm_learning',{'op':'record_observation','key':'channel-retract','observation':retract}))
         brief=ok(invoke('crm_learning',{'op':'relationship','entity_id':entity_id}))
@@ -523,6 +531,11 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
             ok(invoke('crm_revenue',{'op':'record_event','key':'fit-paid-'+seed_product,'event':{'opportunity_id':fit_deal['id'],'expected_version':fit_deal['version'],'customer':fit_customer['id'],'product':seed_product,'kind':'paid','quantity':1,'unit_price_minor':100,'currency':'USD','occurred_at':stamp,'source_ref':'synthetic-fit','external_ref':label+'-'+seed_product,'evidence':[{'kind':'source','id':fit_source['id'],'revision':fit_source['revision'],'quote':'Synthetic equipment and diagnostic were paid.'}]}}))
         fit_rows=ok(invoke('crm_learning',{'op':'recommendations','customer':fit_customer['id']}))['recommendations']
         assert {r['product_id'] for r in fit_rows if r['review_ready']}=={'equipment','consumable','implementation'},fit_rows
+        tip=ok(invoke('crm_learning',{'op':'next_action','customer':fit_customer['id']}))
+        assert tip['action']=='review_offer' and tip['recommendation']['product_id']==fit_rows[0]['product_id'] and not tip['contact_authorized'],tip
+        links=ok(invoke('crm_learning',{'op':'buying_links','customer':fit_customer['id']}))
+        assert links['contacts']==[],links
+        denied(invoke('crm_learning',{'op':'next_action','customer':'native:missing'}),'not_found')
         updated_fit=ok(invoke('crm_save_entity',{'key':'fit-mismatch','entity':{'id':fit_customer['id'],'expected_revision':fit_customer['revision'],'kind':'organization','name':'Synthetic fit '+label,'metadata':{'profile_installed_model':'model-b','profile_operating_sites':'2','profile_objective':'implementation'}}}))['value']
         mismatch=ok(invoke('crm_learning',{'op':'recommendations','customer':fit_customer['id']}))
         assert mismatch['customer_revision']==updated_fit['revision']

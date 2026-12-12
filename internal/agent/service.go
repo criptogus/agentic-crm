@@ -248,7 +248,7 @@ type LearningInput struct {
 	Observation   *crm.ObservationInput   `json:"observation,omitempty" jsonschema:"record_observation: source-backed work-relevant preference or observation; corrections are append-only"`
 	EntityID      string                  `json:"entity_id,omitempty" jsonschema:"relationship: required visible entity ID"`
 	ResponseOptions
-	Op            string                  `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_decision, decisions, record_observation"`
+	Op            string                  `json:"op,omitempty" jsonschema:"messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, next_action, buying_links, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_decision, decisions, record_observation"`
 	NPS           *crm.NPSInput           `json:"nps,omitempty"`
 	GroupBy       string                  `json:"group_by,omitempty" jsonschema:"nps: product, owner or month"`
 	Customer      string                  `json:"customer,omitempty" jsonschema:"recommendations: required visible entity ID; offers: optional entity ID (or opportunity:<id>)"`
@@ -271,6 +271,7 @@ type LearningInput struct {
 }
 
 type ReportsInput struct {
+	PriorSnapshotID      string `json:"prior_snapshot_id,omitempty" jsonschema:"contribution: optional adjacent prior period"`
 	EvaluationEvidenceID string `json:"evaluation_evidence_id,omitempty" jsonschema:"ltv_monitor: later immutable LTV history import; evaluated without retraining"`
 	EvidenceID           string `json:"evidence_id,omitempty" jsonschema:"cac_reconciliation, ltv_forecast or ltv_monitor: immutable evidence import ID"`
 	InitialValue         *int64 `json:"initial_value_minor,omitempty" jsonschema:"ltv_forecast: known initial purchase value for a new customer in the imported population"`
@@ -278,7 +279,7 @@ type ReportsInput struct {
 	Customer             string `json:"customer,omitempty" jsonschema:"commercial: optional visible entity ID for a customer-specific brief"`
 	IncludeAds           bool   `json:"include_ads,omitempty" jsonschema:"commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view"`
 	ResponseOptions
-	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"`
+	Kind    string          `json:"kind,omitempty" jsonschema:"summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, contribution, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"`
 	GroupBy string          `json:"group_by,omitempty" jsonschema:"For scoreboard: agent, person (default) or team"`
 	Days    int             `json:"days,omitempty" jsonschema:"For pipeline_history: look-back window in days (1..730, default 90); for owner and panel: 1..90, default 7"`
 	Audit   crm.AuditFilter `json:"audit,omitempty" jsonschema:"For access_audit (requires audit:read): filter by actor, record_id, decision or since"`
@@ -1656,7 +1657,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				}
 				data = v
 			}
-		case "unit_economics":
+		case "unit_economics", "contribution":
 			if denied := s.economicsAccess(); denied != nil {
 				return *denied
 			}
@@ -1668,6 +1669,21 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			data = v
+			if a.Kind == "contribution" {
+				var prior *crm.EconomicsSnapshot
+				if a.PriorSnapshotID != "" {
+					p, err := s.Store.EconomicsSnapshot(a.PriorSnapshotID)
+					if err != nil {
+						return storage(err)
+					}
+					prior = &p
+				}
+				scenario, err := crm.Contribution(v, prior)
+				if err != nil {
+					return invalid(err)
+				}
+				data = scenario
+			}
 		case "commercial":
 			if denied := s.authorizeAll("analytics:read", "opportunities:read", "brain:read"); denied != nil {
 				return *denied
@@ -1811,7 +1827,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = map[string]any{"entries": v, "retention_days": s.Brain.Access.AuditDays(), "note": "Who read which record and every refusal; no content or queries are stored."}
 		default:
-			return invalid(errors.New("kind must be summary, owner, panel, analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"))
+			return invalid(errors.New("kind must be summary, owner, panel, analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, contribution, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit"))
 		}
 
 	case "crm_events":
@@ -2556,7 +2572,10 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			data = v
-		case "recommendations":
+		case "recommendations", "next_action", "buying_links":
+			if a.Op != "recommendations" && !s.Brain.ModuleOn("revenue") {
+				return failure("module_disabled", "revenue module required", "Check configuration.")
+			}
 			if denied := s.authorizeAll("brain:read", "sources:read", "revenue:read", "opportunities:read"); denied != nil {
 				return *denied
 			}
@@ -2578,6 +2597,18 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if customer == nil {
 				return failure("not_found", "customer not found", "Use a visible customer entity.")
 			}
+			if a.Op == "buying_links" {
+				ids := map[string]bool{}
+				for _, entity := range scan.Entities {
+					ids[entity.ID] = true
+				}
+				links, err := s.Store.BuyingLinks(a.Customer, allow, func(id string) bool { return ids[id] })
+				if err != nil {
+					return storage(err)
+				}
+				data = links
+				break
+			}
 			sourceVisible, e := s.evidenceSourceFilter(allow)
 			if e != nil {
 				return storage(e)
@@ -2587,6 +2618,16 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 				return storage(e)
 			}
 			data = v
+			if a.Op == "next_action" {
+				if a.Days < 0 || a.Days > 730 {
+					return invalid(errors.New("days must be 0..730"))
+				}
+				brief, err := s.Store.RelationshipBrief(a.Customer, a.Days, now(), sourceVisible)
+				if err != nil {
+					return storage(err)
+				}
+				data = crm.NextCommercialAction(v, brief)
+			}
 		case "offers":
 			v, e := s.Store.Offers(s.Brain, allow, a.Customer, a.MinSupport, s.entityVisible, sourceAllowed)
 			if e != nil {
@@ -2636,7 +2677,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			}
 			data = v
 		default:
-			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, decisions, record_decision or record_observation"))
+			return invalid(errors.New("op must be messages, record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, next_action, buying_links, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, decisions, record_decision or record_observation"))
 		}
 
 	case "crm_backups":

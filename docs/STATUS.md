@@ -1,4 +1,4 @@
-# Status — alpha 0.25
+# Status — alpha 0.26
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -13,6 +13,10 @@ Host routines have a documented [operating contract](AGENT-OPERATIONS.md) and an
 optional deterministic coordinator. Source connectors, scheduler registration and
 live pilot acceptance must be provided and verified by the host; they are not
 automatically activated by CRM setup.
+
+## v0.26.0
+
+[Decision history, quote reconciliation and commercial guidance](releases/v0.26.0.md) are available. Production pilot evidence remains separate.
 
 ## v0.25.1
 

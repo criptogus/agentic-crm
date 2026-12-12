@@ -1485,7 +1485,7 @@ List saved assessments (op=list), optionally reserve budget (op=reserve), or sav
 
 ## crm_learning
 
-Record evidence-backed work-relevant relationship observations and corrections with op=record_observation; op=relationship shows active/expired/disputed/retracted claims, conflicts and explicit channel preferences. Learn what converts: evidence-linked interaction counts without inferred preferences (relationship), message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal and a backtest of how well that estimate predicted real outcomes (win_score, calibration), owner-configured catalog fit rules over visible paid facts (recommendations, customer required), ordered first purchases (offers), log decisions and reported results (record_decision), read by opportunity (decisions), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes, won-vs-lost benchmark, coaching and follow-through (review, benchmark, coach), versioned sales/SDR/outbound playbooks with evidence refs — save creates a draft version, activate publishes (playbook, activate_playbook, playbooks) — and the weekly learning report (weekly).
+Use next_action or buying_links with customer for non-executing guidance or scoped contacts. Record evidence-backed work-relevant relationship observations and corrections with op=record_observation; op=relationship shows active/expired/disputed/retracted claims, conflicts and explicit channel preferences. Learn what converts: evidence-linked interaction counts without inferred preferences (relationship), message performance by tag and timing (messages), record replies (record_response), A/B tests with CRM-assigned variants (experiment, assign, experiments, decide), ideal customer profile and fit score (icp, fit), chance of winning each open deal and a backtest of how well that estimate predicted real outcomes (win_score, calibration), owner-configured catalog fit rules over visible paid facts (recommendations, customer required), ordered first purchases (offers), log decisions and reported results (record_decision), read by opportunity (decisions), NPS answers, report and surveys due (record_nps, nps, nps_due), conversation reviews with exact quotes, won-vs-lost benchmark, coaching and follow-through (review, benchmark, coach), versioned sales/SDR/outbound playbooks with evidence refs — save creates a draft version, activate publishes (playbook, activate_playbook, playbooks) — and the weekly learning report (weekly).
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -1502,7 +1502,7 @@ Record evidence-backed work-relevant relationship observations and corrections w
 | `min_support` | integer | offers: minimum customers who bought both products (default 5) |
 | `nps` | null object |  |
 | `observation` | null object | record_observation: source-backed work-relevant preference or observation; corrections are append-only |
-| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_decision, decisions, record_observation |
+| `op` | string | messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, next_action, buying_links, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_decision, decisions, record_observation |
 | `opportunity_id` | string |  |
 | `output` | null object | Optional read output controls |
 | `playbook` | null object |  |
@@ -1766,7 +1766,7 @@ Record evidence-backed work-relevant relationship observations and corrections w
       ]
     },
     "op": {
-      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_decision, decisions, record_observation",
+      "description": "messages (default), record_response, experiment, assign, experiments, decide, icp, fit, win_score, calibration, offers, recommendations, next_action, buying_links, record_nps, nps, nps_due, review, playbook, activate_playbook, playbooks, benchmark, coach, weekly, relationship, record_decision, decisions, record_observation",
       "type": "string"
     },
     "opportunity_id": {
@@ -3337,7 +3337,7 @@ Import immutable financial evidence with economics_evidence. Record an immutable
 
 ## crm_reports
 
-Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence_id and evaluation_evidence_id; reports drift and abstention without refitting. Automatically reconcile imported CAC controls (kind=cac_reconciliation) and forecast finite-horizon contribution with temporal calibration gates (kind=ltv_forecast). Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), panel (single aggregate: digest, pipeline, tiers, follow-up closure rate, identity triage queue), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
+Use kind=contribution with snapshot_id for payback, net contribution and optional prior_snapshot_id for incremental CAC. Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence_id and evaluation_evidence_id; reports drift and abstention without refitting. Automatically reconcile imported CAC controls (kind=cac_reconciliation) and forecast finite-horizon contribution with temporal calibration gates (kind=ltv_forecast). Read immutable declared full CAC and LTV scenario snapshots with kind=unit_economics and snapshot_id. Commercial analytics (kind=commercial): visible customer economics, opportunity cohort conversion, stage diagnostics and optional scoped ad spend. Read commercial and operational reports: owner (plain-language report for the workspace owner), panel (single aggregate: digest, pipeline, tiers, follow-up closure rate, identity triage queue), summary (analytics + fulfillment), analytics, fulfillment, scoreboard or pipeline_history.
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -3349,8 +3349,9 @@ Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence
 | `group_by` | string | For scoreboard: agent, person (default) or team |
 | `include_ads` | boolean | commercial: explicitly request workspace ad spend; requires marketing module, marketing read and an unrestricted entity/opportunity view |
 | `initial_value_minor` | null integer | ltv_forecast: known initial purchase value for a new customer in the imported population |
-| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit |
+| `kind` | string | summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, contribution, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit |
 | `output` | null object | Optional read output controls |
+| `prior_snapshot_id` | string | contribution: optional adjacent prior period |
 | `snapshot_id` | string | unit_economics: required immutable economics snapshot ID |
 
 <details>
@@ -3416,7 +3417,7 @@ Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence
       ]
     },
     "kind": {
-      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit",
+      "description": "summary (default: analytics + fulfillment), owner (plain-language report for the workspace owner, in config language), panel (single aggregate: digest + pipeline + tiers + follow-up closure + triage queue), analytics, fulfillment, scoreboard, pipeline_history, commercial, unit_economics, contribution, cac_reconciliation, ltv_forecast, ltv_monitor or access_audit",
       "type": "string"
     },
     "output": {
@@ -3440,6 +3441,10 @@ Monitor a frozen LTV model against later cohorts with kind=ltv_monitor, evidence
         "null",
         "object"
       ]
+    },
+    "prior_snapshot_id": {
+      "description": "contribution: optional adjacent prior period",
+      "type": "string"
     },
     "snapshot_id": {
       "description": "unit_economics: required immutable economics snapshot ID",
