@@ -219,8 +219,8 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 		return r, e
 	}
 	type entry struct {
-		deal Deal
-		at   string
+		id, entity, owner, category, at string
+		products                        []string
 	}
 	var entries []entry
 	for rows.Next() {
@@ -230,10 +230,16 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 			rows.Close()
 			return r, e
 		}
-		if e = json.Unmarshal(raw, &v.deal); e != nil {
+		var d Deal
+		if e = json.Unmarshal(raw, &d); e != nil {
 			rows.Close()
 			return r, e
 		}
+		v.category = categoryOf(d)
+		if v.category != "open" && (v.category != "won" || len(d.Products) == 0) {
+			continue
+		}
+		v.id, v.entity, v.owner, v.products = d.ID, d.EntityID, d.Owner, d.Products
 		entries = append(entries, v)
 	}
 	rows.Close()
@@ -245,7 +251,7 @@ func (s *Store) Offers(c Config, allow func(string) bool, customer string, minSu
 	owners := map[string]string{}
 	openByCustomer := map[string]bool{}
 	for _, v := range entries {
-		d := v.deal
+		d := Deal{ID: v.id, EntityID: v.entity, Owner: v.owner, Products: v.products, Category: v.category}
 		if allow != nil && !allow(d.ID) || len(views) > 0 && views[0] != nil && d.EntityID != "" && !views[0](d.EntityID) {
 			continue
 		}

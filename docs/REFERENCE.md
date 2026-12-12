@@ -2036,6 +2036,10 @@ Record evidence-backed work-relevant relationship observations and corrections w
           "description": "For a result only, supply the original decision ID and outcome",
           "type": "string"
         },
+        "model_version": {
+          "description": "Immutable model release identifier, not a prompt",
+          "type": "string"
+        },
         "opportunity_id": {
           "type": "string"
         },
@@ -2045,6 +2049,14 @@ Record evidence-backed work-relevant relationship observations and corrections w
         },
         "product": {
           "description": "Catalog ID required for offer",
+          "type": "string"
+        },
+        "quote_id": {
+          "description": "Bind an offer to one pre-send quote version for automatic reconciliation",
+          "type": "string"
+        },
+        "strategy_version": {
+          "description": "Immutable commercial strategy identifier",
           "type": "string"
         }
       },

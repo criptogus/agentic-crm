@@ -55,3 +55,56 @@ result under another key is refused. No correction workflow exists yet.
 Returns the newest 100 decisions, with truncated=true if older entries exist.
 The store creates two additive tables on open. Back up before upgrade.
 Run python3 scripts/verify.py for synthetic regression coverage.
+
+## Versioned offers and automatic reconciliation
+
+Supply optional immutable identifiers when creating a decision. Record the actual
+model release and strategy revision used by the host. Leave unavailable values
+absent. These labels are self-reported and cannot be edited by a result command.
+Use 1–128 ASCII characters starting with a letter or digit, followed by letters,
+digits or `._:/@+-`. Never include credentials, prompts or customer details.
+
+```json
+{"op":"record_decision","key":"choice-2","sales_decision":{"opportunity_id":"opp-1","action":"offer","product":"seat","model_version":"synthetic/model@2.1","strategy_version":"expansion-v3","quote_id":"quote-v2-id"}}
+```
+
+Bind at most one decision to each exact quote ID before sending, while awaiting
+approval or approved. The opportunity and product must match. Binding and seeing
+quote details require the revenue module and revenue:read. A revised quote needs
+a new binding. Existing unlinked decisions are never matched by guesswork.
+
+When crm_revenue quote_status records accepted or declined with a receipt
+reference or source, the same transaction stores accepted or rejected for the
+linked decision. A send, internal approval, expiration or silence cannot settle it.
+The CRM trusts the recorded status and does not independently verify the provider.
+No receipt text is copied into the decision. The read contract is:
+
+| reconciliation | outcome | Agent handling |
+| --- | --- | --- |
+| unconfirmed | Agent report or unknown | Await evidence |
+| quote_only | Quote answer | Count once as a recorded answer |
+| matched | Both agree | Count once |
+| conflict | Original agent report | Review quote_outcome separately and exclude from training |
+
+Without revenue visibility, only the original agent report or unknown is shown.
+Two additive tables store version context and quote answers on database open.
+
+## Scale baseline
+
+Run `python3 scripts/benchmark_sales.py` to create artifacts/sales-scale.json.
+The command checks result identities, support counts and sample completeness.
+Local synthetic run on macOS arm64, Go 1.27.1, 2026-12-12:
+
+| Opportunities | Decision read p95 | Report write p95 | Ordered offers |
+| ---: | ---: | ---: | ---: |
+| 10,000 | 233 µs | 370 µs | 27.84 ms |
+| 100,000 | 195 µs | 282 µs | 306.28 ms |
+| 1,000,000 | 183 µs | 212 µs | 3,125 ms |
+
+Decision tests use one initial decision per opportunity, owner-scoped in-process
+service calls, one warm-up and 30 serial samples per operation. Offers use a
+separate database, 40% won deals, three products, unrestricted visibility and
+one customer lookup over the whole cohort per size. Timings exclude setup,
+network and process startup. Small sample variation is expected. The offer
+scan remains linear for this mix. Test segment cardinality and concurrent
+traffic before setting deployment latency targets.

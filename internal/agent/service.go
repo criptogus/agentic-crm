@@ -604,6 +604,14 @@ func (s Service) executeCommand(cmd crm.Command) (crm.CommandResult, *Failure) {
 			return crm.CommandResult{}, denied.Error
 		}
 	}
+	if cmd.SalesDecision != nil && cmd.SalesDecision.QuoteID != "" {
+		if !s.Brain.ModuleOn("revenue") {
+			return crm.CommandResult{}, &Failure{Code: "module_disabled", Message: "revenue module required"}
+		}
+		if denied := s.authorize("revenue:read"); denied != nil {
+			return crm.CommandResult{}, denied.Error
+		}
+	}
 	if cmd.Operation == "record_economics" || cmd.Operation == "record_economics_evidence" {
 		if denied := s.economicsAccess(); denied != nil {
 			return crm.CommandResult{}, denied.Error
@@ -2355,7 +2363,12 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 		if e := decode(raw, &a); e != nil {
 			return invalid(e)
 		}
-		allow, err := s.visibleOpportunities()
+		// Decision operations verify the single current owner in their transaction.
+		var allow func(string) bool
+		var err error
+		if a.Op != "decisions" && a.Op != "record_decision" {
+			allow, err = s.visibleOpportunities()
+		}
 		if err != nil {
 			return storage(err)
 		}
@@ -2455,7 +2468,7 @@ func (s Service) call(ctx context.Context, name string, raw json.RawMessage) Res
 			if a.OpportunityID == "" {
 				return invalid(errors.New("opportunity_id required"))
 			}
-			rows, e := s.Store.SalesDecisions(a.OpportunityID, s.canSeeOwner)
+			rows, e := s.Store.SalesDecisions(a.OpportunityID, s.canSeeOwner, s.Brain.ModuleOn("revenue") && s.authorize("revenue:read") == nil)
 			if e != nil {
 				return Result{Error: mapStorageError(e)}
 			}

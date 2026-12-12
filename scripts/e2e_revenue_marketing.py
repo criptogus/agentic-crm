@@ -381,12 +381,38 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
         decision.update(quote_id=quote2['id'], payload_hash=quote2['payload_hash'])
         approved = ok(cli('manager', 'crm_revenue', {'op': 'decide_quote', 'key': label + '-approve', 'decision': decision}))['value']
         assert approved['state'] == 'approved' and approved['approved_by'] == 'manager', approved
+        context = {'opportunity_id':opp['id'],'action':'offer','product':'seat',
+                   'quote_id':quote2['id'],'model_version':'synthetic/model@2.1','strategy_version':'expansion-v3'}
+        def bind(key, **overrides):
+            return invoke('crm_learning',{'op':'record_decision','key':key,'sales_decision':dict(context,**overrides)})
+        denied(bind('wrong-product',product='equipment'))
+        denied(bind('stale-quote',quote_id=quote['id']))
+        denied(bind('bad-version',model_version='not a version'))
+        linked = ok(bind('bind'))['value']['decision_id']
+        denied(bind('duplicate-bind'))
+        def linked_row():
+            return next(x for x in ok(invoke('crm_learning',history_args))['items'] if x['id']==linked)
+        assert linked_row()['reconciliation']=='unconfirmed'
         ok(invoke('crm_revenue', {'op': 'quote_status', 'key': 'send', 'update': {'quote_id': quote2['id'], 'status': 'sent'}}))
         denied(invoke('crm_revenue', {'op': 'quote_status', 'key': 'no-proof', 'update': {'quote_id': quote2['id'], 'status': 'accepted'}}))
         denied(invoke('crm_revenue', {'op': 'quote_status', 'key': 'private-proof', 'update': {
             'quote_id': quote2['id'], 'status': 'accepted', 'source_id': private_source['id']}}), 'not_found')
+        denied(invoke('crm_revenue', {'op':'quote_status','key':'blank','update':{
+            'quote_id':quote2['id'],'status':'accepted','receipt_ref':'   '}}))
+        assert linked_row()['outcome']=='unknown'
         accepted = ok(invoke('crm_revenue', {'op': 'quote_status', 'key': 'accept', 'update': {'quote_id': quote2['id'], 'status': 'accepted', 'receipt_ref': 'synthetic-signature-' + label}}))['value']
         assert accepted['state'] == 'accepted', accepted
+        assert ok(bind('bind'))['replayed']
+        row = linked_row()
+        assert row['outcome']=='accepted' and row['reconciliation']=='quote_only' and row['quote_answered_at'],row
+        assert row['model_version']==context['model_version'] and row['strategy_version']==context['strategy_version']
+        assert 'synthetic-signature' not in json.dumps(row)
+        reported = {'opportunity_id':opp['id'],'decision_id':linked,'outcome':'rejected'}
+        denied(invoke('crm_learning',{'op':'record_decision','key':'rewrite','sales_decision':dict(reported,model_version='changed')}))
+        ok(invoke('crm_learning',{'op':'record_decision','key':'conflicting-report','sales_decision':reported}))
+        row=linked_row()
+        assert row['outcome']=='rejected' and row['quote_outcome']=='accepted' and row['reconciliation']=='conflict',row
+        checks.append(label + ': exact quote reconciliation, version provenance and conflicting report')
         versions = ok(invoke('crm_revenue', {'op': 'quotes', 'opportunity_id': opp['id']}))['quotes']
         assert [v['state'] for v in versions] == ['superseded', 'accepted'], versions
         history = ok(invoke('crm_revenue', {'op':'product_history','customer':entity_id}))
@@ -619,5 +645,5 @@ with tempfile.TemporaryDirectory(prefix='crm-revenue-marketing-e2e-') as tmp:
     checks.append('CLI: complete-view ads, disabled marketing and brain-projected economics')
     checks.append('owner CLI: subject export and erase cover marketing identities, consent, touches and enrollment')
 
-assert len(checks) == 52, checks
+assert len(checks) == 55, checks
 print(json.dumps({'passed': len(checks), 'checks': checks}))

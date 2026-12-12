@@ -336,7 +336,7 @@ func updateQuote(tx *sql.Tx, in QuoteUpdateInput, now time.Time) (Quote, error) 
 		if in.Status == "accepted" && expired {
 			return q, errors.New("quote expired before acceptance; create a new version")
 		}
-		if in.ReceiptRef == "" && in.SourceID == "" {
+		if strings.TrimSpace(in.ReceiptRef) == "" && in.SourceID == "" {
 			return q, errors.New("receipt_ref or source_id required as proof of the customer's answer")
 		}
 	case "expired":
@@ -352,6 +352,16 @@ func updateQuote(tx *sql.Tx, in QuoteUpdateInput, now time.Time) (Quote, error) 
 	}
 	if in.SourceID != "" {
 		q.SourceID = in.SourceID
+	}
+	// Keep the agent report independent. Never reuse a prior send receipt.
+	if in.Status == "accepted" || in.Status == "declined" {
+		outcome := "accepted"
+		if in.Status == "declined" {
+			outcome = "rejected"
+		}
+		if _, err := tx.Exec("INSERT INTO decision_answers(decision_id,outcome,at) SELECT decision_id,?,? FROM decision_context WHERE quote_id=?", outcome, q.UpdatedAt, q.ID); err != nil {
+			return q, err
+		}
 	}
 	return q, putQuote(tx, q, false)
 }

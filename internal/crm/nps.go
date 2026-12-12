@@ -177,7 +177,11 @@ func (s *Store) latestNPS(allow func(string) bool, views ...func(string) bool) (
 // Entity-only answers need an unambiguous visible customer relationship. Sources
 // and projected entities may further narrow visibility through caller callbacks.
 func (s *Store) npsVisibility(allow func(string) bool, views ...func(string) bool) (func(string, string, string) bool, error) {
-	deals, e := s.Deals()
+	var deals []Deal
+	var e error
+	if allow != nil {
+		deals, e = s.Deals()
+	}
 	if e != nil {
 		return nil, e
 	}

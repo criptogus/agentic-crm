@@ -1,6 +1,6 @@
 # Roadmap: trustworthy commercial operations by AI agents
 
-Updated 2026-12-11. This is the delivery roadmap; [STATUS](STATUS.md) describes
+Updated 2026-12-12. This is the delivery roadmap; [STATUS](STATUS.md) describes
 implemented capabilities and [PRD](PRD.md) retains the original requirements.
 Phases below are ordered by dependency, not promised calendar dates. The owner
 controls deployment, spending, data access and outbound authority.
@@ -20,8 +20,8 @@ evidence below before claiming live effectiveness. See the [P0 contract](SALES-D
 
 | Priority | Target | Scope and acceptance |
 | --- | --- | --- |
-| P0 | 0.26 | Ordered purchases and mature 30/60/90/180-day cohorts with uncertainty. Reject reversed, simultaneous and duplicate support. Next, benchmark 10k/100k/1M deals and test department-specific opportunity conflicts. |
-| P0 | 0.27 | Persist scoped decisions and reported results with replay protection. Next, reconcile independently verified receipts, corrections, policy/model versions and cost without treating unknown as lost. |
+| P0 | 0.26 | Ordered purchases and mature 30/60/90/180-day cohorts with uncertainty. Reject reversed, simultaneous and duplicate support. Measured 10k/100k/1M deals. Next, reduce full-cohort scans and test department-specific opportunity conflicts. |
+| P0 | 0.27 | Persist scoped decisions and reported results with replay protection. Model and strategy versions plus exact quote reconciliation implemented. Next, verify independent provider receipts, corrections, policy version and costs. |
 | P1 | 0.28 | Relationship memory with evidence, expiry and contradiction handling. Verify explicit preferences override inferred patterns. |
 | P1 | 0.29 | Rank action, product, channel and timing including waiting. Compare segmented predictions against a temporal baseline and abstain on sparse data. |
 | P1 | 0.30 | Cohort LTV, marginal CAC, payback, attribution and gross profit scenarios. Reconcile to a known financial ledger and report gaps. |

@@ -136,3 +136,9 @@ screenshots; test desktop/mobile, keyboard, loading/empty/error/recovery states,
 linked opportunity titles and exact-payload approval. The Verify workflow runs this
 as a separate required evidence job. Use `scripts/measure_mcp.py` for repeatable
 role-specific discovery measurements; bytes are not billed model tokens.
+
+
+For decision or offer performance changes, run `python3 scripts/benchmark_sales.py`.
+Inspect all three sizes in artifacts/sales-scale.json. Report serial service
+percentiles separately from full-cohort offer timings. Never infer host latency
+or production throughput from these synthetic fixtures.
