@@ -31,7 +31,7 @@ exposure, multi-runtime acceptance and four weeks of operations remain open. See
 | P1 | 0.29 | Rank action, product, channel and timing including waiting. Scoped commitment review dates and stale evidence holds implemented. Compare segmented predictions against a temporal baseline and abstain on sparse data. |
 | P1 | 0.30 | Cohort LTV, marginal CAC, payback, attribution and gross profit scenarios. Daily census and ledger contribution checks implemented. Validate with an authoritative financial export. |
 | P2 | 0.31 | [Declared buying roles and introductions](RELATIONSHIP-OBSERVATIONS.md) implemented. Synthetic tests cover changed employers, namesakes, contradictory offers and private evidence. Live acceptance pending. |
-| P2 | 0.32 | Version experiments and measure incremental margin with holdouts, uncertainty and rollback. |
+| P2 | 0.32 | [Versioned holdout and rollback review](STRATEGY-REVIEW.md) implemented. Controlled exposure and host rollback evidence pending. |
 | P2 | 0.33 | Coordinate persistent objectives across agents. Prove concurrent claims and retries cannot duplicate contact. |
 | P2 | 0.34 | Certify adapters and runtimes against identical native and external-brain journeys including rename and restore. |
 | P3 | 1.0 | Publish compatibility and recovery evidence plus a four-week pilot with overdue commitments, interventions, cost and outcome coverage. |

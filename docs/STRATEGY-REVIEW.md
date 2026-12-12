@@ -51,3 +51,56 @@ Exit 0 indicates complete host-reported review inputs, 2 indicates synthetic or
 insufficient evidence, and 1 indicates invalid data or output. No exit code is
 approval to activate a strategy. Keep the prior strategy version and revert
 through the host's existing change process if adverse outcomes emerge.
+
+## Versioned review and rollback target
+
+Use the planned mode for a fixed holdout with known participants. Before
+assignment, store an immutable copy of the plan and its exact SHA-256 in the
+owner's private change record. Do not publish customer references. The
+following abbreviated shape illustrates one assignment. A review requires
+at least 30 customers per arm and sufficient historical support.
+
+```json
+{
+  "schema_version":1,"experiment_id":"exp-42","revision":"r1",
+  "registered_at":"2024-12-30T12:00:00Z",
+  "cutoff":"2025-01-01","end":"2025-10-01","currency":"USD",
+  "strategy":"expansion-v3","control":"expansion-v2",
+  "minimum_per_arm":30,"loss_limit_minor":200,"minimum_gain_minor":300,
+  "assignments":[{"customer_ref":"synthetic-1","segment":"midmarket",
+    "assigned":"2025-01-01","arm":"expansion-v3"}]
+}
+```
+
+Include all holdout assignments exactly once, each with 90 days to mature by
+the exclusive end. Do not include training customers in the plan. Use the
+original assignment for every participant regardless of actual exposure.
+Keep complete training and holdout rows in the experiment input. Add the
+original digest as its `plan_sha256` field. Verify against the owner's
+independent record before interpreting the result. A local digest binds
+files together but cannot prove the registration date or randomization.
+
+```sh
+python3 scripts/strategy_review.py experiment INPUT.json OUTPUT.json --plan PLAN.json
+```
+
+The tool rejects a missing or changed plan, late registration, invalid
+thresholds and mismatches in version, period or currency. Missing or changed
+assignments, inadequate sample size, unscored segments, unknown outcomes,
+zero-width intervals or absent census or randomization attestations withhold
+the margin comparison. Inspect `strategy_review.gaps` before making a decision.
+
+Use one predeclared review at the closed endpoint. Limits apply to the mean
+net margin difference per assigned customer in minor currency units. An
+upper interval endpoint strictly below the negative loss limit gives
+`review_rollback` with the exact control version as `rollback_target`.
+A lower endpoint strictly above the gain threshold gives `review_gain`.
+Overlap or equality is inconclusive. These approximate intervals do not
+adjust for repeated looks, clustering or multiple experiments.
+
+For a rollback review, compare the digest, version currently deployed,
+original control artifact, eligibility and assignment logs. Preserve all
+outcomes. Obtain the existing owner's change approval before reverting.
+Record the actual version and post-change checks separately. The helper
+cannot revert or activate anything. Fixtures always exit 2 and the
+unplanned comparison never emits a rollback recommendation.

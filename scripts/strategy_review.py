@@ -10,13 +10,75 @@ from pathlib import Path
 import statistics
 import sys
 
-from evaluate_agents import name, read_json, require, wilson
+from evaluate_agents import integer, name, read_json, require, wilson
 from pilot_report import day, instant, report
 
 
-def review(path):
+def rollback_review(data, result, plan_path):
+    """Evaluate a single frozen holdout. Never select or deploy a strategy."""
+    plan, digest = read_json(plan_path)
+    require(isinstance(plan, dict) and type(plan['schema_version']) is int and plan['schema_version'] == 1,
+            'invalid experiment plan')
+    require(data['plan_sha256'] == digest and name(plan['experiment_id']) and name(plan['revision']),
+            'unbound experiment plan')
+    for field in ('cutoff', 'end', 'currency', 'strategy', 'control'):
+        require(plan[field] == data[field], 'experiment definition changed')
+    cutoff, end = day(plan['cutoff']), day(plan['end'])
+    require(instant(plan['registered_at']).date() < cutoff, 'late registration')
+    minimum, loss, gain = plan['minimum_per_arm'], plan['loss_limit_minor'], plan['minimum_gain_minor']
+    require(integer(minimum, 5000) and minimum >= 30 and integer(loss) and integer(gain),
+            'invalid thresholds')
+    assignments = plan['assignments']
+    require(isinstance(assignments, list) and 0 < len(assignments) <= 10000, 'invalid assignment list')
+    expected = {}
+    for row in assignments:
+        key = row['customer_ref']
+        require(name(key) and key not in expected and name(row['segment'])
+                and row['arm'] in (plan['strategy'], plan['control'])
+                and cutoff <= day(row['assigned']) <= end - timedelta(days=90),
+                'invalid or immature planned assignment')
+        expected[key] = (row['segment'], row['assigned'], row['arm'])
+    actual = {r['customer_ref']: (r['segment'], r['assigned'], r['arm'])
+              for r in data['rows'] if day(r['assigned']) >= cutoff}
+    gaps = []
+    if expected != actual:
+        gaps.append('assignment_mismatch')
+    if data.get('randomized') is not True or data.get('census_complete') is not True:
+        gaps.append('unverified_design')
+    if result['unknown']:
+        gaps.append('missing_outcomes')
+    if result['abstained'] or not result['temporal']:
+        gaps.append('insufficient_segment_support')
+    counts = {arm: sum(a[2] == arm for a in expected.values()) for arm in (plan['strategy'], plan['control'])}
+    if min(counts.values()) < minimum:
+        gaps.append('insufficient_arm_size')
+    comparison = result['margin_comparison']
+    decision = 'withhold'
+    if comparison and comparison['approximate_95'][0] == comparison['approximate_95'][1]:
+        gaps.append('degenerate_interval')
+    if not gaps and comparison:
+        lower, upper = comparison['approximate_95']
+        if upper < -loss:
+            decision = 'review_rollback'
+        elif lower > gain:
+            decision = 'review_gain'
+        else:
+            decision = 'inconclusive'
+    elif not gaps:
+        gaps.append('missing_comparison')
+    if gaps:
+        result['margin_comparison'] = None
+    return dict(experiment_id=plan['experiment_id'], revision=plan['revision'], plan_sha256=digest,
+                strategy=plan['strategy'], control=plan['control'], decision=decision, gaps=gaps,
+                planned_counts=counts, minimum_per_arm=minimum, loss_limit_minor=loss,
+                minimum_gain_minor=gain, rollback_target=plan['control'] if decision=='review_rollback' else None,
+                automatic_rollback=False)
+
+
+def review(path, plan_path=None):
     data, digest = read_json(path)
     require(isinstance(data, dict) and data.get('kind') in ('fixture','host_reported'), 'invalid provenance')
+    require(('plan_sha256' in data) == (plan_path is not None), 'provide both plan and binding')
     cutoff, end = day(data['cutoff']), day(data['end'])
     as_of = instant(data['as_of'])
     require(cutoff < end <= as_of.date() and as_of <= datetime.now(timezone.utc), 'period must be closed')
@@ -65,6 +127,8 @@ def review(path):
         radius = 1.96*math.sqrt(statistics.variance(a)/len(a)+statistics.variance(b)/len(b))
         result['margin_comparison'] = dict(strategy=data['strategy'],control=data['control'],strategy_n=len(a),
             control_n=len(b),difference_minor=delta,approximate_95=[delta-radius,delta+radius])
+    if plan_path is not None:
+        result['strategy_review'] = rollback_review(data, result, plan_path)
     return result
 
 
@@ -84,9 +148,11 @@ def main():
     parser.add_argument('mode',choices=['pilot','experiment'])
     parser.add_argument('input',type=Path)
     parser.add_argument('output',type=Path)
+    parser.add_argument('--plan',type=Path,help='Frozen experiment plan required when input contains plan_sha256')
     args=parser.parse_args()
     try:
-        r=pilot(args.input) if args.mode=='pilot' else review(args.input)
+        require(args.mode=='experiment' or args.plan is None,'plan is only for experiment mode')
+        r=pilot(args.input) if args.mode=='pilot' else review(args.input,args.plan)
         with os.fdopen(os.open(args.output,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),'w') as f:
             json.dump(r,f,indent=2,allow_nan=False)
         return 0 if r.get('ready_for_human_review') or (r.get('kind')=='host_reported' and r.get('temporal') and r.get('margin_comparison')) else 2
