@@ -45,6 +45,43 @@ with tempfile.TemporaryDirectory() as directory:
         assert not result['strategy_review']['automatic_rollback'] and not result['automatic_activation']
         return result['strategy_review']
     assert decision('constant')['gaps']==['degenerate_interval']
+    plan['forecast']=dict(model_version='candidate-v2',baseline_snapshot_ref='snapshot-1',
+                          baseline_as_of='2023-12-29T00:00:00Z',baseline_customers=100,baseline_conversions=50)
+    for i,row in enumerate(plan['assignments']):
+        row['probability_bps']=10000 if i%2 else 0
+    bind()
+    def forecast(label):
+        return check(label,plan_path=plan_path)['frozen_forecast']
+    assert forecast('missing-cost')['gaps']==['missing_execution_cost']
+    for row in data['rows'][60:]:
+        row['execution_cost_minor']=2
+    f=forecast('paired')
+    assert not f['gaps'] and f['cost_minor']==120 and f['scores']['paired_delta']==-0.25
+    assert f['cost_by_arm']['new']==dict(n=30,total_minor=60,mean_minor=2)
+    assert f['scores']['paired_hoeffding95'][0]<-0.25<f['scores']['paired_hoeffding95'][1]
+    assert [b['estimates']['observed'] for b in f['scores']['calibration']]==[0,1]
+    data['rows'][-1]['arm']='new'
+    assert forecast('forecast-assignment-drift')['scores'] is None
+    data['rows'][-1]['arm']='old'
+    data['rows'][-1]['execution_cost_minor']=False
+    check('invalid-cost',1,plan_path)
+    data['rows'][-1]['execution_cost_minor']=2
+    plan['assignments'][0]['probability_bps']=10001
+    bind()
+    check('invalid-probability',1,plan_path)
+    plan['assignments'][0]['probability_bps']=5000
+    bind()
+    assert forecast('small-bins')['scores']['calibration'][0]['estimates'] is None
+    data['rows'][-1]['converted']=None
+    assert forecast('unresolved')['scores'] is None
+    data['rows'][-1]['converted']=True
+    plan['forecast']['baseline_as_of']='2024-01-02T00:00:00Z'
+    bind()
+    check('late-baseline',1,plan_path)
+    del plan['forecast']
+    for row in plan['assignments']:
+        del row['probability_bps']
+    bind()
     def margins(effect):
         for i,row in enumerate(data['rows'][60:]):
             row['net_margin_minor']=100+(effect if row['arm']=='new' else 0)+(i%2)*10

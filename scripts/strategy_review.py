@@ -14,6 +14,72 @@ from evaluate_agents import integer, name, read_json, require, wilson
 from pilot_report import day, instant, report
 
 
+def frozen_forecast(plan, data, gaps):
+    """Score predictions committed before exposure against a frozen base rate."""
+    model = plan['forecast']
+    total, wins = model['baseline_customers'], model['baseline_conversions']
+    require(name(model['model_version']) and integer(total, 10**9) and total >= 30
+            and integer(wins, total) and name(model['baseline_snapshot_ref'])
+            and instant(model['baseline_as_of']) <= instant(plan['registered_at']),
+            'invalid frozen baseline')
+    predictions = {}
+    for row in plan['assignments']:
+        bp = row['probability_bps']
+        require(integer(bp, 10000), 'probability must be integer basis points')
+        predictions[row['customer_ref']] = bp
+    # Margin variance is unrelated to the validity of a forecast score.
+    blockers = [g for g in gaps if g not in ('degenerate_interval', 'insufficient_segment_support')]
+    result = dict(model_version=model['model_version'], baseline_rate=wins/total,
+                  planned=len(predictions), gaps=blockers, scores=None,
+                  cost_minor=None, automatic_activation=False)
+    if blockers:
+        return result
+    bins = defaultdict(list)
+    model_losses, base_losses, costs = [], [], defaultdict(list)
+    converted = 0
+    for row in data['rows']:
+        if row['customer_ref'] not in predictions:
+            continue
+        bp = predictions[row['customer_ref']]
+        y = int(row['converted'])
+        converted += y
+        bins[min(bp//2000,4)].append((bp/10000, y))
+        model_losses.append((bp/10000-y)**2)
+        base_losses.append((wins/total-y)**2)
+        cost = row.get('execution_cost_minor')
+        if cost is not None:
+            require(integer(cost), 'invalid execution cost')
+            costs[row['arm']].append(cost)
+    n = len(model_losses)
+    require(n == len(predictions) and n >= 30, 'incomplete paired population')
+    result['cost_observations'] = sum(map(len,costs.values()))
+    if result['cost_observations'] == n:
+        result['cost_minor'] = sum(map(sum,costs.values()))
+        result['cost_by_arm'] = {arm:dict(n=len(values), total_minor=sum(values),
+                                          mean_minor=statistics.mean(values))
+                                 for arm,values in costs.items()}
+    else:
+        blockers.append('missing_execution_cost')
+    calibration = []
+    for index, pairs in sorted(bins.items()):
+        count = len(pairs)
+        bucket = dict(lower_bps=index*2000, upper_bps=(index+1)*2000,
+                      n=count, estimates=None)
+        if count >= 30:
+            successes = sum(y for _, y in pairs)
+            bucket['estimates'] = dict(predicted=statistics.mean(p for p,_ in pairs),
+                                       observed=successes/count, wilson95=wilson(successes,count))
+        calibration.append(bucket)
+    delta = statistics.mean(a-b for a,b in zip(model_losses,base_losses))
+    # Each paired loss difference lies in [-1,1]. Fixed sample, independent customers.
+    radius = math.sqrt(2*math.log(40)/n)
+    result['scores'] = dict(n=n, converted=converted, conversion=converted/n,
+        conversion_wilson95=wilson(converted,n), calibration=calibration,
+        model_brier=statistics.mean(model_losses), baseline_brier=statistics.mean(base_losses),
+        paired_delta=delta, paired_hoeffding95=[max(-1,delta-radius),min(1,delta+radius)])
+    return result
+
+
 def rollback_review(data, result, plan_path):
     """Evaluate a single frozen holdout. Never select or deploy a strategy."""
     plan, digest = read_json(plan_path)
@@ -66,6 +132,10 @@ def rollback_review(data, result, plan_path):
             decision = 'inconclusive'
     elif not gaps:
         gaps.append('missing_comparison')
+    if 'forecast' in plan:
+        result['frozen_forecast'] = frozen_forecast(plan, data, gaps)
+    else:
+        require(all('probability_bps' not in row for row in assignments), 'forecast definition required')
     if gaps:
         result['margin_comparison'] = None
     return dict(experiment_id=plan['experiment_id'], revision=plan['revision'], plan_sha256=digest,
@@ -155,7 +225,8 @@ def main():
         r=pilot(args.input) if args.mode=='pilot' else review(args.input,args.plan)
         with os.fdopen(os.open(args.output,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),'w') as f:
             json.dump(r,f,indent=2,allow_nan=False)
-        return 0 if r.get('ready_for_human_review') or (r.get('kind')=='host_reported' and r.get('temporal') and r.get('margin_comparison')) else 2
+        return 0 if r.get('ready_for_human_review') or (r.get('kind')=='host_reported' and r.get('temporal') and r.get('margin_comparison')
+            and not r.get('frozen_forecast',{}).get('gaps')) else 2
     except (KeyError,TypeError,ValueError,OSError,AttributeError,OverflowError) as exc:
         print('Invalid review input or output:',type(exc).__name__,file=sys.stderr)
         return 1

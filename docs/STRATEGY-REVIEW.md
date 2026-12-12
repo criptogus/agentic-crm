@@ -104,3 +104,42 @@ outcomes. Obtain the existing owner's change approval before reverting.
 Record the actual version and post-change checks separately. The helper
 cannot revert or activate anything. Fixtures always exit 2 and the
 unplanned comparison never emits a rollback recommendation.
+
+## Evaluating a frozen forecast
+
+The optional `forecast` object in PLAN.json evaluates actual predictions
+alongside the reconstructed segment comparison. Record it and each assignment's
+integer `probability_bps` (0 through 10000) before freezing the plan. Predict
+conversion within 90 days under the assigned arm. Use the same definition for
+a disjoint historical baseline of at least 30 mature customers. Example object:
+
+```json
+{
+  "model_version":"renewal-v3",
+  "baseline_snapshot_ref":"snapshot-1",
+  "baseline_as_of":"2024-11-01T00:00:00Z",
+  "baseline_customers":100,
+  "baseline_conversions":35
+}
+```
+
+Verify the baseline census, timestamps and model inputs against the independent
+registration record. Reject overlap and any use of future outcomes. The
+aggregate snapshot alone cannot prove those conditions. Keep these references
+private. Supply `execution_cost_minor` for every holdout row in INPUT.json,
+including explicit zeroes. Include those costs once in net margin. This report
+does not subtract them again. Missing costs suppress totals and mark a gap.
+
+Use the same experiment command with --plan. Inspect `frozen_forecast` separately
+from margin review. Incomplete assignments, insufficient arm counts, unresolved
+outcomes or missing design attestations suppress the forecast scores. Forecasts
+already frozen for every customer can still be scored when a retrospective
+segment is sparse or margins are constant.
+
+Negative paired Brier differences favor the model. The conservative two-sided
+95% Hoeffding interval assumes independent customers and a single fixed review.
+An interval spanning zero is inconclusive. Calibration compares mean predicted
+and observed conversion within five 20-point probability bands. Lower bounds
+are inclusive and only the last band includes its upper bound. Bands below 30
+show counts only. Wilson intervals describe observed rates in individual bands.
+Predictive accuracy does not establish incremental sales or justify rollout.
