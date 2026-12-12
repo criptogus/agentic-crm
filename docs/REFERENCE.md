@@ -316,6 +316,10 @@ Unified outbound & scheduled action lifecycle: list, plan (immediate or schedule
         "dispatch_token": {
           "type": "string"
         },
+        "email_proof": {
+          "description": "Optional base64 signature from the trusted email delivery verifier",
+          "type": "string"
+        },
         "outcome": {
           "description": "delivered, failed or unknown; an unknown outcome may later be reconciled to delivered or failed",
           "type": "string"

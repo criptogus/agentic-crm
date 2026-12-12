@@ -42,6 +42,7 @@ var (
 // CLI and never handed to an agent. AllowChatApproval restores the weaker legacy
 // flow in which an agent relays the human's yes from chat with a note.
 type ExecutionPolicy struct {
+	EmailVerifier           string   `json:"email_verifier_spki_base64,omitempty"`
 	Mode                    string   `json:"mode,omitempty" jsonschema:"approval (default) or autonomous"`
 	AutoApprove             []string `json:"auto_approve,omitempty"`
 	AlwaysAsk               []string `json:"always_ask,omitempty"`
@@ -488,14 +489,17 @@ type ActionInput struct {
 }
 
 type Attempt struct {
-	Actor      string `json:"actor,omitempty"`
-	Token      string `json:"-"`
-	TokenHash  string `json:"token_sha256"`
-	Started    string `json:"started_at"`
-	Outcome    string `json:"outcome,omitempty"`
-	ReceiptRef string `json:"receipt_ref,omitempty"`
-	Detail     string `json:"detail,omitempty"`
-	Recorded   string `json:"recorded_at,omitempty"`
+	EmailVerifiedAt   string `json:"email_verified_at,omitempty"`
+	EmailVerifierHash string `json:"email_verifier_sha256,omitempty"`
+	EmailProof        string `json:"email_proof,omitempty"`
+	Actor             string `json:"actor,omitempty"`
+	Token             string `json:"-"`
+	TokenHash         string `json:"token_sha256"`
+	Started           string `json:"started_at"`
+	Outcome           string `json:"outcome,omitempty"`
+	ReceiptRef        string `json:"receipt_ref,omitempty"`
+	Detail            string `json:"detail,omitempty"`
+	Recorded          string `json:"recorded_at,omitempty"`
 }
 
 type Approval struct {
@@ -1140,6 +1144,7 @@ func beginDispatch(tx *sql.Tx, c Config, actor string, in DispatchInput, now tim
 }
 
 type OutcomeInput struct {
+	EmailProof    string `json:"email_proof,omitempty" jsonschema:"Optional base64 signature from the trusted email delivery verifier"`
 	ActionID      string `json:"action_id"`
 	DispatchToken string `json:"dispatch_token"`
 	Outcome       string `json:"outcome" jsonschema:"delivered, failed or unknown; an unknown outcome may later be reconciled to delivered or failed"`
@@ -1161,6 +1166,21 @@ func recordOutcome(tx *sql.Tx, c Config, in OutcomeInput, now time.Time) (Action
 	at := &a.Attempts[len(a.Attempts)-1]
 	if digest(in.DispatchToken) != at.TokenHash {
 		return a, errors.New("dispatch token does not match the latest attempt")
+	}
+	if in.EmailProof != "" {
+		if len(in.ReceiptRef) > 500 || strings.TrimSpace(in.ReceiptRef) == "" {
+			return a, errors.New("invalid email receipt")
+		}
+		hash, err := verifyEmailReceipt(tx, c, a, in)
+		if err != nil {
+			return a, err
+		}
+		at.EmailVerifierHash, at.EmailProof = hash, in.EmailProof
+		at.EmailVerifiedAt = now.Format(time.RFC3339Nano)
+		if a.State == "delivered" && at.ReceiptRef == in.ReceiptRef && at.Outcome == "delivered" {
+			a.Updated = now.Format(time.RFC3339Nano)
+			return a, putAction(tx, a, false)
+		}
 	}
 	if a.State != "dispatched" && a.State != "unknown" {
 		return a, errors.New("outcome already final: " + a.State)
@@ -1392,6 +1412,8 @@ func (e *DeliveryEvidence) count(a Action) {
 		e.MissingReceipt++
 	case a.Historical:
 		e.HistoricalReported++
+	case last.EmailVerifiedAt != "" && last.EmailVerifierHash != "" && last.EmailProof != "" && a.Input.Channel == "email":
+		e.ProviderConfirmed++
 	default:
 		e.AgentReported++
 	}

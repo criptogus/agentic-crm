@@ -100,6 +100,64 @@ with tempfile.TemporaryDirectory(prefix='crm-followthrough-') as tmp:
     blocked = call('closer', 'crm_actions', {'op': 'plan', 'key': 'auto-replacement', 'plan': {'opportunity_id': deal['id'], 'channel': 'email', 'recipient': 'marina@example.test', 'body': 'Autonomous check'}}, ok=False)
     assert blocked['code'] == 'outcome_unknown', blocked
     call('closer', 'crm_actions', {'op': 'outcome', 'key': 'auto-reconcile', 'outcome': {'action_id': auto['id'], 'dispatch_token': auto_disp['dispatch_token'], 'outcome': 'failed', 'detail': 'provider confirms not sent'}})
+    # The disposable signing key stands in for a separate trusted verifier.
+    import hashlib, base64
+    key=pathlib.Path(tmp)/'fixture.pem'
+    def openssl(*args,data=None):
+        return subprocess.run(['openssl',*args],input=data,check=True,capture_output=True,timeout=20).stdout
+    openssl('genrsa','-out',str(key),'2048')
+    public=base64.b64encode(openssl('rsa','-in',str(key),'-pubout','-outform','DER')).decode()
+    def trust(enabled):
+        config['execution']['email_verifier_spki_base64']=public if enabled else ''
+        config_path.write_text(json.dumps(config))
+    def email_fixture(i,receipt='fixture:mail:1'):
+        action=call('closer','crm_actions',dict(op='plan',key='event-plan'+i,plan=dict(
+            opportunity_id=deal['id'],channel='email',recipient='synthetic@example.test',body='Synthetic '+i)))['value']
+        grant=call('closer','crm_actions',dict(op='dispatch',key='event-dispatch'+i,
+            dispatch=dict(action_id=action['id'],payload_hash=action['payload_hash'])))['value']
+        assert grant['send_authorized']
+        token=grant['dispatch_token']
+        sha=lambda s:hashlib.sha256(s.encode()).hexdigest()
+        message='\n'.join(['crm-email-delivered-v1',action['id'],action['payload_hash'],sha(token),sha(receipt)])
+        signature=openssl('dgst','-sha256','-sign',str(key),data=message.encode())
+        event=dict(version=1,status='delivered',action_id=action['id'],payload_hash=action['payload_hash'],
+                   token_sha256=sha(token),receipt_ref=receipt,email_proof=base64.b64encode(signature).decode())
+        def adapt(data):
+            return subprocess.run([sys.executable,str(repo/'scripts/email_receipt.py')],
+                input=json.dumps(dict(event=data,grant=grant)),text=True,capture_output=True,timeout=10)
+        for bad in [dict(event,status='sent'),dict(event,email_proof=''),dict(event,token_sha256='other')]:
+            refused=adapt(bad)
+            assert refused.returncode and not refused.stdout and token not in refused.stderr
+        cmd=json.loads(adapt(event).stdout)
+        assert cmd==json.loads(adapt(event).stdout) and cmd['op']=='outcome'
+        return cmd['outcome']
+    def outcome(k,event,ok=True):
+        return call('closer','crm_actions',dict(op='outcome',key=k,outcome=event),ok=ok)
+    event=email_fixture('one')
+    outcome('email-timeout',dict(action_id=event['action_id'],dispatch_token=event['dispatch_token'],outcome='unknown'))
+    outcome('untrusted-email',event,False)
+    trust(True)
+    outcome('wrong-email-receipt',dict(event,receipt_ref='fixture:mail:2'),False)
+    trust(False)
+    outcome('revoked-email',event,False)
+    trust(True)
+    result=outcome('email-confirmed',event)['value']
+    assert outcome('email-confirmed',event)['value']==result
+    outcome('email-duplicate',event,False)
+    second=email_fixture('two')
+    outcome('another-dispatch',dict(second,email_proof=event['email_proof']),False)
+    outcome('duplicate-event',second,False)
+    outcome('unconfirmed-event',dict(second,email_proof='',receipt_ref='fixture:mail:2'))
+    evidence=call('ops','crm_reports',{'kind':'fulfillment'})['delivery_evidence']
+    assert evidence['provider_confirmed']==1 and evidence['agent_reported']==2,evidence
+    late=email_fixture('three','fixture:mail:3')
+    reported=outcome('reported-first',dict(late,email_proof=''))['value']
+    verified=outcome('verified-later',late)['value']
+    assert verified['attempts'][0]['recorded_at']==reported['attempts'][0]['recorded_at']
+    evidence=call('ops','crm_reports',{'kind':'fulfillment'})['delivery_evidence']
+    assert evidence['provider_confirmed']==2 and evidence['agent_reported']==2,evidence
+    trust(False)
+    checks.append('signed email delivery after timeout, revocation, binding, duplicate event and evidence partition')
     asked = call('closer', 'crm_actions', {'op': 'plan', 'key': 'ask-plan', 'plan': {'opportunity_id': deal['id'], 'channel': 'linkedin', 'recipient': 'marina', 'body': 'Always ask check'}})['value']
     assert asked['state'] == 'awaiting_approval', asked
     assert call('closer', 'crm_status', {'section': 'capabilities'})['approval_policy']['mode'] == 'autonomous'

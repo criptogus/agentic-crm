@@ -99,8 +99,8 @@ does not implement them. Validate deployment separately from synthetic E2E.
 The `delivery_evidence` counts partition visible delivered actions. A supplied
 receipt reference counts as `agent_reported` or `historical_reported`.
 Missing or inconsistent final attempt evidence counts as `missing_receipt`.
-The core has no independent provider verification yet, so `provider_confirmed`
-is zero even if a reference claims verification. Unknown actions remain outside
+Only a signed delivery attestation accepted from the configured independent
+email verifier counts as `provider_confirmed`. A receipt string alone is insufficient. Unknown actions remain outside
 these counts. Never use the operational on-time rate as a verified delivery rate.
 A fulfilled commitment with a due date but an invalid completion timestamp
 stays in the denominator, appears as `fulfilled_time_unknown` and needs review.
@@ -118,3 +118,44 @@ This cannot guarantee exactly-once delivery at an external provider.
 Even without a binding, an in-flight or unresolved attempt blocks equivalent
 content to the same recipient on the same channel and any replacement for
 the same commitment across channels.
+
+### Independent email delivery verification
+
+This optional adapter trusts a separate host service that independently checks
+final delivery with the provider. No provider account is connected by default.
+The owner pins its RSA public key (2048 to 4096 bits, base64 DER SubjectPublicKeyInfo)
+in `execution.email_verifier_spki_base64`. Keep the signing key inaccessible
+to the CRM, sending agents and webhook callers. Never let an agent supply a
+key or request signatures over arbitrary claims. Clear the pin and restart all
+clients to revoke new confirmations. Accepted history retains the verifier
+fingerprint, signature and verification time.
+
+The verifier must authenticate the provider event, check the tenant, account,
+recipient and original immutable dispatch correlation, and accept only final
+delivery. Never treat queued, sent, bounced or timed out as delivered. Use a
+stable provider/account/message receipt reference unique in the workspace.
+Sign the UTF-8 bytes of these five lines joined by LF with no trailing newline
+using RSA PKCS#1 v1.5 with SHA-256. Digests are lowercase hex.
+
+1. `crm-email-delivered-v1`
+2. CRM action ID
+3. Approved payload hash
+4. SHA-256 of the original dispatch token
+5. SHA-256 of the exact receipt reference
+
+The trusted host pairs the original dispatch result (`grant`) with an `event`
+containing `version` 1, `status` delivered, `action_id`, `payload_hash`,
+`token_sha256`, `receipt_ref` and standard base64 signature `email_proof`.
+Use a private pipe through `python3 scripts/email_receipt.py` to the matching
+CRM binary's `call --tool crm_actions` command under the original scoped identity.
+Both streams contain secrets. Never log them. Check every exit status and
+confirm the stored verifier fingerprint. Only the CRM verifies the signature.
+The adapter has no network or send operation.
+
+After timeout retain the dispatch token privately, record unknown and wait
+for evidence. Replaying the same event uses a stable command key. A new command
+cannot reuse a verified receipt. A matching late proof can upgrade an existing
+agent report without changing its recorded delivery time. Never retry delivery
+on a verification error. Test with `python3 scripts/e2e_followthrough.py /path/to/crm`
+using OpenSSL and disposable keys. Live provider authentication and pilot
+channel selection require separate acceptance.
