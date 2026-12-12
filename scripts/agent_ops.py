@@ -61,6 +61,15 @@ def manifest(path):
             raise ValueError('routine references an unknown source')
         if r['kind'] == 'ingest' and not r.get('sources'):
             raise ValueError('ingestion requires at least one source')
+        if 'objective' in r:
+            goal = r['objective']
+            if not isinstance(goal,dict) or set(goal)!={'id','subject_ref','metric','target_bps','expires_at'}:
+                raise ValueError('objective needs id, subject_ref, metric, target_bps and expires_at')
+            if r['kind'] not in ('qualify','follow_up') or any(not NAME.fullmatch(goal[f]) for f in ('id','subject_ref','metric')):
+                raise ValueError('use simple objective references on qualify or follow_up only')
+            if type(goal['target_bps']) is not int or not 0 <= goal['target_bps'] <= 10000 or not goal['expires_at']:
+                raise ValueError('objective requires a bounded target and explicit deadline')
+            utc(goal['expires_at'])
         schedule = r['schedule']
         if set(schedule) == {'every_seconds'}:
             if type(schedule['every_seconds']) is not int or not 300 <= schedule['every_seconds'] <= 604800:
@@ -178,12 +187,28 @@ def poll(m, sources, routines, state, now, lease_seconds, max_jobs):
         if len(jobs) >= max_jobs: continue
         if lease_seconds <= r['budget']['max_seconds']:
             blockers.append({'routine':k,'reason_code':'lease_shorter_than_run_budget'}); continue
+        goal = r.get('objective')
+        if goal:
+            if now+timedelta(seconds=lease_seconds)>utc(goal['expires_at']):
+                blockers.append({'routine':k,'reason_code':'objective_deadline'});continue
+            claims = state.setdefault('objective_claims',{})
+            subject = goal['subject_ref']
+            if goal['id'] in state.get('completed_objectives',{}).get(subject,[]):
+                blockers.append({'routine':k,'reason_code':'objective_completed'});continue
+            if subject in claims:
+                blockers.append({'routine':k,'reason_code':'objective_requires_reconciliation'});continue
         run_id = str(uuid.uuid4())
         st['lease'] = {'run_id':run_id,'slot':due[k],'expires_at':iso(now+timedelta(seconds=lease_seconds))}
+        if goal:
+            claims[subject]={'run_id':run_id,'objective':goal,'status':'leased'}
+            st['lease']['objective']=goal
         jobs.append({'routine_id':k,'run_id':run_id,'agent':r['agent'],'role':m['agents'][r['agent']],
                      'kind':r['kind'],'budget':r['budget'],'lease_expires_at':st['lease']['expires_at'],
                      'sources':[{**sources[s], 'checkpoint':state['cursors'].get(s)} for s in r.get('sources',[])],
                      'instructions':'Follow docs/AGENT-OPERATIONS.md and the matching skill. Use the assigned agent credential. Finish this run only after durable outcomes; no source changes means no model call is needed.'})
+        if goal:
+            jobs[-1]['objective']=goal
+            jobs[-1]['contact_authorized']=False
     return {'status':'work' if jobs else ('blocked' if blockers else 'idle'), 'jobs':jobs, 'blockers':blockers,
             'host_registration':'unverified','note':'Jobs are leased, not executed. The host must route them; this command calls no model or connector.'}
 
@@ -202,6 +227,17 @@ def finish(routines, state, now, run_id, outcome, evidence):
         return isinstance(value,list) and len(value)<=100 and all(isinstance(v,str) and 0<len(v)<=256 for v in value)
     if 'result_refs' in evidence and not refs(evidence['result_refs']): raise ValueError('invalid result references')
     r = routines[name]
+    goal=st['lease'].get('objective')
+    if goal!=r.get('objective'):
+        raise ValueError('objective changed during lease')
+    if goal:
+        claim=state['objective_claims'][goal['subject_ref']]
+        if claim['run_id']!=run_id or claim['objective']!=goal:
+            raise ValueError('objective claim mismatch')
+        if outcome == 'idle':
+            del state['objective_claims'][goal['subject_ref']]
+        else:
+            claim['status']=outcome
     if outcome == 'blocked':
         if not NAME.fullmatch(evidence.get('reason_code','')): raise ValueError('blocked runs require a simple reason_code')
         if evidence.get('sources'): raise ValueError('blocked runs cannot advance cursors')
@@ -287,9 +323,31 @@ def health(m, routines, state, now):
     return result
 
 
+def reconcile_subject(state, now, run_id, evidence):
+    if not isinstance(evidence,dict) or set(evidence)!={'resolution','review_ref'} or not NAME.fullmatch(evidence['review_ref']):
+        raise ValueError('a reviewed resolution and opaque review_ref are required')
+    matches=[(key,c) for key,c in state.get('objective_claims',{}).items() if c['run_id']==run_id]
+    if len(matches)!=1:
+        raise ValueError('unknown or already reconciled objective')
+    key,claim=matches[0]
+    for routine in state['routines'].values():
+        lease=routine.get('lease',{})
+        if lease.get('run_id')==run_id and utc(lease['expires_at'])>now:
+            raise ValueError('cannot release active work')
+    if evidence['resolution'] not in ('verified_no_effect','verified_complete'):
+        raise ValueError('unresolved effects must remain blocked')
+    if claim['status']=='worked' and evidence['resolution']!='verified_complete':
+        raise ValueError('completed work requires completion review')
+    state.setdefault('objective_reviews',{})[run_id]=dict(claim,review=evidence,reviewed_at=iso(now))
+    if evidence['resolution']=='verified_complete':
+        state.setdefault('completed_objectives',{}).setdefault(key,[]).append(claim['objective']['id'])
+    del state['objective_claims'][key]
+    return {'status':'reconciled','run_id':run_id}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command',choices=['validate','poll','finish','health'])
+    p.add_argument('command',choices=['validate','poll','finish','health','reconcile'])
     p.add_argument('--manifest',required=True);p.add_argument('--state');p.add_argument('--now')
     p.add_argument('--lease-seconds',type=int,default=300);p.add_argument('--max-jobs',type=int,default=3)
     p.add_argument('--run-id');p.add_argument('--outcome',choices=['worked','idle','blocked']);p.add_argument('--evidence')
@@ -309,7 +367,10 @@ def main():
             result=health(m,routines,state,now)
             print(json.dumps(result));return 0 if result['status']=='ok' else 2
         with locked_state(a.state) as state:
-            if a.command=='poll':
+            if a.command=='reconcile':
+                if not a.run_id or not a.evidence:raise ValueError('reconcile requires run ID and evidence')
+                result=reconcile_subject(state,now,a.run_id,json.loads(Path(a.evidence).read_text()))
+            elif a.command=='poll':
                 if not 30<=a.lease_seconds<=3600 or not 1<=a.max_jobs<=10:raise ValueError('invalid lease or job limit')
                 result=poll(m,sources,routines,state,now,a.lease_seconds,a.max_jobs)
             else:

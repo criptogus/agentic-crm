@@ -58,6 +58,27 @@ with tempfile.TemporaryDirectory(prefix='crm-agent-ops-') as tmp:
     finish({'sources':[{'id':'inbound','cursor':'revision-1','changed':False}]},'idle',later+timedelta(minutes=22),run_id=retry['run_id'])
     assert state.stat().st_mode & 0o777 == 0o600
     bad=copy.deepcopy(m); bad['routines'][2]['agent']='ops';config.write_text(json.dumps(bad)); host('validate',success=False)
+    goal=dict(id='retention',metric='renewal',target_bps=8500,subject_ref='account-1',expires_at='2026-12-09T00:00:00Z')
+    for routine in m['routines'][1:3]:
+        routine.update(objective=goal,depends_on=[])
+    m['routines'][0]['enabled']=False
+    state=root/'goals.json'
+    config.write_text(json.dumps(m))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims=[j for p in pool.map(lambda _:host('poll'),range(2)) for j in p['jobs']]
+    assert len(claims)==1 and claims[0]['objective']==goal and not claims[0]['contact_authorized']
+    assert not host('poll',now+timedelta(hours=1))['jobs']
+    review=root/'review.json'
+    review.write_text(json.dumps(dict(resolution='verified_no_effect',review_ref='review-1')))
+    args=['--run-id',claims[0]['run_id'],'--evidence',str(review)]
+    host('reconcile',now,args,False)
+    host('reconcile',now+timedelta(hours=1),args)
+    host('reconcile',now+timedelta(hours=1),args,False)
+    next_jobs=host('poll',now+timedelta(hours=1))['jobs']
+    assert len(next_jobs)==1
+    review.write_text(json.dumps(dict(resolution='verified_complete',review_ref='review-2')))
+    host('reconcile',now+timedelta(hours=2),['--run-id',next_jobs[0]['run_id'],'--evidence',str(review)])
+    assert not host('poll',now+timedelta(hours=2))['jobs']
     daily=m['routines'][3]
     assert ops.slot(daily,ops.utc('2026-12-04T10:59:00Z'),ops.ZoneInfo(m['timezone'])) is None
     assert ops.slot(daily,now,ops.ZoneInfo(m['timezone']))=='2026-12-04T08:00'

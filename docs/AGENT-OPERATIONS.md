@@ -283,3 +283,26 @@ Native metadata remains explicitly allowlisted, with owner-configured `profile_`
 fields. No new algorithm-derived fields are introduced by this increment. These
 checks do not make arbitrary note bodies safe or authorize automatic classification;
 the host still owns evidence interpretation and approved projections.
+
+### Optional subject-level objectives
+
+A qualify or follow_up routine may include this private manifest field:
+
+```json
+{"objective":{"id":"renewal_q1","subject_ref":"account_42","metric":"renewal","target_bps":8500,"expires_at":"2027-03-01T00:00:00Z"}}
+```
+
+Use a shared opaque subject reference across all competing routines and one
+private coordinator state. The target is descriptive, never a dispatch grant.
+Only one participating routine can hold a subject. Idle releases it. Worked,
+blocked and expired claims stay reserved pending host review. Poll refuses
+a lease extending beyond the objective deadline. Existing routines without
+an objective do not participate. Retire completed routines in the manifest.
+
+After reviewing durable evidence, the trusted operator runs
+`python3 scripts/agent_ops.py reconcile --manifest MANIFEST --state STATE --run-id RUN --evidence REVIEW`.
+REVIEW contains `{"resolution":"verified_complete","review_ref":"receipt_42"}`
+or verified_no_effect after ruling out any external effect. Active leases
+cannot be released. Completion prevents reuse of that objective ID on the
+same subject. Unknown outcomes remain blocked. Protect state and review access
+at the host level. This is a single shared POSIX state file, not a distributed lock.
