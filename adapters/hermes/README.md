@@ -14,8 +14,8 @@ catalog listing. It is included in release archives starting with v0.19.0.
 For a **new** CRM workspace, the published installer can provision Hermes' identity:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.19.0/scripts/install.sh \
-  | CRM_VERSION=v0.19.0 sh -s -- --workspace "$HOME/agentic-crm" --agents hermes:sales --profile agent-full --mode approval
+curl -fsSL https://raw.githubusercontent.com/criptogus/agentic-crm/v0.29.0/scripts/install.sh \
+  | CRM_VERSION=v0.29.0 sh -s -- --workspace "$HOME/agentic-crm" --agents hermes:sales --profile agent-full --mode approval
 ```
 
 For an existing workspace, select an already-issued agent with the appropriate
@@ -25,7 +25,7 @@ worker roles, including renamed approver token files.
 
 ## Install the bundled plugin
 
-Extract the v0.19.0 release archive for your platform and run from its directory
+Extract the v0.29.0 release archive for your platform and run from its directory
 (or use a repository checkout). No compilation is required:
 
 ```sh
@@ -68,8 +68,15 @@ With `HERMES_HOME` set to the selected profile:
 
 ```sh
 hermes -p default plugins list
-hermes -p default mcp test agentic-crm
+/path/to/hermes-python adapters/hermes/verify.py --agent hermes --role sales
 ```
+
+Use your actual expected role. Run the probe from a checkout containing it,
+with the Hermes Python environment and its MCP dependencies. It reads
+the portable registration and calls the session and capabilities tools via
+the Hermes registry. A same-name native entry can mask the plugin. The
+native MCP test command may report a missing server even when the portable
+plugin works. Do not add a duplicate registration to silence that message.
 
 Start a new session, discover the CRM tools and call `crm_status`. Confirm
 `whoami.actor` matches the selected agent. Load the plugin's `crm-operator` skill
@@ -113,3 +120,23 @@ CRM_HERMES_SOURCE=/absolute/path/to/hermes-agent \
 This loads the package with Hermes' actual portable loader and launches the
 translated server configuration against the real CRM binary. Default project CI
 runs the standalone protocol journey without cloning Hermes or calling a model.
+
+
+## Disposable runtime check
+
+From a trusted checkout run the following with the official Hermes Python,
+its installed CLI and MCP dependencies. Enabling the temporary profile can
+download Hermes-managed dependencies. Use a local POSIX test machine.
+
+```sh
+/path/to/hermes-python scripts/verify_hermes_runtime.py /absolute/path/to/crm
+```
+
+This creates a synthetic approval-mode workspace and a disposable home,
+enables the package through Hermes and starts two separate registry processes.
+The macOS arm64 check used Hermes commit
+`07ff4c21706bff404d6de7fc4d7b8bdd932e4e21` and the official CRM v0.29.0
+binary. The sales identity discovered 18 CRM tools and two resource helpers.
+It replayed the same opportunity after restart, projected only the requested
+ID and could not approve its own action. No model turn or external send ran.
+The probe uses Hermes internal Python interfaces. Recheck them on upgrades.

@@ -12,7 +12,7 @@ it does not register all four runtimes automatically.
 | Claude Code | `claude mcp add` and project `.mcp.json`; Claude Code 2.1.287 connected twice to v0.28.0 in a disposable local configuration | Automatic registration and a live model session through the full acceptance list |
 | Codex | Codex CLI 0.177.1 app server completed the scoped journey on v0.28.0 across restarts | Automatic registration and a live model session through the full acceptance list |
 | GrokBot | Per-agent generated MCP configs, install prompt and operating skill | Registration against the operator's actual runtime config |
-| Hermes Agent (Nous Research) | Portable plugin, scoped stdio MCP bridge, skill and local installer | Live model session, reload/profile behavior and wake integration on the operator's host |
+| Hermes Agent (Nous Research) | Official plugin activation, scoped registry calls and replay after restart with v0.29.0 in a temporary profile | Live model session, operator profile and wake integration on the operator's host |
 
 Hermes implementation: [adapter guide](../adapters/hermes/README.md). The plugin
 uses the existing CRM MCP tools rather than adding another tool contract.

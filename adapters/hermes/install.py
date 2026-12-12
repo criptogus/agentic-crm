@@ -66,7 +66,7 @@ def install(args):
               'backup': str(backup) if backup else None,
               'next_step': 'HERMES_HOME=' + shlex.quote(str(home)) + ' ' + shlex.join(enable),
               'restart': 'Start a new Hermes session after enabling the plugin.',
-              'runtime_validation': 'Run hermes mcp test agentic-crm; a same-name config.yaml server takes precedence.'}
+              'runtime_validation': 'Run adapters/hermes/verify.py with the Hermes Python, explicit HERMES_HOME, --agent and --role. Check for a conflicting native server.'}
     if args.enable:
         if shutil.which('hermes') is None:
             report.update(status='installed_not_enabled', reason='Hermes executable not found; run next_step after installing Hermes.')
