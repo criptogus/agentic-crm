@@ -1,4 +1,4 @@
-# Status — alpha 0.28
+# Status — alpha 0.29
 
 What exists today. History of each release is in the [CHANGELOG](../CHANGELOG.md);
 what is planned is in the [PRD](PRD.md).
@@ -13,6 +13,12 @@ Host routines have a documented [operating contract](AGENT-OPERATIONS.md) and an
 optional deterministic coordinator. Source connectors, scheduler registration and
 live pilot acceptance must be provided and verified by the host; they are not
 automatically activated by CRM setup.
+
+## v0.29.0 — 2026-12-12
+
+[Release notes](releases/v0.29.0.md) cover internal stall reviews,
+signed email evidence, frozen conversion forecasts and disposable client checks.
+Schema 22 is unchanged. Live deployment and pilot acceptance remain separate.
 
 ## v0.28.0 — 2026-12-12
 

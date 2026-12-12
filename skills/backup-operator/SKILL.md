@@ -94,3 +94,20 @@ approval mode and scoped tool access across rename and encrypted restore.
 The native source note is taken offline. External notes stay outside the archive.
 This tests software compatibility only. Keep real backup recovery with the
 owner and collect separate acceptance evidence from each live runtime.
+
+## Batch release rehearsal
+
+From a matching checkout use trusted binaries from earlier releases. Supply
+one schema and path per prior version. Example for a schema 22 target:
+
+```sh
+python3 scripts/verify_release.py --version v0.29.0 --console \
+  --clients codex claude --upgrade-from 20 /private/v0.26.0/crm \
+  --upgrade-from 22 /private/v0.28.0/crm --output artifacts/acceptance29.json
+```
+
+Choose installed clients only. Require a successful exit, an empty
+`failed_stages` list, nonempty package and console checks and one encrypted
+rehearsal per requested source binary. Match the recorded digests to the
+trusted binaries. This command uses disposable fixtures and generated keys.
+Owner-held production backups still require separate recovery evidence.
