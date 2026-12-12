@@ -36,6 +36,7 @@ with tempfile.TemporaryDirectory(prefix='agentic-crm-verify-') as tmp:
   run('operations-health-e2e',[sys.executable,'scripts/e2e_operations_health.py',binary])
   run('agent-operations-e2e',[sys.executable,'scripts/e2e_agent_ops.py',binary])
   run('complete-agent-profile-e2e',[sys.executable,'scripts/e2e_agent_profile.py',binary])
+  run("brain-bridge-e2e",[sys.executable,"scripts/e2e_brain_bridge.py",binary])
   run('second-brain-mapping',[binary,'doctor','--config','examples/second-brain/config.json'])
   run('alternate-mapping',[binary,'doctor','--config','examples/alternate/config.json'])
   run('hermes-plugin-e2e',[sys.executable,'scripts/e2e_hermes.py',binary])

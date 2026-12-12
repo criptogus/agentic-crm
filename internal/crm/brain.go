@@ -219,10 +219,13 @@ func LoadConfig(path string) (Config, error) {
 	if e != nil {
 		return c, e
 	}
-	if c.Mode != "native" && c.Mode != "markdown" {
-		return c, errors.New("mode must be native or markdown")
+	if c.Mode != "native" && c.Mode != "markdown" && c.Mode != "json" {
+		return c, errors.New("mode must be native, markdown or json")
 	}
-	if c.Namespace == "" || len(c.Mappings) == 0 {
+	if c.Mode == "json" && (len(c.Mappings) != 0 || !projectionKey.MatchString(c.Namespace) || c.RequireType) {
+		return c, errors.New("json brain requires a stable namespace and no markdown options")
+	}
+	if c.Namespace == "" || (c.Mode != "json" && len(c.Mappings) == 0) {
 		return c, errors.New("namespace and mappings required")
 	}
 	if !filepath.IsAbs(c.Root) {
@@ -421,6 +424,12 @@ func ScanBrain(c Config) (Scan, error) {
 		return out, e
 	}
 	defer root.Close()
+	if c.Mode == "json" {
+		if err := readProjection(root, c, &out); err != nil {
+			return Scan{}, err
+		}
+		return filterBrain(c, out), nil
+	}
 	seen := map[string]int{}
 	duplicates := map[string]bool{}
 	cov := []*FolderCoverage{}
@@ -535,6 +544,10 @@ func ScanBrain(c Config) (Scan, error) {
 		out.Coverage[i] = *cov[i]
 	}
 	out.Entities = keptUnique
+	return filterBrain(c, out), nil
+}
+
+func filterBrain(c Config, out Scan) Scan {
 	sort.Slice(out.Entities, func(i, j int) bool { return out.Entities[i].Name < out.Entities[j].Name })
 	if c.View != nil {
 		// Global ingestion diagnostics belong only to the owner view.
@@ -547,7 +560,7 @@ func ScanBrain(c Config) (Scan, error) {
 		}
 		out.Entities = kept
 	}
-	return out, nil
+	return out
 }
 
 var allowedEntityMeta = map[string]bool{

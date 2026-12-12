@@ -69,7 +69,7 @@ func runSetup(args []string) error {
 	f := flag.NewFlagSet("setup", flag.ContinueOnError)
 	workspace := f.String("workspace", "", "New private workspace directory (required)")
 	profile := f.String("profile", "core", "core (default modules) or agent-full (all modules; preserves approval policy)")
-	brainConfig := f.String("brain-config", "", "Existing approved Markdown brain config (read-only)")
+	brainConfig := f.String("brain-config", "", "Existing approved Markdown or JSON brain config (read-only)")
 	nativeTasks := f.Bool("native-tasks", false, "Own tasks natively when connected brain has no task system")
 	workerInterval := f.String("worker-interval", "60s", "Background polling interval (1s..1h)")
 	agentsArg := f.String("agents", "", "Agents as id:role[:person[:team[:visibility]]]; omit for single grokbot identity")
@@ -118,8 +118,8 @@ func runSetup(args []string) error {
 		if err = json.Unmarshal(raw, &connected); err != nil {
 			return err
 		}
-		if connected["mode"] != "markdown" {
-			return errors.New("connected configuration must use markdown mode; omit --brain-config for native mode")
+		if connected["mode"] != "markdown" && connected["mode"] != "json" {
+			return errors.New("connected configuration must use markdown or json mode; omit --brain-config for native mode")
 		}
 		rootRel, _ := connected["root"].(string)
 		if !filepath.IsAbs(rootRel) {

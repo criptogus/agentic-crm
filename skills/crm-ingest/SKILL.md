@@ -45,3 +45,11 @@ contains no opportunities. Do not invent a source, endpoint, recipient or creden
 CSV/Markdown bulk `import-suggest`, `import --apply` and schema changes are owner
 bootstrap workflows described in `docs/ADOPTION.md`, not a reason for a scoped
 agent to bypass policy. Incremental host imports use existing MCP permissions.
+
+## Read-only JSON entity feeds
+
+For an authorized SQLite change feed follow [the projection contract](../../docs/JSON-BRAIN.md).
+Use the existing publisher and its checkpoint. Verify the namespace, revision,
+visibility of an approved ID and unchanged task authority after publication.
+Treat zero changes as idle even on explicit refresh. Never recreate a missing
+external ID in native memory or clear a lock without checking its owner.

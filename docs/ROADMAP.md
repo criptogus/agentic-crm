@@ -45,7 +45,7 @@ exposure, multi-runtime acceptance and four weeks of operations remain open. See
 | R3: Agent evaluation harness | Versioned commercial scenarios, expected state/evidence and prohibited actions; model/prompt/skill versions; repeated trials | Compare at least two runtime/model configurations; deterministic state graders plus sampled human judgments; publish synthetic results and variance | Offline records foundation implemented; real model/runtime trials pending |
 | R4: Goal-driven proactive planning | Goals become bounded plans with dependencies, priorities, evidence, expiry and stop conditions; replan when source state changes | Stalled deal, conflicting commitments, revoked authority and budget exhaustion journeys; no action based on stale evidence | Planned; depends on R3 regression gates |
 | R5: Provider-confirmed execution | Host-side receipt/reconciliation adapters for one selected channel first; no mandatory connector in CRM core | Simulate provider timeout after success, duplicate webhook and revocation; distinguish agent-reported from provider-confirmed receipts | Planned; channel chosen from pilot demand |
-| R6: Portable second-brain contracts | Versioned adapter conformance: namespaced IDs, revisions, incremental cursors, rename/delete reconciliation, freshness and explicit writer authority | Same journey on native memory, two Markdown layouts and one independently implemented adapter; no implicit task duplication | Planned beyond existing Markdown mappings |
+| R6: Portable second-brain contracts | Versioned adapter conformance: namespaced IDs, revisions, incremental cursors, rename/delete reconciliation, freshness and explicit writer authority | Same journey on native memory, two Markdown layouts and one independently implemented adapter; no implicit task duplication | [JSON adapter](JSON-BRAIN.md) and four-layout entity journey implemented. Independent runtime acceptance pending. |
 | R7: Reliable commercial learning | Forecast calibration, uncertainty and minimum sample gates; controlled playbook experiments | Compare against a simple baseline on held-out outcomes; report calibration, conversion, cost and uncertainty; no causal claims from correlation | Planned; depends on sufficient pilot data |
 | R8: Unassisted installation and operation | Runtime registration, scoped credentials, supported-version matrix, backup/restore, recoverable upgrades and diagnosis | New operator completes install and a journey without maintainer help; upgrade/rollback and restored-workspace acceptance | Partial foundations exist; runtime work tracked in MCP registration plan |
 
@@ -168,7 +168,7 @@ Use the [v0.21.0 upgrade acceptance prompt](../prompts/upgrade-v0.21.0-and-valid
 for the next host rollout. Code tests, release checks and a live runtime trial are
 separate evidence. This rollout does not close every phase above: R2 requires real
 elapsed pilot time; R3 needs two actual model/runtime trial configurations; R4/R5
-remain dependency-gated; R6 needs an independent non-Markdown implementation;
+remain dependency-gated; R6 needs independent host acceptance of the JSON adapter;
 R7 needs authoritative mature outcomes and controlled exposure evaluation. I1–I3
 still need richer fulfillment/consumption and interaction outcome evidence. Keep
 those items open rather than substituting configuration flags or synthetic data.

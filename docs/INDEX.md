@@ -6,6 +6,7 @@ Start with [agent-full](AGENT-FULL-PROFILE.md), [adoption](ADOPTION.md), and the
 [v0.26.0 upgrade prompt](../prompts/upgrade-v0.26.0-and-validate.md).
 GrokBot, Claude, Codex and Hermes use the same CRM; runtime registration and
 credentials remain separate per agent. Existing second brains remain read-only.
+See [read-only JSON entities](JSON-BRAIN.md) for a SQLite-backed second brain.
 
 ## Operating the commercial workflow
 
