@@ -1,6 +1,6 @@
 # Roadmap: trustworthy commercial operations by AI agents
 
-Updated 2026-12-12. This is the delivery roadmap; [STATUS](STATUS.md) describes
+Updated 2026-12-13. This is the delivery roadmap; [STATUS](STATUS.md) describes
 implemented capabilities and [PRD](PRD.md) retains the original requirements.
 Phases below are ordered by dependency, not promised calendar dates. The owner
 controls deployment, spending, data access and outbound authority.
@@ -32,7 +32,7 @@ exposure, multi-runtime acceptance and four weeks of operations remain open. See
 | P1 | 0.30 | Cohort LTV, marginal CAC, payback, attribution and gross profit scenarios. Daily census and ledger contribution checks implemented. Validate with an authoritative financial export. |
 | P2 | 0.31 | [Declared buying roles and introductions](RELATIONSHIP-OBSERVATIONS.md) implemented. Synthetic tests cover changed employers, namesakes, contradictory offers and private evidence. Live acceptance pending. |
 | P2 | 0.32 | [Versioned holdout and rollback review](STRATEGY-REVIEW.md) implemented. Controlled exposure and host rollback evidence pending. |
-| P2 | 0.33 | Coordinate persistent objectives across agents. Prove concurrent claims and retries cannot duplicate contact. |
+| P2 | 0.33 | [Objective leases and internal stall review](AGENT-OPERATIONS.md) implemented. Verify concurrent claims and retries with independent host receipts before claiming duplicate prevention. |
 | P2 | 0.34 | Native, two Markdown layouts and a JSON projection exercise rename, linked deal replay and encrypted restore over MCP. Live certification on each host remains open. |
 | P3 | 1.0 | Publish compatibility and recovery evidence plus a four-week pilot with overdue commitments, interventions, cost and outcome coverage. |
 
@@ -164,8 +164,19 @@ validation remain pending; this is the deterministic I3 foundation.
 
 ## Deployment and remaining acceptance
 
-Use the [v0.21.0 upgrade acceptance prompt](../prompts/upgrade-v0.21.0-and-validate.md)
-for the next host rollout. Code tests, release checks and a live runtime trial are
+Use the [v0.30.0 upgrade acceptance prompt](../prompts/upgrade-v0.30.0-and-validate.md)
+for the next host rollout. Track each installation separately. Record the
+release digest, test date, host type and private evidence reference for each
+step. Treat missing evidence as pending.
+
+| Step | Evidence required to proceed |
+| --- | --- |
+| Recovery | Match the sealed snapshot to an independent digest. Follow the [owner recovery drill](BACKUPS.md) and restore with the matching old binary in isolation. Compare IDs, counts, task authority and source mappings. Offline verification alone cannot clear this step. |
+| Migration rehearsal | Open a disposable restored copy with the target binary. Measure disk use and lock time, check the offer index and replay without duplicates. Keep the original snapshot and old binary for rollback. |
+| Production | Confirm host authorization and snapshot freshness. Repeat recovery if the snapshot changes. Verify the running version over MCP, one supervised worker, advancing heartbeat, unchanged permissions and read-only sources. Stop on divergence. |
+| v1.0 review | Link the [pilot report](OPERATIONAL-PILOT.md) for four elapsed weeks and the host compatibility matrix. Include failed and unknown outcomes, interventions, costs and outstanding evidence below. Publish only sanitized aggregates. |
+
+Code tests, release checks and a live runtime trial are
 separate evidence. This rollout does not close every phase above: R2 requires real
 elapsed pilot time; R3 needs two actual model/runtime trial configurations; R4/R5
 remain dependency-gated; R6 needs independent host acceptance of the JSON adapter;
