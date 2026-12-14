@@ -257,6 +257,20 @@ func checkField(f FieldDef, v any) (any, error) {
 	return nil, bad("valid")
 }
 
+// HistoricalImportField is the custom field (define it as a text field in
+// config.json schema.fields) that marks an opportunity as part of a bulk
+// historical load. Reports show marked opportunities apart, outside the active
+// funnel, so a load stamped with the import date does not read as this week's
+// activity.
+const HistoricalImportField = "import_batch"
+
+// IsHistoricalImport reports whether the opportunity carries a non-empty
+// import_batch value.
+func IsHistoricalImport(d Deal) bool {
+	v, _ := d.Fields[HistoricalImportField].(string)
+	return strings.TrimSpace(v) != ""
+}
+
 // categoryOf works for records written before schemas existed.
 func categoryOf(d Deal) string {
 	if d.Category != "" {

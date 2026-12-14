@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Report accuracy. `crm_sources op=record` accepts `direction` (`outbound` or
+  `inbound`); `crm_reports kind=owner` adds `sent_external` (outbound
+  email/message sources in the window, separate from the CRM action ledger in
+  `sent`; present only when the caller has `sources:read`) and `won_total` /
+  `lost_total` next to the window counts, with labelled text. Opportunities whose
+  custom text field `import_batch` is non-empty are a historical load: owner and
+  summary reports show them apart (`historical_import`) and keep them out of the
+  active-funnel numbers; unmarked workspaces see no change. `stage_counts` keeps
+  its default-pipeline meaning, now declared by `stage_counts_scope`, with the
+  additive `stage_counts_all_pipelines` for custom pipelines. Define
+  `import_batch` as a text field in `config.json` `schema.fields` to use the
+  marker. A source already recorded keeps its first direction. Other reports
+  (panel, commercial, scoreboard) do not yet separate historical loads.
+
 ## v0.30.0 — 2026-12-12
 
 [Release notes](docs/releases/v0.30.0.md) cover indexed recommendations,
