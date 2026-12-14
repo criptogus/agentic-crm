@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/criptogus/agentic-crm/internal/crm"
 )
 
 // OwnerReport is the one report written for the person who owns the
@@ -20,11 +22,23 @@ type OwnerReport struct {
 	LatePromises    []OwnerReportItem `json:"late_promises"`
 	PromisesKept    int               `json:"promises_kept"`
 	OpenPipeline    []familyTotal     `json:"open_pipeline"`
-	Won             int               `json:"won"`
-	Lost            int               `json:"lost"`
+	SentExternal    *int              `json:"sent_external,omitempty" jsonschema:"Outbound sources (email/message with direction=outbound) occurred in the window: sends made outside the CRM action ledger. Absent when the caller lacks sources:read"`
+	Won             int               `json:"won" jsonschema:"Won opportunities updated inside the window (active funnel only)"`
+	Lost            int               `json:"lost" jsonschema:"Lost opportunities updated inside the window (active funnel only)"`
+	WonTotal        int               `json:"won_total" jsonschema:"All won opportunities in the active funnel, any date (same basis as crm_reports kind=summary)"`
+	LostTotal       int               `json:"lost_total" jsonschema:"All lost opportunities in the active funnel, any date"`
+	Historical      HistoricalSummary `json:"historical_import" jsonschema:"Opportunities marked with the import_batch field: a bulk historical load, kept out of every active-funnel number"`
 	NextActionsDue  []OwnerReportItem `json:"next_actions_due" jsonschema:"Open opportunities whose next action is due within 7 days or overdue"`
 	Text            string            `json:"text" jsonschema:"Plain-language summary for the owner, ready to paste in chat"`
 	VisibilityScope string            `json:"visibility_scope"`
+}
+
+// HistoricalSummary counts opportunities marked as a bulk historical load.
+type HistoricalSummary struct {
+	Total int `json:"total"`
+	Open  int `json:"open"`
+	Won   int `json:"won"`
+	Lost  int `json:"lost"`
 }
 
 type OwnerReportItem struct {
@@ -65,6 +79,18 @@ func (s Service) ownerReport(days int, allow func(string) bool) (OwnerReport, er
 			continue
 		}
 		titles[d.ID] = d.Title
+		if crm.IsHistoricalImport(d) {
+			r.Historical.Total++
+			switch {
+			case d.Category == "won" || d.Stage == "won":
+				r.Historical.Won++
+			case d.Category == "lost" || d.Stage == "lost":
+				r.Historical.Lost++
+			default:
+				r.Historical.Open++
+			}
+			continue
+		}
 		open := d.Category == "open" || (d.Category == "" && d.Stage != "won" && d.Stage != "lost")
 		switch {
 		case open:
@@ -78,10 +104,16 @@ func (s Service) ownerReport(days int, allow func(string) bool) (OwnerReport, er
 			if d.Due != "" && d.Due <= soon {
 				r.NextActionsDue = append(r.NextActionsDue, OwnerReportItem{ID: d.ID, Opportunity: d.Title, What: d.NextAction, Due: d.Due})
 			}
-		case inWindow(d.Updated, since) && (d.Category == "won" || d.Stage == "won"):
-			r.Won++
-		case inWindow(d.Updated, since) && (d.Category == "lost" || d.Stage == "lost"):
-			r.Lost++
+		case d.Category == "won" || d.Stage == "won":
+			r.WonTotal++
+			if inWindow(d.Updated, since) {
+				r.Won++
+			}
+		case d.Category == "lost" || d.Stage == "lost":
+			r.LostTotal++
+			if inWindow(d.Updated, since) {
+				r.Lost++
+			}
 		}
 	}
 	for _, t := range totals {
@@ -103,6 +135,19 @@ func (s Service) ownerReport(days int, allow func(string) bool) (OwnerReport, er
 		if _, counted := r.Sent[a.State]; counted && inWindow(a.Updated, since) {
 			r.Sent[a.State]++
 		}
+	}
+	if s.authorize("sources:read") == nil {
+		sources, e := s.Store.Sources()
+		if e != nil {
+			return r, e
+		}
+		n := 0
+		for _, src := range sources {
+			if src.Direction == "outbound" && (src.Kind == "email" || src.Kind == "message") && inWindow(src.OccurredAt, since) && s.canSeeSource(src) && ok(src.OpportunityID) {
+				n++
+			}
+		}
+		r.SentExternal = &n
 	}
 	commitments, e := s.Store.Commitments()
 	if e != nil {
@@ -169,6 +214,9 @@ func ownerReportText(r OwnerReport) string {
 		lines = append(lines, pick("Nothing waits for your approval.", "Nada espera sua aprovação."))
 	}
 	lines = append(lines, fmt.Sprintf(pick("Sent: %d delivered, %d failed, %d with unknown outcome.", "Enviadas: %d entregues, %d com falha, %d com resultado incerto."), r.Sent["delivered"], r.Sent["failed"], r.Sent["unknown"]))
+	if r.SentExternal != nil {
+		lines = append(lines, fmt.Sprintf(pick("Sent outside the CRM (sources marked outbound): %d.", "Enviadas fora do CRM (fontes marcadas como saída): %d."), *r.SentExternal))
+	}
 	if len(r.LatePromises) > 0 {
 		lines = append(lines, fmt.Sprintf(pick("%d promise(s) to customers are late; the oldest: %s (due %s).", "%d promessa(s) a clientes estão atrasadas; a mais antiga: %s (prazo %s)."), len(r.LatePromises), r.LatePromises[0].What, r.LatePromises[0].Due))
 	}
@@ -181,8 +229,11 @@ func ownerReportText(r OwnerReport) string {
 	for _, t := range r.OpenPipeline {
 		lines = append(lines, fmt.Sprintf(pick("Open pipeline: %d opportunities, %s.", "Funil aberto: %d oportunidade(s), %s."), t.Open, money(t.Amount, t.Currency, pt)))
 	}
-	if r.Won+r.Lost > 0 {
-		lines = append(lines, fmt.Sprintf(pick("Closed: %d won, %d lost.", "Fechadas: %d ganhas, %d perdidas."), r.Won, r.Lost))
+	if r.Won+r.Lost+r.WonTotal+r.LostTotal > 0 {
+		lines = append(lines, fmt.Sprintf(pick("Closed in the last %d days: %d won, %d lost (all time: %d won, %d lost).", "Fechadas nos últimos %d dias: %d ganhas, %d perdidas (total histórico: %d ganhas, %d perdidas)."), r.WindowDays, r.Won, r.Lost, r.WonTotal, r.LostTotal))
+	}
+	if r.Historical.Total > 0 {
+		lines = append(lines, fmt.Sprintf(pick("Historical import (outside the active funnel): %d opportunities (%d won, %d lost, %d open).", "Carga histórica (fora do funil ativo): %d oportunidade(s) (%d ganhas, %d perdidas, %d abertas)."), r.Historical.Total, r.Historical.Won, r.Historical.Lost, r.Historical.Open))
 	}
 	if len(r.NextActionsDue) > 0 {
 		lines = append(lines, fmt.Sprintf(pick("%d next step(s) due within a week or overdue.", "%d próximo(s) passo(s) vencem nesta semana ou já venceram."), len(r.NextActionsDue)))

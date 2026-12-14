@@ -130,6 +130,7 @@ type SourceInput struct {
 	Language      string   `json:"language,omitempty"`
 	Text          string   `json:"text" jsonschema:"Verbatim transcript or message text, max 200000 bytes"`
 	Visibility    string   `json:"visibility,omitempty" jsonschema:"private (your person only), team (default) or shared (everyone in the workspace)"`
+	Direction     string   `json:"direction,omitempty" jsonschema:"Optional: outbound (we sent it) or inbound (we received it). Lets the owner report count sends made outside the CRM; omit when unknown. A source already recorded with the same external_ref and text keeps its first direction"`
 }
 
 type Source struct {
@@ -146,6 +147,7 @@ type Source struct {
 	Actor         string   `json:"actor"`
 	Visibility    string   `json:"visibility"`
 	Created       string   `json:"created_at"`
+	Direction     string   `json:"direction,omitempty"`
 	Text          string   `json:"text,omitempty"`
 }
 
@@ -182,6 +184,9 @@ func recordSource(tx *sql.Tx, c Config, actor string, in SourceInput, now time.T
 	if in.Visibility != "private" && in.Visibility != "team" && in.Visibility != "shared" {
 		return out, errors.New("visibility must be private, team or shared")
 	}
+	if in.Direction != "" && in.Direction != "outbound" && in.Direction != "inbound" {
+		return out, errors.New("direction must be outbound or inbound")
+	}
 	rev := digest(in.Text)
 	var raw []byte
 	e := tx.QueryRow("SELECT payload FROM sources WHERE external_ref=? AND revision=?", in.ExternalRef, rev).Scan(&raw)
@@ -198,7 +203,7 @@ func recordSource(tx *sql.Tx, c Config, actor string, in SourceInput, now time.T
 		OpportunityID: in.OpportunityID, EntityIDs: entityIDs,
 		Title: in.Title, OccurredAt: in.OccurredAt, Language: in.Language,
 		Revision: rev, Bytes: len(in.Text), Actor: actor, Visibility: in.Visibility,
-		Created: now.Format(time.RFC3339Nano),
+		Created: now.Format(time.RFC3339Nano), Direction: in.Direction,
 	}
 	raw, _ = json.Marshal(out)
 	if _, e = tx.Exec("INSERT INTO sources(id,external_ref,revision,payload,body) VALUES(?,?,?,?,?)", out.ID, out.ExternalRef, rev, raw, in.Text); e != nil {

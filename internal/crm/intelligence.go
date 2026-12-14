@@ -518,16 +518,25 @@ func (s *Store) AnalyticsFor(allow func(opportunityID string) bool) (map[string]
 		}
 	}
 	stages := map[string]int{"lead": 0, "qualified": 0, "proposal": 0, "won": 0, "lost": 0}
+	allStages := map[string]int{}
 	categories := map[string]int{"open": 0, "won": 0, "lost": 0}
+	historical := map[string]int{"open": 0, "won": 0, "lost": 0}
+	historicalTotal := 0
 	pipelines := map[string]map[string]int{}
 	amounts := map[string]CurrencyTotals{}
 	overdue, missing := 0, 0
 	now := time.Now().UTC()
 	for _, d := range ds {
 		cat := categoryOf(d)
+		if IsHistoricalImport(d) {
+			historical[cat]++
+			historicalTotal++
+			continue
+		}
 		if pipelineOf(d) == "default" {
 			stages[d.Stage]++
 		}
+		allStages[d.Stage]++
 		categories[cat]++
 		if pipelines[pipelineOf(d)] == nil {
 			pipelines[pipelineOf(d)] = map[string]int{}
@@ -592,7 +601,11 @@ func (s *Store) AnalyticsFor(allow func(opportunityID string) bool) (map[string]
 		"as_of":                       now.Format(time.RFC3339Nano),
 		"basis":                       "current_state_snapshot; not historical conversion or forecast",
 		"total_opportunities":         len(ds),
+		"active_opportunities":        len(ds) - historicalTotal,
+		"historical_import":           map[string]any{"field": HistoricalImportField, "total": historicalTotal, "category_counts": historical, "note": "Opportunities marked as a bulk historical load; excluded from every active-funnel number in this report"},
 		"stage_counts":                stages,
+		"stage_counts_scope":          "default_pipeline",
+		"stage_counts_all_pipelines":  allStages,
 		"category_counts":             categories,
 		"pipeline_stage_counts":       pipelines,
 		"amounts_by_currency":         amounts,

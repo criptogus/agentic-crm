@@ -4508,6 +4508,10 @@ List source metadata (op=list) or ingest verbatim meeting/email/message/call/not
     "source": {
       "additionalProperties": false,
       "properties": {
+        "direction": {
+          "description": "Optional: outbound (we sent it) or inbound (we received it). Lets the owner report count sends made outside the CRM; omit when unknown. A source already recorded with the same external_ref and text keeps its first direction",
+          "type": "string"
+        },
         "entity_ids": {
           "description": "Optional linked entity IDs",
           "items": {
