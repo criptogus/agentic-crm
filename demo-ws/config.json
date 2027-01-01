@@ -1,0 +1,26 @@
+{
+  "execution": {
+    "mode": "approval"
+  },
+  "language": "pt-BR",
+  "mappings": [
+    {
+      "folder": "People",
+      "id_field": "id",
+      "kind": "person",
+      "name_field": "title"
+    },
+    {
+      "folder": "Companies",
+      "id_field": "id",
+      "kind": "organization",
+      "name_field": "title"
+    }
+  ],
+  "mode": "markdown",
+  "namespace": "vault-demo",
+  "root": "/workspace/tmp-agentic-crm/examples/second-brain",
+  "tasks": {
+    "mode": "native"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "agentic-crm": {
+      "args": [
+        "mcp",
+        "--workspace",
+        "/workspace/tmp-agentic-crm/demo-ws",
+        "--token-file",
+        "/workspace/tmp-agentic-crm/demo-ws/tokens/leads.token"
+      ],
+      "command": "/workspace/tmp-agentic-crm/demo-ws/bin/crm"
+    }
+  }
+}

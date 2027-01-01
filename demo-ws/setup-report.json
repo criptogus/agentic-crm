@@ -1,0 +1,63 @@
+{
+  "agent_mcp_configs": "/workspace/tmp-agentic-crm/demo-ws/tokens",
+  "agents": {
+    "closer": {
+      "person": "Ana",
+      "role": "sales",
+      "team": "sales"
+    },
+    "leads": {
+      "role": "lead_gen"
+    },
+    "ops": {
+      "person": "Gus",
+      "role": "crm_manager"
+    },
+    "owner": {
+      "role": "approver"
+    },
+    "sdr": {
+      "person": "Ana",
+      "role": "sdr",
+      "team": "sales"
+    },
+    "worker": {
+      "role": "worker"
+    }
+  },
+  "backup": null,
+  "binary": "/workspace/tmp-agentic-crm/demo-ws/bin/crm",
+  "execution_mode": "approval",
+  "host_next_step": "Register mcp.json (or per-agent \u003cid\u003e.mcp.json) in your MCP runtime (GrokBot, Claude, Codex, Hermes or another client). Follow adapters/README.md and docs/AGENT-FULL-PROFILE.md. Never give the owner approval token to an agent.",
+  "mcp_config": "/workspace/tmp-agentic-crm/demo-ws/mcp.json",
+  "owner_approval": {
+    "console": "/workspace/tmp-agentic-crm/demo-ws/bin/crm serve --workspace /workspace/tmp-agentic-crm/demo-ws --port 7391, then open http://127.0.0.1:7391",
+    "owner_action": "This credential is for a person, not an agent. Open the owner console, paste it once, and approve or reject the exact text of each message. Keep it out of agent configurations; for a hard guarantee run agents in isolated mode so they cannot read this workspace.",
+    "token_file": "/workspace/tmp-agentic-crm/demo-ws/tokens/owner.token"
+  },
+  "profile": "core",
+  "readiness": {
+    "analytics": "active",
+    "authenticated_principal": true,
+    "automation_rules": "active",
+    "background_worker_last_cycle": "",
+    "brain_available": true,
+    "brain_diagnostic_count": 0,
+    "core_ready": true,
+    "entity_count": 2,
+    "intelligence": "active",
+    "outbound_execution": false,
+    "read_audit": {
+      "failures_since_start": 0,
+      "required": false
+    },
+    "runtime_connection": "this call confirms transport only; host model and connectors are managed by GrokBot",
+    "task_count": 0,
+    "task_provider": "native",
+    "tasks_available": true,
+    "wake_configured": false
+  },
+  "repository": "https://github.com/criptogus/agentic-crm",
+  "worker_started": false,
+  "workspace": "/workspace/tmp-agentic-crm/demo-ws"
+}
