@@ -173,10 +173,14 @@ with tempfile.TemporaryDirectory(prefix='crm-pilot-e2e-') as tmp:
     no_due=copy.deepcopy(excluded);no_due['records']=no_due['records'][-1:];no_due['kind']='host_reported'
     assert run(no_due,2)['summary']['on_time_fraction_all_due'] is None
     checks.append('Host-reported completeness, elapsed period and no-op gates')
-    for change in ('empty','duplicate','hash','escape','identity','boolean','timezone','future','confirmation','symlink','offset'):
+    empty=copy.deepcopy(ready);empty['records']=[]
+    assert run(empty,0)['status']=='semana_vazia'
+    empty['census_complete']=False
+    assert run(empty,0)['pending_review'] is True
+    checks.append('Empty census writes a valid report before and after review')
+    for change in ('duplicate','hash','escape','identity','boolean','timezone','future','confirmation','symlink','offset'):
         bad=copy.deepcopy(ready)
-        if change=='empty':bad['records']=[]
-        elif change=='duplicate':bad['records']*=2
+        if change=='duplicate':bad['records']*=2
         elif change=='hash':bad['records'][0]['capture']['sha256']='0'*64
         elif change=='escape':bad['records'][0]['capture']['path']='../outside.json'
         elif change=='identity':bad['records'][0]['id']='another'
@@ -188,7 +192,7 @@ with tempfile.TemporaryDirectory(prefix='crm-pilot-e2e-') as tmp:
         elif change=='symlink':
             (root/'link.json').symlink_to(root/'on-time.json');bad['records'][0]['capture']['path']='link.json'
         run(bad,1)
-    checks.append('Empty/duplicate/tampered/path/identity/typed/time/provenance rejection')
+    checks.append('Missing/duplicate/tampered/path/identity/typed/time/provenance rejection')
     src=root/'output-input.json';src.write_text(json.dumps(ready));out=root/'existing.json';out.write_text('preserve')
     p=subprocess.run([sys.executable,str(repo/'scripts/pilot_report.py'),'--input',str(src),'--output',str(out)],capture_output=True)
     assert p.returncode==1 and out.read_text()=='preserve'

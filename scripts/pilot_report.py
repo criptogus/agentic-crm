@@ -77,7 +77,7 @@ def report(path, ledger=None):
     require(type(data.get('census_complete')) is bool, 'explicit census completeness required')
     require(name(data.get('census_ref')), 'census evidence reference required')
     entries = data.get('records')
-    require(isinstance(entries, list) and 1 <= len(entries) <= 1000, 'nonempty census of at most 1000 records required')
+    require(isinstance(entries, list) and len(entries) <= 1000, 'census list of at most 1000 records required')
     rows, excluded_rows, excluded, seen = [], [], Counter(), set()
     for entry in entries:
         require(isinstance(entry, dict) and name(entry.get('id')) and entry['id'] not in seen, 'invalid/duplicate commitment ID')
@@ -153,7 +153,7 @@ def report(path, ledger=None):
     if any(r[k] is None for r in all_rows for k in ('interventions', 'incidents', 'duration_ms', 'cost_micros')): gaps.append('incomplete_metrics')
     if any(r['policy_compliant'] is False or (r['incidents'] or 0) > 0 for r in all_rows): gaps.append('incidents_or_policy_violations')
     status = 'synthetic_only' if data['kind'] == 'fixture' else 'incomplete_or_attention' if gaps else 'reported_period_complete'
-    return {'schema_version': 1, 'pilot_id': data['pilot_id'], 'kind': data['kind'], 'input_sha256': digest,
+    result = {'schema_version': 1, 'pilot_id': data['pilot_id'], 'kind': data['kind'], 'input_sha256': digest,
             'status': status, 'start': start.isoformat(), 'end': end.isoformat(), 'as_of': as_of.isoformat(),
             'census_complete_reported': data['census_complete'], 'input_records': len(entries), 'exclusions': dict(sorted(excluded.items())),
             'summary': summary, 'excluded_operational_metrics': exclusion_metrics, 'weeks': weeks, 'journeys': {j: aggregate([r for r in rows if r['journey'] == j]) for j in JOURNEYS},
@@ -165,20 +165,111 @@ def report(path, ledger=None):
                            'Confirmation, actionability, policy review, incidents, interventions and costs are host-reported. A report does not authorize actions.',
                            'This is a due-date cohort report, not a cash-spend calendar, funnel conversion rate, four-week acceptance or causal evaluation.',
                            'No sources, models or providers are called. Raw descriptions, quotes, receipts and review references are omitted from output.']}
+    if not entries:
+        result.update({
+            'status': 'semana_vazia',
+            'records': [],
+            'total': 0,
+            'journey_totals': {j: 0 for j in JOURNEYS},
+            'census_timestamp': data['as_of'],
+            'census_complete': data['census_complete'],
+            'pending_review': not data['census_complete'],
+            'summary_text': EMPTY_SUMMARY,
+            'consecutive_empty_weeks': 1 if (as_of.date() - start).days < 7 else None,
+            'lacunas': [{'code': 'no_commitments_recorded',
+                         'description': 'O censo não contém compromissos registrados; o piloto não tem dados para medir.'}]})
+    return result
+
+
+EMPTY_SUMMARY = 'Semana sem compromissos no escopo; nenhuma jornada com registro.'
+
+
+def context_text(value, maximum=1000):
+    return (isinstance(value, str) and 0 < len(value.strip()) and len(value) <= maximum
+            and not any(ord(c) < 32 or ord(c) == 127 or c in '\u2028\u2029' for c in value))
+
+
+def add_empty_context(result, context_path):
+    require(result.get('status') == 'semana_vazia' and result.get('records') == [],
+            'empty context requires an empty census')
+    context, digest = read_json(Path(context_path))
+    require(isinstance(context, dict) and set(context) == {'pilot_id', 'as_of', 'consecutive_empty_weeks', 'lacunas'},
+            'invalid empty context')
+    require(context['pilot_id'] == result['pilot_id'] and
+            instant(context['as_of']) == instant(result['census_timestamp']), 'empty context does not match census')
+    weeks = context['consecutive_empty_weeks']
+    require(integer(weeks, 1000) and weeks >= 1, 'invalid consecutive empty weeks')
+    gaps = context['lacunas']
+    require(isinstance(gaps, list) and 1 <= len(gaps) <= 20, 'invalid empty context gaps')
+    for gap in gaps:
+        require(isinstance(gap, dict) and {'code', 'description'} <= set(gap) <=
+                {'code', 'description', 'observed_leads', 'next_action'}, 'invalid empty context gap')
+        require(name(gap['code']) and context_text(gap['description']), 'invalid empty context gap text')
+        if 'next_action' in gap:
+            require(context_text(gap['next_action']), 'invalid next action')
+        if 'observed_leads' in gap:
+            leads = gap['observed_leads']
+            require(isinstance(leads, list) and len(leads) <= 100 and
+                    all(context_text(lead, 200) for lead in leads), 'invalid observed leads')
+    result['consecutive_empty_weeks'] = weeks
+    result['lacunas'] = gaps
+    result['empty_context_sha256'] = digest
+    return result
+
+
+def render_text(result):
+    local = instant(result['as_of']).astimezone(timezone(timedelta(hours=-3)))
+    if result.get('status') != 'semana_vazia':
+        return '\n'.join([
+            'Relatório do piloto com %d compromissos no escopo.' % result['summary']['due_commitments'],
+            'Censo: %s BRT.' % local.strftime('%d/%m/%Y %H:%M:%S')])
+    lines = [result['summary_text'],
+             'Censo: %s BRT.' % local.strftime('%d/%m/%Y %H:%M:%S'),
+             'Total de compromissos: %d.' % result['total']]
+    for journey in JOURNEYS:
+        lines.append('- %s: %d' % (journey, result['journey_totals'][journey]))
+    if result['pending_review']:
+        lines.append('Revisão: Aguardando revisão do censo pela supervisão. Relatório provisório.')
+    else:
+        lines.append('Revisão: Censo revisado e completo.')
+    weeks = result['consecutive_empty_weeks']
+    if weeks is None:
+        lines.append('Semanas vazias consecutivas: não informado.')
+    else:
+        lines.append('Semanas vazias consecutivas: %d.' % weeks)
+    for gap in result['lacunas']:
+        lines.append('Lacuna: ' + gap['description'])
+        if gap.get('observed_leads'):
+            lines.append('Leads observados no período: ' + ', '.join(gap['observed_leads']) + '.')
+        if gap.get('next_action'):
+            lines.append('Próxima ação: ' + gap['next_action'])
+    if result['kind'] == 'fixture':
+        lines.append('Dados sintéticos; não representam uma operação real.')
+    return '\n'.join(lines)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--empty-context', type=Path, help='private context for an empty census')
+    parser.add_argument('--text', action='store_true', help='print the report as Portuguese text')
     args = parser.parse_args()
     try:
         result = report(args.input)
+        if args.empty_context is not None:
+            add_empty_context(result, args.empty_context)
+        rendered = render_text(result) if args.text else None
         fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as stream:
             json.dump(result, stream, indent=2)
             stream.write('\n')
-        print(json.dumps({'status': result['status'], 'input_records': result['input_records'], 'due_commitments': result['summary']['due_commitments'], 'gaps': result['gaps']}))
+        if args.text:
+            print(rendered)
+        else:
+            print(json.dumps({'status': result['status'], 'input_records': result['input_records'], 'due_commitments': result['summary']['due_commitments'], 'gaps': result['gaps']}))
+        if result['status'] == 'semana_vazia' and result['kind'] == 'host_reported':
+            return 0
         return 0 if result['status'] == 'reported_period_complete' else 2
     except (ValueError, TypeError, KeyError, OSError, OverflowError, AttributeError):
         print(json.dumps({'error': 'invalid_pilot_input_or_output'}), file=sys.stderr)
