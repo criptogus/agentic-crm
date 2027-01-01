@@ -17,6 +17,8 @@ Input is capped at 2 MB, 1,000 records and 28 UTC calendar days. Each referenced
 capture is capped at 2 MB. Keep manifests and captures private; only synthetic
 examples belong in Git. Outputs are exclusive mode 0600 and never overwritten.
 
+Host-reported empty censuses also exit 0; see Empty census below.
+
 Exit codes: **0** = complete host-reported period without unknowns/incidents;
 **2** = synthetic, incomplete, empty eligible cohort or attention required;
 **1** = invalid input/output. Exit 0 does **not** mean the business target was met,
@@ -25,8 +27,8 @@ A complete report can contain late or cancelled commitments and a low success ra
 
 ## Input contract
 
-Copy `examples/pilot/manifest.template.json`. The empty records deliberately fail;
-do not fill placeholders with invented reviews or costs.
+Copy `examples/pilot/manifest.template.json` and replace the placeholder references after running the census.
+Empty records represent an empty census; do not fill placeholders with invented reviews or costs.
 
 - `schema_version`: 1; opaque `pilot_id`, `owner_ref` and `census_ref`.
 - `kind`: `fixture` or `host_reported`; never relabel fixtures to claim a live pilot.
@@ -109,6 +111,31 @@ cohort conversion. Link that separate report with its own population and period.
 Do not infer sales uplift, provider-confirmed delivery, revenue or completion from
 tool-call counts. Raw descriptions, source quotes and receipts are omitted from
 output, but aggregate figures may still be sensitive.
+
+## Empty census
+
+An explicit `records: []` now produces a valid report with `status: "semana_vazia"`.
+Run the census first; replace all placeholders and never invent commitments.
+The report retains every existing field, with the same types, and adds `records`,
+`total`, `journey_totals`, `census_timestamp`, `census_complete`, `pending_review`,
+`summary_text`, `consecutive_empty_weeks` and `lacunas`. Existing `summary` remains
+the aggregate object; the Portuguese one-line summary is `summary_text`.
+Reports for nonempty input records are unchanged, including when all records are excluded.
+
+If `census_complete` is false, `pending_review` is true and the report is provisional.
+Wait for the supervisor's review, then generate a new report at a different output path.
+Host-reported empty censuses exit **0**, including pending review. Empty fixtures exit **2**.
+An empty report retains measurement gaps and does not qualify the final pilot review.
+
+Optional `--empty-context /private/context.json` supplies a private JSON object with
+`pilot_id`, `as_of`, `consecutive_empty_weeks` (including the current week) and `lacunas`.
+Both `pilot_id` and `as_of` must match the census. Each gap requires `code` and
+`description`; optional fields are `observed_leads` and `next_action`. Text must be
+single-line. Context text is copied into the private report, so keep that report private.
+Without context, the count is 1 during the first pilot week and unknown (null) later.
+`--text` prints Portuguese text to stdout as well as writing the same private JSON output.
+
+Run `python3 scripts/test_pilot_report_empty.py` for offline empty and nonempty tests.
 
 ## Acceptance and regression
 
